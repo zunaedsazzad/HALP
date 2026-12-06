@@ -8,7 +8,7 @@
  *
  * Emits into eval_figures/data/:
  *   snark_latency.csv    latency_ms              per-run Groth16 (witness + prove)
- *   bbs_latency.csv      latency_ms              per-run BBS+ selective disclosure
+ *   bbs_latency.csv      latency_ms              per-run BBS+ selective disclosure (Leg A, bbs-noble)
  *   hybrid_latency.csv   latency_ms              per-run COMPLETE hybrid, pi_C INCLUDED
  *   pic_latency.csv      prove_ms,verify_ms      per-run Leg C (bounded), on its own
  *   pic_latency_bits.csv prove_ms,verify_ms      per-run Leg C (bit-decomposition baseline)
@@ -27,7 +27,6 @@ import { cpus } from 'os';
 import * as snarkjs from 'snarkjs';
 import { buildPoseidon, buildBabyjub } from 'circomlibjs';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { blsCreateProof, blsSign, generateBls12381G2KeyPair } from '@mattrglobal/bbs-signatures';
 
 const require = createRequire(import.meta.url);
 const ao = require('./dist/auth-orchestrator.js');
@@ -151,20 +150,41 @@ async function main() {
     global.__snarkVerify = vlat;
   }
 
-  // ── 2. BBS+ selective disclosure, and the attribute sweep ──────────────────
-  console.log('[2/5] BBS+ selective disclosure ...');
+  // ── 2. BBS+ selective disclosure (Leg A), and the attribute sweep ────────
+  // Measured with bbs-noble, the BBS+ the system actually uses: ms is message 0 and
+  // always hidden, exactly as in proveAuth; the disclosed attributes are indices 1..n.
+  // Timed: first-round commitments + Fiat-Shamir challenge + responses (prover side).
+  console.log('[2/5] BBS+ selective disclosure (Leg A, bbs-noble) ...');
   {
-    const kp = await generateBls12381G2KeyPair();
-    const nonce = Uint8Array.from(Buffer.from('halp-eval-nonce', 'utf8'));
+    const kp = bbs.keyGen();
+    const nonce = Buffer.from('halp-eval-nonce', 'utf8');
+    const fsChallenge = (commitments) => {
+      const parts = [nonce, ...commitments.map((p) => Buffer.from(p.toHex(true), 'hex'))];
+      return BigInt('0x' + Buffer.from(sha256(Buffer.concat(parts))).toString('hex')) % bbs.ORDER;
+    };
 
     const measure = async (nAttrs, nRevealed, reps) => {
-      const msgs = Array.from({ length: nAttrs }, (_, i) => Uint8Array.from(Buffer.from(`attribute-${i}-value`, 'utf8')));
-      const sig = await blsSign({ keyPair: kp, messages: msgs });
-      const revealed = Array.from({ length: nRevealed }, (_, i) => i);
+      const ms = bbs.randScalar() % (1n << BigInt(MS_BITS));
+      const attrs = Array.from({ length: nAttrs }, (_, i) =>
+        bbs.messageToScalar(Uint8Array.from(Buffer.from(`attribute-${i}-value`, 'utf8'))));
+      const scalars = [ms, ...attrs];
+      const sig = bbs.sign(kp.sk, scalars);
+      const revealed = Array.from({ length: nRevealed }, (_, i) => i + 1);
+
+      // Correctness check (untimed): the proof must verify under the same challenge.
+      {
+        const { commitments, state } = bbs.proveHiddenCommit(sig, scalars, revealed);
+        const c = fsChallenge(commitments);
+        const { proof } = bbs.proveHiddenFinish(state, c);
+        const rs = Object.fromEntries(revealed.map((i) => [i, scalars[i]]));
+        if (!bbs.verifyHidden(kp.pk, proof, rs, c).ok) throw new Error(`Leg A self-check failed (n=${nRevealed})`);
+      }
+
       const lat = [];
       for (let i = 0; i < reps + 2; i++) {
         const t0 = performance.now();
-        await blsCreateProof({ signature: sig, publicKey: kp.publicKey, messages: msgs, nonce, revealed });
+        const { commitments, state } = bbs.proveHiddenCommit(sig, scalars, revealed);
+        bbs.proveHiddenFinish(state, fsChallenge(commitments));
         const d = performance.now() - t0;
         if (i >= 2) lat.push(d);
       }
@@ -173,7 +193,7 @@ async function main() {
 
     writeCsv('bbs_latency.csv', 'latency_ms', (await measure(5, 2, N_BBS)).map((x) => x.toFixed(4)));
 
-    // Sweep: hold the credential at 32 attributes, vary how many are disclosed.
+    // Sweep: hold the credential at 32 attributes (plus hidden ms), vary how many are disclosed.
     const ATTRS = [1, 2, 4, 8, 12, 16, 24, 32];
     const rows = [];
     for (const n of ATTRS) {

@@ -252,7 +252,7 @@ axA.errorbar(n_vals, mean_a, yerr=std_a, fmt="o", color=C_BBS, capsize=3, label=
 slope, intercept = np.polyfit(n_vals, mean_a, 1)
 n_fit = np.linspace(0, n_vals.max() * 1.08, 128)
 axA.plot(n_fit, intercept + slope * n_fit, "--", color=C_BBS,
-         label=fr"Fit: $T = {intercept:.1f} + {slope:.2f}\,n$ ms")
+         label=fr"Fit: $T = {intercept:.1f} {'-' if slope < 0 else '+'} {abs(slope):.2f}\,n$ ms")
 
 ss_res = np.sum((mean_a - (intercept + slope * n_vals)) ** 2)
 ss_tot = np.sum((mean_a - np.mean(mean_a)) ** 2)
