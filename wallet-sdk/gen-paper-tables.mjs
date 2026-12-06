@@ -375,9 +375,10 @@ The figures above are measured on a complete in-process path: a blind-issued BBS
 credential, Legs A and C produced under one shared Fiat--Shamir challenge, and a Groth16
 proof over the freshly blinded per-session commitment that Leg C emits. Mix-and-match
 attacks are rejected end-to-end, including splicing either leg across sessions and
-substituting a foreign commitment. The HTTP demonstration services distributed with our
-prototype do not yet carry Leg C; integrating it there is deployment work, not protocol
-work, and would not change these costs.
+substituting a foreign commitment. Issuance and authentication run in-process; the
+prototype's HTTP services currently expose only the revocation registry, challenge
+issuance and session infrastructure. Carrying the three legs over HTTP is deployment
+work, not protocol work, and would not change these costs.
 `;
 
 mkdirSync(OUT_DIR, { recursive: true });

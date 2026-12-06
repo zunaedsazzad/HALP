@@ -1,8 +1,10 @@
-Issuer service (Fastify + TypeScript)
+Issuer service (Fastify + TypeScript, port 3001)
 
 - src/app.ts: entry
-- src/routes: route handlers
-- src/services: signers and key management (stubs)
+- src/routes: credential request queue (/credentials/*), DID (/did/*)
+- src/services: DID and key management
+
+BBS+ blind signing (wallet-sdk BlindIssuance) is pending; /credentials/approve answers 501.
 
 Run:
 

@@ -8,7 +8,7 @@
 %% Regenerate:  cd wallet-sdk && node e2e-halp.mjs && node bench-emit-csv.mjs \
 %%                              && node gen-paper-tables.mjs
 %%
-%% Measured 2026-08-13T10:48:13.195Z on:
+%% Measured 2026-12-06T21:35:17.040Z on:
 %%   12th Gen Intel(R) Core(TM) i5-1235U, 12 cores, 15.3 GiB
 %%   node v22.22.1, single-threaded JavaScript
 %%
@@ -35,12 +35,12 @@ the text are always computed within a single run.}
 \textbf{Leg} & \textbf{Mechanism} & \multicolumn{1}{c}{(ms)} & \multicolumn{1}{c}{(ms)} & \\
 \midrule
 A & BBS+ hidden-$ms$ PoK (BLS12-381) & \multicolumn{2}{c}{\emph{composed with C}} & 656\,B \\
-B & Groth16 (BN254, 19{,}879 constraints) & 693.0 & 11.8 $\pm$ 1.0 & 1,311\,B \\
-C & \textbf{Cross-group equality $\pi_C$} & \textbf{16.0 $\pm$ 1.4} & \textbf{19.3 $\pm$ 0.7} & \textbf{1,552\,B} \\
+B & Groth16 (BN254, 19{,}879 constraints) & 617.1 & 9.5 $\pm$ 1.0 & 1,309\,B \\
+C & \textbf{Cross-group equality $\pi_C$} & \textbf{15.7 $\pm$ 0.4} & \textbf{19.6 $\pm$ 0.4} & \textbf{1,552\,B} \\
 \midrule
-A+C & Legs A and C, one shared challenge & 118.0 $\pm$ 6.7 & 106.1 $\pm$ 7.2 & 2,208\,B \\
+A+C & Legs A and C, one shared challenge & 102.6 $\pm$ 0.8 & 100.2 $\pm$ 4.4 & 2,208\,B \\
 \midrule
-\multicolumn{2}{@{}l}{\textbf{Complete authentication}} & \textbf{811.0} & \textbf{117.9} & \textbf{3,519\,B} \\
+\multicolumn{2}{@{}l}{\textbf{Complete authentication}} & \textbf{719.7} & \textbf{109.7} & \textbf{3,517\,B} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -50,9 +50,9 @@ A+C & Legs A and C, one shared challenge & 118.0 $\pm$ 6.7 & 106.1 $\pm$ 7.2 & 2
 %% not exist. Leg C's standalone row is measured independently by \verb|bench-pic.js|.
 %%
 %% Reference points, measured in isolation on the same machine:
-%%   Groth16 alone (witness + prove), n=50: 699.5 +/- 42.3 ms
-%%   BBS+ disclosure alone, n=50: 40.7 +/- 3.4 ms
-%%   Blind issuance (one-time, off the auth path): 129.7 ms
+%%   Groth16 alone (witness + prove), n=50: 645.1 +/- 18.5 ms
+%%   BBS+ disclosure alone, n=50: 61.5 +/- 0.7 ms
+%%   Blind issuance (one-time, off the auth path): 119.4 ms
 
 %% ---------------------------------------------------------------------
 %% Table: the cross-group binding, general construction vs bounded ms.
@@ -73,9 +73,9 @@ two baseline rows, as it must be. $n=4$ and $n=20$.}
 \midrule
 Bit decomposition, as shipped (circomlibjs) & 13823.5 $\pm$ 539.0 & 14347.1 $\pm$ 599.9 & 97.8\,KiB \\
 Bit decomposition, ported arithmetic & 2029.3 $\pm$ 65.6 & 3568.1 $\pm$ 140.2 & 97.8\,KiB \\
-Bounded response, $t = 128$ & \textbf{16.0 $\pm$ 1.4} & \textbf{19.3 $\pm$ 0.7} & \textbf{1,552\,B} \\
+Bounded response, $t = 128$ & \textbf{15.7 $\pm$ 0.4} & \textbf{19.6 $\pm$ 0.4} & \textbf{1,552\,B} \\
 \midrule
-\emph{Protocol effect} & $127\times$ & $184\times$ & $65\times$ \\
+\emph{Protocol effect} & $129\times$ & $182\times$ & $65\times$ \\
 \emph{Library effect} & $6.8\times$ & $4.0\times$ & $1.0\times$ \\
 \bottomrule
 \end{tabular}
@@ -112,18 +112,18 @@ Bit decomposition, $\ell_m=250$ & 2017.6 & 3510.8 & 97.8\,KiB & --- & --- \\
 %% ---------------------------------------------------------------------
 \begin{table}[t]
 \centering
-\caption{HALP proof envelope, measured. $\pi_C$ accounts for 44.10\% of
-the envelope; under the bit-decomposition construction it was 98.07\%.}
+\caption{HALP proof envelope, measured. $\pi_C$ accounts for 44.13\% of
+the envelope; under the bit-decomposition construction it was 98.08\%.}
 \label{tab:halp-envelope}
 \begin{tabular}{@{}lrr@{}}
 \toprule
 \textbf{Component} & \textbf{Size} & \textbf{Share} \\
 \midrule
-Groth16 proof + public signals & 1,311\,B & 37.25\% \\
-BBS+ hidden-$ms$ proof (Leg A) & 656\,B & 18.64\% \\
-Cross-group equality proof $\pi_C$ & 1,552\,B & 44.10\% \\
+Groth16 proof + public signals & 1,309\,B & 37.22\% \\
+BBS+ hidden-$ms$ proof (Leg A) & 656\,B & 18.65\% \\
+Cross-group equality proof $\pi_C$ & 1,552\,B & 44.13\% \\
 \midrule
-\textbf{Total} & \textbf{3,519\,B} & \textbf{100\%} \\
+\textbf{Total} & \textbf{3,517\,B} & \textbf{100\%} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -147,7 +147,7 @@ of the proof envelope. On the arithmetic the system originally shipped it was
 slower still, 13.8\\,s and 14.3\\,s;
 we quote the ported figure throughout so that every speedup we claim is attributable to the
 protocol and not to a library upgrade. The Groth16 proof, which the literature would treat as the expensive
-part, is 693\,ms and 1,311\,B. To our knowledge this cost has
+part, is 617\,ms and 1,309\,B. To our knowledge this cost has
 not previously been measured; the construction is cited in the composite-statement
 literature but reported asymptotically, and its constant is large enough to determine the
 practicality of the entire system.
@@ -181,8 +181,8 @@ Camenisch and Michels~\cite{camenisch1999}, and Chase \emph{et al.} treat the sm
 case explicitly~\cite{chase2016}. We claim no novelty for it. We claim the measurement: that
 the general construction had not been benchmarked, that it costs
 98\% of this system, and that
-bounding $ms$ collapses it by 127\times in prover time,
-184\times in verifier time and 65\times in size,
+bounding $ms$ collapses it by 129\times in prover time,
+182\times in verifier time and 65\times in size,
 with both sides measured on identical arithmetic (Table~\ref{tab:pic-comparison}).
 
 Concretely, with $ms < 2^{t}$, $k_{ms} \gets [0, 2^{t + \lambda_c + \lambda_s})$, per-repetition
@@ -258,6 +258,7 @@ The figures above are measured on a complete in-process path: a blind-issued BBS
 credential, Legs A and C produced under one shared Fiat--Shamir challenge, and a Groth16
 proof over the freshly blinded per-session commitment that Leg C emits. Mix-and-match
 attacks are rejected end-to-end, including splicing either leg across sessions and
-substituting a foreign commitment. The HTTP demonstration services distributed with our
-prototype do not yet carry Leg C; integrating it there is deployment work, not protocol
-work, and would not change these costs.
+substituting a foreign commitment. Issuance and authentication run in-process; the
+prototype's HTTP services currently expose only the revocation registry, challenge
+issuance and session infrastructure. Carrying the three legs over HTTP is deployment
+work, not protocol work, and would not change these costs.
