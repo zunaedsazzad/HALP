@@ -10,12 +10,10 @@
   "dependencies": {
     "@fastify/cors": "^8.5.0",
     "@fastify/static": "^6.12.0",
-    "@mattrglobal/bbs-signatures": "^1.3.1",
-    "@noble/hashes": "^1.3.0",
-    "circomlibjs": "^0.1.7",
     "fastify": "^4.23.0",
     "jsonwebtoken": "^9.0.0",
-    "snarkjs": "^0.7.4"
+    "snarkjs": "^0.7.4",
+    "wallet-sdk": "file:../wallet-sdk"
   },
   "devDependencies": {
     "@types/jsonwebtoken": "^9.0.10",

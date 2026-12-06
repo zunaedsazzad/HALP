@@ -4,7 +4,7 @@
  * 
  * NOTE: FieldOperations now uses BN254 Fr (the scalar field for Groth16 / Baby JubJub).
  * BLS12-381 G1 operations are retained for BBS+ signature key management but are
- * NOT used for Pedersen commitments (those now use Baby JubJub via babyjub-commitment.ts).
+ * NOT used for Pedersen commitments (Leg C commits on Baby JubJub via babyjub-noble.ts).
  */
 
 import { bls12_381 } from '@noble/curves/bls12-381.js';

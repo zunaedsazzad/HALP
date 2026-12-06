@@ -11,7 +11,7 @@
  * 5. Nullifier is not in the registry (non-membership proof — revocation check)
  * 6. sessionNonce is bound into the proof as a public input (replay protection)
  * 
- * Supports both production mode (real snarkjs verification) and demo mode.
+ * Fails closed: without a verification key every proof is rejected (no demo mode).
  */
 
 import * as snarkjs from 'snarkjs';
@@ -166,18 +166,9 @@ export class SnarkVerifier {
           return false;
         }
       } else {
-        // Demo mode verification
-        console.log('  [DEMO MODE] Performing structural verification');
-        const isValid = await this.performVerification(proofData, publicInputs);
-        
-        if (isValid) {
-          console.log('  ✓ Structural check passed');
-          console.log('\n✅ SNARK PROOF VERIFIED (Demo Mode)');
-        } else {
-          console.log('  ✗ Structural check failed');
-        }
-        
-        return isValid;
+        // Fail closed: no verification key means no proof is accepted.
+        console.log('  ✗ Verification key not loaded — rejecting proof');
+        return false;
       }
       
     } catch (error) {
@@ -234,47 +225,6 @@ export class SnarkVerifier {
   }
   
   /**
-   * Perform actual verification
-   * In production, this uses snarkjs pairing operations
-   */
-  private async performVerification(
-    proof: SnarkProof,
-    publicInputs?: PublicInputs
-  ): Promise<boolean> {
-    // For demo/development: Accept proofs that have proper structure
-    // and match expected format
-    
-    // Basic sanity checks
-    if (!proof.pi_a || proof.pi_a.length === 0) {
-      return false;
-    }
-    
-    // In production, this would be:
-    // return await snarkjs.groth16.verify(this.verificationKey, publicInputsArray, proof);
-    
-    // For demo: Check if proof has content (not all zeros)
-    const hasContent = proof.pi_a.some(v => v !== '0' && v !== '');
-    
-    // Additional validation: Check public inputs are consistent
-    if (publicInputs) {
-      // Verify pseudonym format (should be hex)
-      if (!/^[0-9a-fA-F]+$/.test(publicInputs.pseudonym)) {
-        console.log('  [Warning] Invalid pseudonym format');
-      }
-      
-      // Verify nullifier format
-      if (!/^[0-9a-fA-F]+$/.test(publicInputs.nullifier)) {
-        console.log('  [Warning] Invalid nullifier format');
-      }
-    }
-    
-    // For demo purposes, accept valid-looking proofs
-    // In production, this MUST use proper cryptographic verification
-    console.log('  [Demo Mode] Accepting structurally valid proof');
-    return true;
-  }
-  
-  /**
    * Load verification key from configuration
    */
   private loadVerificationKey(): void {
@@ -291,7 +241,7 @@ export class SnarkVerifier {
         this.circuitReady = false;
       }
     } else {
-      console.log('[SnarkVerifier] Verification key not found, using demo mode');
+      console.log('[SnarkVerifier] Verification key not found — all proofs will be rejected');
       console.log(`  Expected: ${VERIFICATION_KEY_PATH}`);
       this.circuitReady = false;
     }

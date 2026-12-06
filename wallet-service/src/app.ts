@@ -30,11 +30,11 @@ app.listen(PORT, () => {
   console.log('🎒 Wallet Service Ready');
   console.log(`🚀 Server listening at http://localhost:${PORT}`);
   console.log('\nAvailable endpoints:');
-  console.log('  POST /api/wallet/request-credential  - Request credential from issuer');
+  console.log('  POST /api/wallet/request-credential  - (501) blind issuance, pending Stack N');
+  console.log('  POST /api/wallet/authenticate        - (501) Stack N login, pending');
   console.log('  POST /api/wallet/store               - Store a credential');
   console.log('  GET  /api/wallet/credentials         - Get all stored credentials');
   console.log('  GET  /api/wallet/credentials/:id     - Get specific credential');
-  console.log('  POST /api/wallet/verify              - Verify a credential');
   console.log('  DELETE /api/wallet/credentials/:id   - Delete a credential');
   console.log('\nFrontend UI available at: http://localhost:3004');
   console.log('\nReady to manage credentials...\n');
