@@ -1,3 +1,7 @@
+> **Historical design document** (2026-06). File links point at code as it was before the legacy
+> implementation was removed; that code is preserved at git tag `stack-l-final`. The current system
+> is described in [../HALP_SYSTEM_OVERVIEW.md](../HALP_SYSTEM_OVERVIEW.md).
+
 # Option 1 — Hidden Master Secret + Cross-Group Link Proof
 
 **Goal:** Keep the mix-and-match fix **and** restore cross-domain unlinkability, by never revealing any commitment-derived value at presentation time.

@@ -1,116 +1,72 @@
 # HALP System - AI Agent Instructions
 
+Full reference: [HALP_SYSTEM_OVERVIEW.md](../HALP_SYSTEM_OVERVIEW.md).
+
 ## System Overview
 
-HALP is a **privacy-preserving authentication system** implementing W3C Verifiable Credentials with:
-- **zk-SNARK proofs** (Groth16 via `snarkjs`) for anonymous authentication
-- **BBS+ signatures** (`@mattrglobal/bbs-signatures`) for selective disclosure
-- **Indexed Merkle Trees** for nullifier registry (replay protection)
-- **Poseidon hashing** (`circomlibjs`) for circuit-compatible cryptography
+HALP is a **privacy-preserving authentication system** over W3C Verifiable Credentials:
+- **Blind BBS+ issuance** on BLS12-381 (`wallet-sdk/src/bbs-noble.ts`, `blind-issuance.ts`, hand-rolled on `@noble/curves`); the master secret `ms` is BBS+ message 0 and the issuer never sees it
+- **Groth16 SNARK** (`snarkjs`, `circuits/halp-auth.circom`) for per-session pseudonyms, per-domain nullifiers and revocation non-membership
+- **Cross-group equality proof (Leg C)** (`crossgroup-bounded.ts`) binding the BBS+ `ms` to the SNARK's per-session Baby JubJub commitment, under **one Fiat–Shamir challenge** (`auth-orchestrator.ts`)
+- **Indexed Merkle tree** of revoked nullifiers (`registry-service`)
+- **Poseidon** (`circomlibjs`) wherever values must match the circuit
+
+`@mattrglobal/bbs-signatures` and the static-commitment design ("Stack L") were removed; they live only at git tag `stack-l-final`. Do not reintroduce them.
 
 ## Architecture & Service Boundaries
 
-```
-wallet-sdk (core crypto) → wallet-service (:3004) → issuer-service (:3001)
-                                                  → verifier-service (:3002)
-                                                  → registry-service (:3003)
-```
+| Component | Port | Technology | Responsibility | Status |
+|---|---|---|---|---|
+| `wallet-sdk` | - | TypeScript lib | All protocol crypto | complete, tested |
+| `registry-service` | 3003 | Fastify | Revoked-nullifier tree, non-membership witnesses | running |
+| `verifier-service` | 3002 | Fastify | Challenges, revocation, IDS, sessions/JWT | running; `/proof/verify/hybrid` = 501 |
+| `issuer-service` | 3001 | Fastify | DID, request queue | running; `/credentials/approve` = 501 |
+| `wallet-service` | 3004 | Express | Credential storage | running; `/request-credential`, `/authenticate` = 501 |
 
-| Service | Port | Technology | Key Responsibility |
-|---------|------|------------|-------------------|
-| `issuer-service` | 3001 | Fastify | Issues W3C VCs with BBS+ signatures |
-| `verifier-service` | 3002 | Fastify | Verifies SNARK proofs, issues JWT tokens |
-| `registry-service` | 3003 | Fastify | Merkle tree for nullifier tracking |
-| `wallet-service` | 3004 | Express | Web UI + credential management |
-| `wallet-sdk` | - | TypeScript lib | Core crypto, proof generation (used by all services) |
+The 501 routes are Stage 5/6: wire `BlindIssuance` (issuer/wallet) and `AuthOrchestrator.proveAuth/verifyAuth` + Groth16 (wallet/verifier).
 
 ## Critical Cryptographic Flows
 
-### Credential Issuance (see [CREDENTIAL_ISSUANCE_FLOW.md](../CREDENTIAL_ISSUANCE_FLOW.md))
-1. Wallet generates `commitment = Poseidon(masterSecret, blindingFactor)`
-2. Issuer signs credential with BBS+ including commitment as `message[0]`
-3. This binds credential to holder's master secret
+### Issuance
+1. Wallet `holderCommit(ms)` → `{C = h0^s'·h1^ms, PoK}`
+2. Issuer `issuerBlindSign(sk, msg, VC)` → `{A, e, s''}`
+3. Wallet `holderUnblind` → signature `(A, e, s)` over `[ms, attrs…]`
 
-### Authentication (see [AUTHENTICATION_FLOW.md](../AUTHENTICATION_FLOW.md))
-1. Verifier issues challenge with current `registryRoot`
-2. Wallet generates SNARK proof (`circuits/halp-auth.circom`)
-3. Verifier validates SNARK + checks nullifier not in registry
+### Authentication
+1. Verifier issues `{challengeId, challenge, registryRoot}`
+2. Wallet: `proveAuth` (Leg A hidden-`ms` BBS+ proof + Leg C, one challenge) and Groth16 (Leg B) on the fresh `C_bj` via `snarkLegBInputs`
+3. Verifier: `verifyAuth` with a **pinned** issuer key, `groth16.verify`, nonce single-use, registry root + nullifier check
 
 ## Developer Workflows
 
-### Starting Services
-```powershell
-.\scripts\start-all-services.ps1   # Starts all 4 services as background jobs
-Get-Job                            # Check status
-Receive-Job -Name issuer -Keep     # View logs
-Stop-Job *; Remove-Job *           # Stop all
+```bash
+cd wallet-sdk && npm install && npm run build      # build FIRST: services depend on file:../wallet-sdk
+npx tsc -p tsconfig.test.json && for t in _tbuild/test/*.test.js; do node $t; done; rm -rf _tbuild
+node e2e-halp.mjs                                  # full Legs A+B+C + mix-and-match rejections
+node bench-emit-csv.mjs && node gen-paper-tables.mjs   # paper data (eval_figures/, paper/)
+cd ../registry-service && npm run dev              # likewise for each service
 ```
 
-### Building Components
-```powershell
-# wallet-sdk must be built FIRST (other services depend on it)
-cd wallet-sdk && npm run build
-
-# Services use ts-node-dev in dev mode
-cd issuer-service && npm run dev
-```
-
-### Circuit Compilation (only if modifying `circuits/halp-auth.circom`)
-```powershell
-cd circuits
-.\build-circuit.ps1 -UseHermezPtau  # Downloads production Powers of Tau
-# Outputs: halp-auth.wasm, halp-auth_final.zkey, verification_key.json
-```
-
-### Testing
-```powershell
-.\scripts\smoke-test.ps1           # Quick health check
-.\scripts\test-full-flow.ps1       # Full E2E with real SNARK proofs
-```
+Circuit (only if modifying `circuits/halp-auth.circom`): `circuits/build-circuit.sh`, then copy
+`halp-auth.wasm`, `halp-auth_final.zkey`, `verification_key.json` to `wallet-sdk/circuits/` and
+`verification_key.json` to `verifier-service/circuits/` (the benches load it from there).
 
 ## Key Implementation Patterns
 
-### Poseidon Hash (Circuit Compatibility)
-Always use `circomlibjs` for Poseidon - never roll your own:
-```typescript
-// wallet-sdk/src/poseidon-hash.ts pattern
-import { buildPoseidon } from 'circomlibjs';
-await PoseidonHash.init();  // Required before use
-const hash = PoseidonHash.hash2(a, b);
-```
-
-### BBS+ Message Array Order
-When signing with commitment binding, message order is critical:
-```typescript
-// issuer-service/src/services/bbs-plus-signer.ts
-const messages = [commitmentBytes, ...credentialMessages];  // commitment is message[0]
-```
-
-### SNARK Circuit Inputs
-Circuit expects decimal strings, not hex (see `hybrid-proof-generator.ts:349`):
-```typescript
-// Convert BigInt to decimal string for snarkjs
-const circuitInputs = {
-  masterSecret: masterSecret.toString(),  // decimal, NOT hex
-  // ...
-};
-```
+- **BBS+ scalar layout**: scalar 0 = `ms` (never revealed), scalar i+1 = `messageToScalar(credentialToMessages(VC)[i])` (`bbs-proof-utils.ts`). Signer, prover and verifier must agree.
+- **Nullifier**: `Poseidon(ms, domainHash) mod 2^252` (`PoseidonHash.deriveNullifier`); the circuit's `LessThan(252)` needs the mask.
+- **`ms` range**: `< 2^128` (`FieldOperations.MS_BITS`). The circuit's `Num2Bits(129)` is what makes Leg C sound — never relax it.
+- **SNARK inputs** are decimal strings, not hex; public-signal order is in `verifier-service/src/services/auth-checks.ts`.
+- **Never send** `AuthPackage.blindingFactorHex` to the verifier.
+- Poseidon: always `circomlibjs` (`PoseidonHash.init()` before sync use).
 
 ### Environment Variables
-- `JWT_SECRET`: Shared secret for JWT token validation (set by `start-all-services.ps1`)
-- `REGISTRY_SERVICE_URL`: Override registry endpoint (default: `http://localhost:3003`)
-
-## File Organization Conventions
-
-- Service entry: `src/app.ts` (Fastify setup)
-- Routes: `src/routes/*.ts` (endpoint handlers)
-- Services: `src/services/*.ts` (business logic)
-- Circuit artifacts: `circuits/build/` → copied to `wallet-sdk/circuits/`
+- `JWT_SECRET`: verifier JWT signing secret (set by `scripts/start-all-services.ps1`)
+- `REGISTRY_SERVICE_URL`: override registry endpoint (default `http://localhost:3003`)
 
 ## Common Pitfalls
 
-1. **Build Order**: Always build `wallet-sdk` before services (they use `file:../wallet-sdk`)
-2. **Poseidon Init**: Call `PoseidonHash.init()` before any hash operations
-3. **Merkle Tree Init**: Registry service initializes tree asynchronously at startup
-4. **Circuit Files**: `halp-auth.wasm` and `halp-auth_final.zkey` must be in `wallet-sdk/circuits/`
-5. **BigInt Serialization**: Use `.toString()` for decimal, `.toString(16).padStart(64,'0')` for hex
+1. Build `wallet-sdk` before the services.
+2. Registry service initializes its tree asynchronously at startup.
+3. In-memory state everywhere: restarts drop keys, credentials, challenges and the tree.
+4. `BigInt` serialization: `.toString()` for decimal, `.toString(16).padStart(64,'0')` for hex.

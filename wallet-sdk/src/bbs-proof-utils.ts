@@ -1,18 +1,17 @@
 /**
  * BBS+ Proof Utilities
  * 
- * Shared message serialization for BBS+ signing and proof generation.
- * CRITICAL: The message array produced here MUST be byte-for-byte identical
- * to what bbs-plus-signer.ts uses at signing time. Any mismatch will cause
- * blsCreateProof() or blsVerifyProof() to fail.
+ * Canonical VC → BBS+ message serialization, shared by the issuer (blind signing),
+ * the wallet (Leg A proof) and the verifier (revealed attributes). Any mismatch between
+ * the three breaks signature verification.
+ *
+ * BBS+ scalar layout (blind-issuance.ts): scalar 0 = ms (always hidden),
+ * scalar i+1 = messageToScalar(credentialToMessages(VC)[i]).
  */
 
 /**
  * Convert a W3C VC to an array of messages for BBS+ operations.
  * Each credential field becomes a separate message to enable selective disclosure.
- * 
- * This is the canonical serialization — it MUST match the issuer's
- * credentialToMessages() in bbs-plus-signer.ts exactly.
  * 
  * Message layout:
  *   [0] @context (JSON stringified)
@@ -69,34 +68,11 @@ export function credentialToMessages(credential: any): Uint8Array[] {
 }
 
 /**
- * Convert a W3C VC to messages WITH the commitment prepended as message[0].
- * This is the format used for anonymous/commitment-bound credentials.
- * 
- * Message layout:
- *   [0] commitment (raw hex bytes)
- *   [1] @context
- *   [2] id
- *   ... etc
+ * Human-readable label for each entry of credentialToMessages(VC): labels[i] describes
+ * message i, i.e. BBS+ scalar i+1 (scalar 0 is the hidden master secret).
  */
-export function credentialToMessagesWithCommitment(
-  credential: any,
-  commitmentHex: string
-): Uint8Array[] {
-  const commitmentBytes = Uint8Array.from(Buffer.from(commitmentHex, 'hex'));
-  const credentialMessages = credentialToMessages(credential);
-  return [commitmentBytes, ...credentialMessages];
-}
-
-/**
- * Get human-readable labels for each message index.
- * Useful for understanding what each BBS+ message slot represents.
- */
-export function getMessageLabels(credential: any, hasCommitment: boolean = false): string[] {
+export function getMessageLabels(credential: any): string[] {
   const labels: string[] = [];
-
-  if (hasCommitment) {
-    labels.push('commitment');
-  }
 
   labels.push('@context', 'id', 'type', 'issuer', 'validFrom');
 
