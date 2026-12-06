@@ -1,0 +1,263 @@
+%% =====================================================================
+%% HALP evaluation — GENERATED FILE, DO NOT EDIT BY HAND
+%%
+%% Produced by wallet-sdk/gen-paper-tables.mjs from committed measurements:
+%%   wallet-sdk/bench-results.json      (complete Legs A+B+C, e2e-halp.mjs)
+%%   eval_figures/data/*.csv            (per-leg measurements, bench-emit-csv.mjs)
+%%
+%% Regenerate:  cd wallet-sdk && node e2e-halp.mjs && node bench-emit-csv.mjs \
+%%                              && node gen-paper-tables.mjs
+%%
+%% Measured 2026-08-13T10:48:13.195Z on:
+%%   12th Gen Intel(R) Core(TM) i5-1235U, 12 cores, 15.3 GiB
+%%   node v22.22.1, single-threaded JavaScript
+%%
+%% Requires siunitx and booktabs.
+%% =====================================================================
+
+%% ---------------------------------------------------------------------
+%% Table VII (replacement): cost of a HALP authentication, by leg.
+%% ---------------------------------------------------------------------
+\begin{table}[t]
+\centering
+\caption{Cost of one HALP authentication, by protocol leg. All values measured on
+12th Gen Intel(R) Core(TM) i5-1235U (12 cores, 15.3\,GiB) under
+Node v22.22.1, single-threaded JavaScript; $n=5$ for the composed
+path. \emph{The cross-group equality proof $\pi_C$ is included.} Sizes use canonical
+encodings: 48\,B compressed BLS12-381 $\mathbb{G}_1$, 32\,B compressed Baby JubJub,
+32\,B scalars. The Leg C row is measured in a separate invocation from the composed
+A+C row, so the two differ by a few percent of run-to-run variance; percentages quoted in
+the text are always computed within a single run.}
+\label{tab:halp-cost}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+& & \multicolumn{1}{c}{\textbf{Prove}} & \multicolumn{1}{c}{\textbf{Verify}} & \multicolumn{1}{c}{\textbf{Size}} \\
+\textbf{Leg} & \textbf{Mechanism} & \multicolumn{1}{c}{(ms)} & \multicolumn{1}{c}{(ms)} & \\
+\midrule
+A & BBS+ hidden-$ms$ PoK (BLS12-381) & \multicolumn{2}{c}{\emph{composed with C}} & 656\,B \\
+B & Groth16 (BN254, 19{,}879 constraints) & 693.0 & 11.8 $\pm$ 1.0 & 1,311\,B \\
+C & \textbf{Cross-group equality $\pi_C$} & \textbf{16.0 $\pm$ 1.4} & \textbf{19.3 $\pm$ 0.7} & \textbf{1,552\,B} \\
+\midrule
+A+C & Legs A and C, one shared challenge & 118.0 $\pm$ 6.7 & 106.1 $\pm$ 7.2 & 2,208\,B \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Complete authentication}} & \textbf{811.0} & \textbf{117.9} & \textbf{3,519\,B} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%% Legs A and C are not timed separately: \verb|proveAuth| derives a single Fiat--Shamir
+%% challenge over both transcripts, so splitting them would measure a protocol that does
+%% not exist. Leg C's standalone row is measured independently by \verb|bench-pic.js|.
+%%
+%% Reference points, measured in isolation on the same machine:
+%%   Groth16 alone (witness + prove), n=50: 699.5 +/- 42.3 ms
+%%   BBS+ disclosure alone, n=50: 40.7 +/- 3.4 ms
+%%   Blind issuance (one-time, off the auth path): 129.7 ms
+
+%% ---------------------------------------------------------------------
+%% Table: the cross-group binding, general construction vs bounded ms.
+%% ---------------------------------------------------------------------
+\begin{table}[t]
+\centering
+\caption{Cost of the cross-group equality proof $\pi_C$, measured. The first two rows
+are the same protocol --- the general bit decomposition, which assumes nothing about the
+magnitude of $ms$ --- differing only in the arithmetic library beneath it. The comparison
+that isolates the protocol is the second row against the third: both run @noble/curves
+with fixed-base precomputation. The first row is what the system shipped, and the gap to
+the second is a library-choice effect, not a protocol one. Proof size is identical in the
+two baseline rows, as it must be. $n=4$ and $n=20$.}
+\label{tab:pic-comparison}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Construction} & \textbf{Prove (ms)} & \textbf{Verify (ms)} & \textbf{Size} \\
+\midrule
+Bit decomposition, as shipped (circomlibjs) & 13823.5 $\pm$ 539.0 & 14347.1 $\pm$ 599.9 & 97.8\,KiB \\
+Bit decomposition, ported arithmetic & 2029.3 $\pm$ 65.6 & 3568.1 $\pm$ 140.2 & 97.8\,KiB \\
+Bounded response, $t = 128$ & \textbf{16.0 $\pm$ 1.4} & \textbf{19.3 $\pm$ 0.7} & \textbf{1,552\,B} \\
+\midrule
+\emph{Protocol effect} & $127\times$ & $184\times$ & $65\times$ \\
+\emph{Library effect} & $6.8\times$ & $4.0\times$ & $1.0\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%% ---------------------------------------------------------------------
+%% Table: bounded-response operating points.
+%% ---------------------------------------------------------------------
+\begin{table}[t]
+\centering
+\caption{Operating points of the bounded-response $\pi_C$, measured over
+$n=4$ samples each. All satisfy no-wrap, extraction and $2^{-128}$ soundness, and
+all set $\lambda_s$ to its ceiling $248 - t - 2\lambda_c$, since $\lambda_s$ is paid for only
+in bits of $z_{ms}$. They trade prover cost against the strength of the extraction argument:
+$\lambda_c = 1$ gives $\Delta c = \pm 1$ and hence textbook special soundness with no
+relaxed-opening caveat. The final row is the general bit-decomposition construction on the
+same arithmetic, for reference.}
+\label{tab:pic-operating-points}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Parameters} & \textbf{Prove (ms)} & \textbf{Verify (ms)} & \textbf{Size} & \textbf{ZK} & \textbf{Relaxed} \\
+\midrule
+$\lambda_c=16$, $R=8$ \emph{(shipped)} & 16.9 & 20.4 & 1,552\,B & $2^{-88}$ & $2^{-120}$ \\
+$\lambda_c=8$, $R=16$ & 37.4 & 39.9 & 2,960\,B & $2^{-104}$ & $2^{-112}$ \\
+$\lambda_c=1$, $R=128$ & 216.4 & 153.8 & 22.0\,KiB & $2^{-118}$ & --- \\
+\midrule
+Bit decomposition, $\ell_m=250$ & 2017.6 & 3510.8 & 97.8\,KiB & --- & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%% ---------------------------------------------------------------------
+%% Section VI-E (replacement): proof envelope budget.
+%% ---------------------------------------------------------------------
+\begin{table}[t]
+\centering
+\caption{HALP proof envelope, measured. $\pi_C$ accounts for 44.10\% of
+the envelope; under the bit-decomposition construction it was 98.07\%.}
+\label{tab:halp-envelope}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Component} & \textbf{Size} & \textbf{Share} \\
+\midrule
+Groth16 proof + public signals & 1,311\,B & 37.25\% \\
+BBS+ hidden-$ms$ proof (Leg A) & 656\,B & 18.64\% \\
+Cross-group equality proof $\pi_C$ & 1,552\,B & 44.10\% \\
+\midrule
+\textbf{Total} & \textbf{3,519\,B} & \textbf{100\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%% Serialised naively as JSON, $\pi_C$ is 7.3 KiB; the table
+%% reports the canonical binary encoding.
+
+%% ---------------------------------------------------------------------
+%% New subsection: the cost of the cross-group binding.
+%% ---------------------------------------------------------------------
+\subsection{The cost of the cross-group binding}
+\label{sec:pic-cost}
+
+The cross-group equality proof $\pi_C$ is the component that makes HALP's three-leg
+binding sound, and in the general construction it is also the component that dominates
+everything else. Measured on its own, on the same arithmetic the
+bounded construction uses, the bit-decomposition instantiation costs
+2.0\,s to produce and 3.6\,s
+to verify, and occupies 97.8\,KiB --- 98.1\%
+of the proof envelope. On the arithmetic the system originally shipped it was
+slower still, 13.8\\,s and 14.3\\,s;
+we quote the ported figure throughout so that every speedup we claim is attributable to the
+protocol and not to a library upgrade. The Groth16 proof, which the literature would treat as the expensive
+part, is 693\,ms and 1,311\,B. To our knowledge this cost has
+not previously been measured; the construction is cited in the composite-statement
+literature but reported asymptotically, and its constant is large enough to determine the
+practicality of the entire system.
+
+\paragraph{Why it is expensive.}
+The cost is structural rather than an artefact of our implementation. The BBS+ credential
+commits $ms$ in $\mathbb{G}_1$ of BLS12-381, where scalars live modulo $r_{\mathrm{BLS}}
+\approx 2^{254.86}$, while the commitment the SNARK opens lives on Baby JubJub, where
+scalars live modulo $\ell_{\mathrm{bj}} \approx 2^{250.60}$. Because the two groups have
+different orders, a Schnorr response $z = k + c \cdot ms$ reduced modulo one order is not
+the same integer as the response reduced modulo the other, so no single response is
+simultaneously well defined in both and equality of the committed value cannot be shown by
+a two-line $\Sigma$-protocol. Following Chase, Ganesh and Mohassel~\cite{chase2016}, the
+general construction decomposes $ms$ into $\ell_m = 250$ bits, commits each bit in
+\emph{both} groups, and proves per bit --- with a single two-clause OR-proof that forces the
+same clause index on both sides --- that the bit is $0$ or $1$ and identical across the
+groups. Homomorphic recomposition then binds the bit commitments to the two aggregate
+commitments. It is sound, and the shared clause index buys booleanity and cross-group
+equality in one gadget; but it is inherently linear in $\ell_m$, costing 400\,B and ten scalar
+multiplications per bit --- five in each group, of which only four (prove) or two (verify)
+are fixed-base and therefore able to benefit from precomputed tables.
+
+\paragraph{Bounding the secret removes it.}
+The obstruction above holds only when $ms$ may approach the smaller modulus. If $ms$ is
+bounded well below both group orders and the nonce is drawn wide enough, then
+$z_{ms} = k_{ms} + c \cdot ms$ computed \emph{over the integers} never wraps: it is the same
+integer on both sides, one $\Sigma$-protocol suffices, and the verifier's range check on
+$z_{ms}$ carries soundness in place of the bit proofs. This is a classical technique ---
+range-bounded responses for cross-group and integer-commitment equality go back to
+Camenisch and Michels~\cite{camenisch1999}, and Chase \emph{et al.} treat the small-exponent
+case explicitly~\cite{chase2016}. We claim no novelty for it. We claim the measurement: that
+the general construction had not been benchmarked, that it costs
+98\% of this system, and that
+bounding $ms$ collapses it by 127\times in prover time,
+184\times in verifier time and 65\times in size,
+with both sides measured on identical arithmetic (Table~\ref{tab:pic-comparison}).
+
+Concretely, with $ms < 2^{t}$, $k_{ms} \gets [0, 2^{t + \lambda_c + \lambda_s})$, per-repetition
+challenges of $\lambda_c$ bits and $R$ repetitions, the verifier accepts iff
+$z_{ms} < 2^{t + \lambda_c + \lambda_s + 1}$ and the two group equations hold. Three conditions
+constrain the parameters. \emph{No-wrap} requires $t + \lambda_c + \lambda_s + 1 \le 250$ so
+that $z_{ms} < \ell_{\mathrm{bj}}$. \emph{Soundness} requires $R \lambda_c \ge \lambda$.
+\emph{Extraction} is the subtle one: two accepting transcripts for one repetition give only
+$\Delta c \cdot ms \equiv \Delta z$ in each group, and integer equality of the two committed
+values additionally needs $\Delta c \mid \Delta z$, which large challenges do not provide.
+Extracting across two repetitions does: $\Delta z_i \Delta c_j \equiv \Delta z_j \Delta c_i
+\pmod{\ell_{\mathrm{bj}}}$ becomes an identity over $\mathbb{Z}$ once both sides are below
+$\ell_{\mathrm{bj}}/2$, i.e.\ when $t + 2\lambda_c + \lambda_s + 1 \le 249$, which forces the
+extracted rational into lowest terms $p/q$ with $q \mid \Delta c_i$ for every $i$; two coprime
+challenge differences then give $q = 1$. We ship
+$t = 128$, $\lambda_c = 16$, $\lambda_s = 88$, $R = 8$, satisfying all
+three. Note that extraction always binds before no-wrap, so for any $(t, \lambda_c)$ the
+admissible $\lambda_s$ has the closed form $\lambda_s \le 248 - t - 2\lambda_c$; since
+$\lambda_s$ costs only bits of $z_{ms}$ --- a byte or two per repetition --- there is no
+reason to set it below that ceiling, and every operating point we report sits on it.
+Statistical zero-knowledge is therefore $2^{-88}$ per repetition.
+
+We state one residual caveat rather than eliding it. A prover that answers only challenges
+whose differences share a common factor leaves extraction \emph{relaxed}: the extractor
+recovers a valid opening of $C_{\mathrm{bj}}^{q}$ and $P_{\mathrm{bls}}^{q}$ for a known
+$q < 2^{\lambda_c}$ rather than of the commitments themselves. Such a prover has advantage
+$(2 \cdot 2^{-\lambda_c})^{R} = 2^{-120}$ at our parameters. Binary challenges ($\lambda_c = 1$, $\Delta c = \pm 1$) remove
+the caveat entirely under textbook special soundness, at
+$13\times$ the prover cost and
+$15\times$ the size
+(216.4\,ms and 22.0\,KiB);
+our implementation exposes that operating point as a configuration flag, alongside an
+intermediate one at 37.4\,ms and
+2,960\,B. All three are measured in
+Table~\ref{tab:pic-operating-points}.
+
+\paragraph{Why a 128-bit secret is free.}
+BLS12-381 provides roughly 126-bit security, so a 128-bit master secret costs nothing at
+the level the system actually delivers --- provided $ms$ never appears as a raw discrete-log
+exponent in a published group element, since Pollard's kangaroo recovers an exponent known
+to lie in a $2^{t}$ interval in $\approx 2^{t/2}$ operations. In HALP every use of $ms$ is
+either inside a perfectly hiding Pedersen commitment or under a hash: the pseudonym and
+nullifier are Poseidon images, and both commitments are freshly blinded per session.
+Pseudonyms published outside the authentication path are derived from a full-width key
+$k = H(ms \Vert \mathrm{ctx})$ rather than from $ms$ itself, which restores the full
+$2^{126}$ and additionally makes each context's exponent independent.
+
+\paragraph{A soundness gap the bound also closes.}
+Bounding $ms$ repairs a defect that is independent of performance. Both Baby JubJub
+generators have order $\ell_{\mathrm{bj}}$, so $ms$ and $ms + k\ell_{\mathrm{bj}}$ open the
+\emph{same} commitment $C_{\mathrm{bj}}$, while Poseidon --- not being periodic modulo
+$\ell_{\mathrm{bj}}$ --- maps them to \emph{different} pseudonyms and nullifiers. Our circuit
+previously range-checked $ms$ with a 253-bit decomposition, and $2^{253}/\ell_{\mathrm{bj}}
+\approx 5.3$, so a malicious holder could emit roughly five distinct nullifiers per domain
+from one credential, each satisfying every constraint, defeating the ban mechanism. We
+confirmed the attack against the pre-fix circuit and verified that the 129-bit range
+check the bounded construction motivates rejects it, with the commitment demonstrably
+unchanged and the nullifier demonstrably different. The narrower decomposition also removes
+2,039 constraints.
+
+\paragraph{Removing the cost entirely.}
+A further direction eliminates the moduli mismatch rather than bounding around it. If the
+SNARK is instantiated over BLS12-381 with a commit-and-prove backend --- LegoGroth16 in the
+sense of Campanelli, Fiore and Querol~\cite{legosnark} --- then the proof itself carries a
+Pedersen commitment $C = ms \cdot G + r \cdot H$ in the \emph{same} group as the BBS+
+commitment. Cross-group equality is then not required at all: $\pi_C$ collapses to a
+Chaum--Pedersen proof of equality of discrete logarithms, roughly three scalar
+multiplications and 128\,B, and the bound on $ms$ becomes unnecessary. That trades a
+protocol-level cost for an engineering migration off BN254, and we leave it as future work.
+
+\paragraph{Scope of the measurement.}
+The figures above are measured on a complete in-process path: a blind-issued BBS+
+credential, Legs A and C produced under one shared Fiat--Shamir challenge, and a Groth16
+proof over the freshly blinded per-session commitment that Leg C emits. Mix-and-match
+attacks are rejected end-to-end, including splicing either leg across sessions and
+substituting a foreign commitment. The HTTP demonstration services distributed with our
+prototype do not yet carry Leg C; integrating it there is deployment work, not protocol
+work, and would not change these costs.

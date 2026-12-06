@@ -1,0 +1,100 @@
+{
+  "generatedAt": "2026-08-13T09:46:15.735Z",
+  "platform": {
+    "node": "v22.22.1",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-1235U",
+    "cores": 12,
+    "memGiB": 15.3,
+    "runtime": "single-threaded JavaScript"
+  },
+  "config": {
+    "runs": 1,
+    "legC": {
+      "kind": "bits",
+      "nbits": 128
+    },
+    "bitsBackend": "circomlibjs",
+    "msBits": 128,
+    "merkleLevels": 20,
+    "revealedAttributes": 1,
+    "constraints": 19879
+  },
+  "timings_ms": {
+    "issue": {
+      "n": 1,
+      "mean": 240.94741900000008,
+      "std": 0,
+      "p50": 240.94741900000008,
+      "p95": 240.94741900000008,
+      "raw": [
+        240.94741900000008
+      ]
+    },
+    "proveAC": {
+      "n": 1,
+      "mean": 14070.315722000003,
+      "std": 0,
+      "p50": 14070.315722000003,
+      "p95": 14070.315722000003,
+      "raw": [
+        14070.315722000003
+      ]
+    },
+    "wtns": {
+      "n": 1,
+      "mean": 96.91172899999947,
+      "std": 0,
+      "p50": 96.91172899999947,
+      "p95": 96.91172899999947,
+      "raw": [
+        96.91172899999947
+      ]
+    },
+    "snarkProve": {
+      "n": 1,
+      "mean": 984.2071940000023,
+      "std": 0,
+      "p50": 984.2071940000023,
+      "p95": 984.2071940000023,
+      "raw": [
+        984.2071940000023
+      ]
+    },
+    "verifyAC": {
+      "n": 1,
+      "mean": 13969.529776000003,
+      "std": 0,
+      "p50": 13969.529776000003,
+      "p95": 13969.529776000003,
+      "raw": [
+        13969.529776000003
+      ]
+    },
+    "verifySnark": {
+      "n": 1,
+      "mean": 14.194080000001122,
+      "std": 0,
+      "p50": 14.194080000001122,
+      "p95": 14.194080000001122,
+      "raw": [
+        14.194080000001122
+      ]
+    }
+  },
+  "sizes_bytes": {
+    "legA": 656,
+    "legC": 51360,
+    "groth16": 1313,
+    "legCJson": 251272
+  },
+  "negativeTests": {
+    "spliceLegC": true,
+    "spliceLegA": true,
+    "foreignCbjRejected": true,
+    "publicValueTamper": true,
+    "aliasKeepsSameCbj": true,
+    "aliasYieldsNewNullifier": true,
+    "circuitRejectsAliasedMs": true
+  },
+  "note": "Every value measured in-process against the repository circuit artifacts. pi_C (Leg C) is included in every total."
+}

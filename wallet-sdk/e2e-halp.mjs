@@ -1,0 +1,394 @@
+/**
+ * e2e-halp.mjs — HALP Option 1 end-to-end measured path.
+ *
+ * This is the harness the paper's evaluation should cite. It exercises ALL THREE legs
+ * under one shared Fiat-Schnorr challenge, in-process:
+ *
+ *   Leg A  bbs-noble hidden-ms proof of the blind-issued BBS+ credential   (BLS12-381)
+ *   Leg B  Groth16 over halp-auth.circom: opens C_bj, derives pseudonym/nullifier  (BN254)
+ *   Leg C  cross-group equality: proves Leg A's ms == Leg B's C_bj ms
+ *
+ * LEGC selects the Leg C backend:
+ *   LEGC=bounded (default)  crossgroup-bounded.ts, the shipped construction
+ *   LEGC=bits               crossgroup-eq-bits.ts, the bit-decomposition baseline
+ *                           BITS_BACKEND=noble|circomlibjs picks its arithmetic
+ *                           (noble = the controlled comparison; circomlibjs = as shipped)
+ * CGPARAMS selects the bounded parameter set: default | balanced | conservative.
+ *
+ * The HTTP demo services do NOT carry Leg C; see the evaluation section. Everything here
+ * runs against the repository's real circuit artifacts and real cryptography -- there is
+ * no demo-mode fallback, and any failure aborts rather than degrading.
+ *
+ * Run:  cd wallet-sdk && RUNS=3 node e2e-halp.mjs
+ *       cd wallet-sdk && RUNS=1 LEGC=bits node e2e-halp.mjs      # the slow baseline
+ * Out:  wallet-sdk/bench-results.json (bench-results-bits.json for the baseline)
+ */
+import { createRequire } from 'module';
+import { readFileSync, writeFileSync } from 'fs';
+import { resolve } from 'path';
+import { cpus, totalmem } from 'os';
+import * as snarkjs from 'snarkjs';
+import { buildPoseidon, buildBabyjub } from 'circomlibjs';
+import { sha256 } from '@noble/hashes/sha2.js';
+
+const require = createRequire(import.meta.url);
+const ao = require('./dist/auth-orchestrator.js');
+const bi = require('./dist/blind-issuance.js');
+const cgb = require('./dist/crossgroup-bounded.js');
+const cgBits = require('./dist/crossgroup-eq-bits.js');
+const bbs = require('./dist/bbs-noble.js');
+
+const ROOT = resolve('..');
+const WASM = resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm');
+const ZKEY = resolve(ROOT, 'circuits/build/halp-auth_final.zkey');
+const VK = resolve(ROOT, 'circuits/build/verification_key.json');
+
+const RUNS = Number(process.env.RUNS || 3);
+const NBITS = Number(process.env.NBITS || 250);          // bits baseline only
+const MERKLE_LEVELS = 20;
+
+// ─── Leg C backend selection ──────────────────────────────────────────────────
+const LEGC_KIND = process.env.LEGC || 'bounded';
+const CG_PARAMS = {
+  default: cgb.PARAMS_DEFAULT,
+  balanced: cgb.PARAMS_BALANCED,
+  conservative: cgb.PARAMS_CONSERVATIVE,
+}[process.env.CGPARAMS || 'default'];
+if (!CG_PARAMS) throw new Error(`unknown CGPARAMS=${process.env.CGPARAMS}`);
+if (LEGC_KIND !== 'bounded' && LEGC_KIND !== 'bits') throw new Error(`unknown LEGC=${LEGC_KIND}`);
+
+const BITS_BACKEND = process.env.BITS_BACKEND || 'noble';
+const LEGC = LEGC_KIND === 'bounded'
+  ? { kind: 'bounded', params: CG_PARAMS }
+  : { kind: 'bits', nbits: NBITS };
+/** Master-secret bound implied by the selected backend. */
+const MS_BITS = LEGC_KIND === 'bounded' ? CG_PARAMS.t : NBITS;
+const OUT_FILE = LEGC_KIND === 'bounded' ? 'bench-results.json' : 'bench-results-bits.json';
+// halp-auth.circom range-checks masterSecret with Num2Bits(129), so an end-to-end run
+// cannot use a wider ms. The historical 250-bit baseline is Leg C in isolation and is
+// measured by bench-pic.js, which does not touch the circuit.
+if (LEGC_KIND === 'bits' && NBITS > 129) {
+  throw new Error(
+    `LEGC=bits with NBITS=${NBITS} cannot run end-to-end: the circuit constrains ` +
+    `masterSecret to 129 bits. Use NBITS=128 for an equal-ms comparison against the ` +
+    `bounded backend, or run bench-pic.js for the standalone 250-bit baseline.`);
+}
+const cg = LEGC_KIND === 'bounded' ? cgb : cgBits;
+
+// ─── stats ────────────────────────────────────────────────────────────────────
+const stats = (a) => {
+  if (!a.length) return null;
+  const s = [...a].sort((x, y) => x - y);
+  const m = a.reduce((p, c) => p + c, 0) / a.length;
+  const sd = Math.sqrt(a.reduce((p, c) => p + (c - m) ** 2, 0) / Math.max(1, a.length - 1));
+  return { n: a.length, mean: m, std: sd, p50: s[Math.floor(s.length * 0.5)], p95: s[Math.min(s.length - 1, Math.floor(s.length * 0.95))], raw: a };
+};
+const show = (label, st) =>
+  console.log(`  ${label.padEnd(36)} mean=${st.mean.toFixed(1).padStart(10)} ms  std=${st.std.toFixed(1).padStart(8)}  p50=${st.p50.toFixed(1).padStart(10)}`);
+
+// ─── proof-size accounting (canonical encodings, not JSON) ────────────────────
+const G1 = 48;        // compressed BLS12-381 G1
+const BJ = 32;        // compressed Baby JubJub point
+const SC = 32;        // 32-byte scalar
+
+/** Leg A (bbs-noble HiddenProof): 5 G1 commitments + 4 scalars + one scalar per hidden msg. */
+function sizeLegA(p) {
+  const hidden = Object.keys(p.mHat).length;
+  return 5 * G1 + 4 * SC + hidden * SC;
+}
+/** Leg C: header + per-bit (3 G1, 3 BJ, 5 scalars). */
+function sizeLegC(p) {
+  // bounded: header (P_bls, C_bj, T_link, z_t) + R x (T_bls, T_bj, z_ms, z_rho, z_tau)
+  if (p.reps) return cgb.proofSize(CG_PARAMS);
+  // bits baseline: header + one OR-proof per bit
+  const perBit = 3 * G1 + 3 * BJ + 5 * SC;
+  return G1 + BJ + G1 + SC + p.bits.length * perBit;
+}
+const jsonBytes = (o) => Buffer.byteLength(JSON.stringify(o, (k, v) => (typeof v === 'bigint' ? v.toString() : v)));
+/** Leg C transcript bytes, for binding the SNARK's `challenge` signal. */
+const legCTranscript = (p) =>
+  p.reps ? cgb.transcriptFromProof(p, CG_PARAMS) : cgBits.transcriptFromProof(p);
+
+// ─── field helpers ────────────────────────────────────────────────────────────
+const F_BN = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+/** Baby JubJub prime-subgroup order. Both G_jub and H_jub have this order. */
+const L_BJ = 2736030358979909402780800718157159386076813972158567259200215660948447373041n;
+const NULLIFIER_MASK = (1n << 252n) - 1n;
+const hexToDec = (h) => BigInt('0x' + h).toString();
+
+async function main() {
+  console.log('='.repeat(98));
+  console.log(` HALP OPTION 1 — END-TO-END MEASURED PATH (Legs A + B + C)`);
+  console.log(` node ${process.version} · ${cpus()[0].model.trim()} · ${cpus().length} cores · ${(totalmem() / 2 ** 30).toFixed(1)} GiB`);
+  const legCDesc = LEGC_KIND === 'bounded'
+    ? `bounded t=${CG_PARAMS.t} lc=${CG_PARAMS.lc} ls=${CG_PARAMS.ls} R=${CG_PARAMS.R}`
+    : `bits nbits=${NBITS} backend=${BITS_BACKEND} (baseline)`;
+  console.log(` runs=${RUNS}  Leg C: ${legCDesc}`);
+  console.log('='.repeat(98) + '\n');
+
+  if (LEGC_KIND === 'bits') await cgBits.init(BITS_BACKEND);
+  const poseidon = await buildPoseidon();
+  const F = poseidon.F;
+  const babyjub = await buildBabyjub();
+  // Must match circuits/halp-auth.circom BASE_H and wallet-sdk/src/babyjub-noble.ts H_BJ.
+  const BJ_H = [
+    F.e(17777552123799933955779906779655732241715742912184938656739573121738514868268n),
+    F.e(2626589144620713026669568689430873010625803728049924121243784502389097019475n),
+  ];
+
+  // Registry root for an empty indexed Merkle tree (all-zero leaf + all-zero siblings).
+  let rootF = poseidon([F.e(0n), F.e(0n), F.e(0n)]);
+  for (let i = 0; i < MERKLE_LEVELS; i++) rootF = poseidon([rootF, F.e(0n)]);
+  const registryRoot = F.toObject(rootF);
+
+  const zkey = { type: 'mem', data: new Uint8Array(readFileSync(ZKEY)) };
+  const wasm = { type: 'mem', data: new Uint8Array(readFileSync(WASM)) };
+  const vKey = JSON.parse(readFileSync(VK, 'utf8'));
+
+  const sampleVC = () => ({
+    '@context': ['https://www.w3.org/ns/credentials/v2'],
+    id: 'urn:uuid:halp-eval', type: ['VerifiableCredential', 'IdentityCredential'],
+    issuer: { id: 'did:example:issuer' }, validFrom: '2026-08-12T00:00:00Z',
+    credentialSubject: { id: 'nym:eval', name: 'Alice', age: 30, country: 'BD' },
+  });
+
+  const domainBytes = Buffer.from('relying-party.example.com', 'utf8');
+  const domainParts = [];
+  for (let i = 0; i < domainBytes.length; i += 31) {
+    const p = Buffer.alloc(32);
+    domainBytes.copy(p, 0, i, Math.min(i + 31, domainBytes.length));
+    domainParts.push(BigInt('0x' + p.toString('hex')) % F_BN);
+  }
+  const domainHash = F.toObject(poseidon(domainParts.map((e) => F.e(e))));
+
+  // ── one full session ───────────────────────────────────────────────────────
+  async function session() {
+    const t = {};
+    let t0;
+
+    // Bounded by the selected Leg C backend, and by the circuit's Num2Bits(129).
+    const ms = bbs.randScalar() % (1n << BigInt(MS_BITS));
+
+    // --- blind issuance (one-time, not part of the auth critical path) ---
+    t0 = performance.now();
+    const { skHex, pkHex } = bi.issuerKeyGen();
+    const cred = sampleVC();
+    const { msg, sPrimeHex } = bi.holderCommit(ms);
+    const { partial } = bi.issuerBlindSign(skHex, msg, cred);
+    const sigStored = bi.holderUnblind(pkHex, partial, sPrimeHex, ms, cred);
+    t.issue = performance.now() - t0;
+    if (!bi.verifyCredentialSig(pkHex, sigStored, ms, cred)) throw new Error('issued credential failed verification');
+
+    // --- public values the SNARK will bind ---
+    const sessionNonce = bbs.randScalar() % F_BN;
+    const pseudonym = F.toObject(poseidon([F.e(ms), F.e(sessionNonce), F.e(domainHash)]));
+    const nullifier = F.toObject(poseidon([F.e(ms), F.e(domainHash)])) & NULLIFIER_MASK;
+
+    // --- Legs A + C under one challenge ---
+    t0 = performance.now();
+    const pkg = ao.proveAuth({
+      sig: bi.deserializeSig(sigStored),
+      ms,
+      scalars: bi.fullScalars(ms, cred),
+      revealedIdx: [1],            // disclose one attribute; ms (index 0) stays hidden
+      pseudonym, nullifier, domainHash, sessionNonce,
+      legC: LEGC,
+    });
+    t.proveAC = performance.now() - t0;
+
+    // --- Leg B: Groth16 over the FRESH per-session commitment from Leg C ---
+    const legB = ao.snarkLegBInputs(pkg);
+    const circuitInputs = {
+      pseudonym: hexToDec(legB.pseudonym),
+      nullifier: hexToDec(legB.nullifier),
+      commitmentX: hexToDec(legB.commitmentX),
+      commitmentY: hexToDec(legB.commitmentY),
+      registryRoot: registryRoot.toString(),
+      // Bind the SNARK to Leg C's transcript. In Option 1 the shared Fiat-Shamir challenge
+      // replaces the old bbsFingerprint mechanism as the freshness/binding anchor, and the
+      // verifier can recompute this value from the proof alone.
+      challenge: (BigInt('0x' + Buffer.from(sha256(legCTranscript(pkg.legC))).toString('hex')) % F_BN).toString(),
+      bbsFingerprint: '0',   // superseded by the shared Fiat-Shamir challenge in Option 1
+      sessionNonce: hexToDec(legB.sessionNonce),
+      masterSecret: ms.toString(),
+      domainHash: domainHash.toString(),
+      blindingFactor: hexToDec(legB.blindingFactor),
+      lowNullifier: '0', lowNullifierNextValue: '0', lowNullifierNextIdx: '0',
+      merkleSiblings: Array(MERKLE_LEVELS).fill('0'),
+      merklePathIndices: Array(MERKLE_LEVELS).fill(0),
+    };
+
+    t0 = performance.now();
+    const wtns = { type: 'mem' };
+    await snarkjs.wtns.calculate(circuitInputs, wasm, wtns);
+    t.wtns = performance.now() - t0;
+
+    t0 = performance.now();
+    const { proof, publicSignals } = await snarkjs.groth16.prove(zkey, wtns);
+    t.snarkProve = performance.now() - t0;
+
+    // --- verification ---
+    const pk = bbs.ser.g2FromHex(pkHex);
+    t0 = performance.now();
+    const vr = ao.verifyAuth(pk, pkg, { commitmentX: pkg.commitmentX, commitmentY: pkg.commitmentY }, LEGC);
+    t.verifyAC = performance.now() - t0;
+    if (!vr.ok) throw new Error(`verifyAuth failed: ${vr.reason}`);
+
+    t0 = performance.now();
+    const snarkOk = await snarkjs.groth16.verify(vKey, publicSignals, proof);
+    t.verifySnark = performance.now() - t0;
+    if (!snarkOk) throw new Error('groth16.verify failed');
+
+    // C_bj in the SNARK's public signals must equal Leg C's commitment (indices 2,3).
+    if (publicSignals[2] !== hexToDec(legB.commitmentX) || publicSignals[3] !== hexToDec(legB.commitmentY)) {
+      throw new Error('C_bj mismatch between Leg C and SNARK public signals');
+    }
+
+    const sizes = {
+      legA: sizeLegA(pkg.legA),
+      legC: sizeLegC(pkg.legC),
+      groth16: Buffer.byteLength(JSON.stringify({ proof, publicSignals })),
+      legCJson: jsonBytes(pkg.legC),
+    };
+    return { t, sizes, pkg, pk, publicSignals, legB, circuitInputs, ms };
+  }
+
+  // ── negative tests: splicing must break the shared challenge ────────────────
+  async function negatives() {
+    const a = await session();
+    const b = await session();
+    const out = {};
+
+    const spliceC = { ...a.pkg, legC: b.pkg.legC };
+    out.spliceLegC = ao.verifyAuth(a.pk, spliceC, undefined, LEGC).ok === false;
+
+    const spliceA = { ...a.pkg, legA: b.pkg.legA };
+    out.spliceLegA = ao.verifyAuth(a.pk, spliceA, undefined, LEGC).ok === false;
+
+    const wrongCbj = ao.verifyAuth(a.pk, a.pkg, { commitmentX: b.pkg.commitmentX, commitmentY: b.pkg.commitmentY }, LEGC);
+    out.foreignCbjRejected = wrongCbj.ok === false && wrongCbj.reason === 'Cbj-snark';
+
+    const tampered = { ...a.pkg, pseudonym: b.pkg.pseudonym };
+    out.publicValueTamper = ao.verifyAuth(a.pk, tampered, undefined, LEGC).ok === false;
+
+    // The multi-nullifier alias -- modelled as the attacker would actually mount it.
+    //
+    // G_jub and H_jub both have order ell_jub, so ms' = ms + ell_jub opens the SAME
+    // commitment C_bj (which is all Leg C binds), while Poseidon is not periodic mod
+    // ell_jub and so yields a DIFFERENT pseudonym and nullifier. The attacker therefore
+    // submits ms' together with the MATCHING pseudonym/nullifier public inputs: every
+    // hash constraint is then satisfied, and one credential emits a second nullifier for
+    // the same domain, evading a ban. With Num2Bits(253) that witness was accepted.
+    // Num2Bits(129) is the only constraint that stops it.
+    const aliased = a.ms + L_BJ;
+    const cAlias = babyjub.addPoint(
+      babyjub.mulPointEscalar(babyjub.Base8, aliased % L_BJ),
+      babyjub.mulPointEscalar(BJ_H, BigInt('0x' + a.legB.blindingFactor)),
+    );
+    // (a) the commitment really is unchanged -- otherwise the test proves nothing
+    out.aliasKeepsSameCbj =
+      F.toObject(cAlias[0]).toString() === a.circuitInputs.commitmentX &&
+      F.toObject(cAlias[1]).toString() === a.circuitInputs.commitmentY;
+
+    // (b) the derived identifiers really do change -- this is the payoff being denied
+    const aliasNym = F.toObject(poseidon([F.e(aliased), F.e(BigInt(a.circuitInputs.sessionNonce)), F.e(domainHash)]));
+    const aliasNf = F.toObject(poseidon([F.e(aliased), F.e(domainHash)])) & NULLIFIER_MASK;
+    out.aliasYieldsNewNullifier = aliasNf.toString() !== a.circuitInputs.nullifier;
+
+    // (c) and the circuit rejects it anyway, on the range check alone
+    const aliasedInputs = {
+      ...a.circuitInputs,
+      masterSecret: aliased.toString(),
+      pseudonym: aliasNym.toString(),
+      nullifier: aliasNf.toString(),
+    };
+    let aliasAccepted = false;
+    try {
+      await snarkjs.wtns.calculate(aliasedInputs, wasm, { type: 'mem' });
+      aliasAccepted = true; // witness generation succeeded -- the range check did not bite
+    } catch (_e) {
+      aliasAccepted = false;
+    }
+    out.circuitRejectsAliasedMs = aliasAccepted === false;
+
+    // Control: point OLD_WASM at a build of this circuit with the pre-fix
+    // Num2Bits(253) and the SAME witness must be ACCEPTED there. Without this the
+    // check above could pass for an unrelated reason and never notice a regression.
+    if (process.env.OLD_WASM) {
+      const oldWasm = readFileSync(process.env.OLD_WASM);
+      let oldAccepted = false;
+      try {
+        await snarkjs.wtns.calculate(aliasedInputs, oldWasm, { type: 'mem' });
+        oldAccepted = true;
+      } catch (_e) {
+        oldAccepted = false;
+      }
+      out.oldCircuitAcceptedAliasedMs = oldAccepted === true;
+    }
+
+    return out;
+  }
+
+  // ── run ────────────────────────────────────────────────────────────────────
+  const acc = { issue: [], proveAC: [], wtns: [], snarkProve: [], verifyAC: [], verifySnark: [] };
+  let sizes = null;
+
+  // One unmeasured session first: @noble/curves and snarkjs both build lazy tables on
+  // first use, and charging that to run 1 inflates the mean of a short run (~180 ms
+  // against ~100 ms for proveAuth). Reported figures are steady-state.
+  await session();
+
+  for (let i = 0; i < RUNS; i++) {
+    const r = await session();
+    for (const k of Object.keys(acc)) acc[k].push(r.t[k]);
+    sizes = r.sizes;
+    console.log(`  run ${i + 1}/${RUNS}: proveAC=${r.t.proveAC.toFixed(0)} ms  snark=${(r.t.wtns + r.t.snarkProve).toFixed(0)} ms  verifyAC=${r.t.verifyAC.toFixed(0)} ms`);
+  }
+
+  console.log('\n  running negative tests (mix-and-match must be rejected)...');
+  const neg = await negatives();
+  for (const [k, v] of Object.entries(neg)) console.log(`    ${v ? '✓' : '✗'} ${k}`);
+  if (!Object.values(neg).every(Boolean)) throw new Error('a negative test did NOT reject — binding is broken');
+
+  const S = Object.fromEntries(Object.entries(acc).map(([k, v]) => [k, stats(v)]));
+
+  console.log('\n PROVER');
+  show('Leg A + Leg C (proveAuth)', S.proveAC);
+  show('  of which: witness gen (Leg B)', S.wtns);
+  show('Leg B Groth16 prove', S.snarkProve);
+  const proverTotal = S.proveAC.mean + S.wtns.mean + S.snarkProve.mean;
+  console.log(`  ${'TOTAL prover'.padEnd(36)} mean=${proverTotal.toFixed(1).padStart(10)} ms`);
+
+  console.log('\n VERIFIER');
+  show('Legs A + C (verifyAuth)', S.verifyAC);
+  show('Leg B groth16.verify', S.verifySnark);
+  console.log(`  ${'TOTAL verifier'.padEnd(36)} mean=${(S.verifyAC.mean + S.verifySnark.mean).toFixed(1).padStart(10)} ms`);
+
+  console.log('\n ISSUANCE (one-time, off the auth path)');
+  show('blind issue + unblind', S.issue);
+
+  console.log('\n PROOF SIZE (canonical encoding)');
+  console.log(`   Leg A  BBS+ hidden-ms proof   : ${sizes.legA.toLocaleString()} B`);
+  console.log(`   Leg B  Groth16 + publicSignals: ${sizes.groth16.toLocaleString()} B`);
+  console.log(`   Leg C  cross-group equality   : ${sizes.legC.toLocaleString()} B  (${(sizes.legC / 1024).toFixed(1)} KiB)`);
+  console.log(`   ${'TOTAL envelope'.padEnd(30)}: ${(sizes.legA + sizes.groth16 + sizes.legC).toLocaleString()} B`);
+  console.log(`   (Leg C as currently JSON-serialized: ${(sizes.legCJson / 1024).toFixed(1)} KiB)`);
+
+  const out = {
+    generatedAt: new Date().toISOString(),
+    platform: {
+      node: process.version, cpu: cpus()[0].model.trim(), cores: cpus().length,
+      memGiB: +(totalmem() / 2 ** 30).toFixed(1), runtime: 'single-threaded JavaScript',
+    },
+    config: { runs: RUNS, legC: LEGC, bitsBackend: LEGC_KIND === 'bits' ? BITS_BACKEND : null, msBits: MS_BITS, merkleLevels: MERKLE_LEVELS, revealedAttributes: 1, constraints: 19879 },
+    timings_ms: S,
+    sizes_bytes: sizes,
+    negativeTests: neg,
+    note: 'Every value measured in-process against the repository circuit artifacts. pi_C (Leg C) is included in every total.',
+  };
+  writeFileSync(OUT_FILE, JSON.stringify(out, null, 2));
+  console.log(`\n  → wallet-sdk/${OUT_FILE} written`);
+  console.log('='.repeat(98));
+}
+
+main().then(() => process.exit(0)).catch((e) => { console.error('\nFAILED:', e.message); process.exit(1); });

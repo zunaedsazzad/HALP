@@ -1,0 +1,507 @@
+"use strict";
+/**
+ * crossgroup-bounded.ts — Leg C: cross-group equality via a bounded response
+ *
+ * ⚠️  RESEARCH PROTOTYPE — NOT audited production cryptography.
+ *
+ * Same statement as crossgroup-eq-bits.ts: the master secret committed on
+ * BLS12-381 (P_bls, tied to the BBS+ credential) equals the one committed on
+ * Baby JubJub (C_bj, opened by the Groth16 circuit). Same three links:
+ *
+ *   ① same-group:   P_bls opens to the BBS+ `ms`  (shares response sMs, nonce ρ_ms)
+ *   ② cross-group:  P_bls and C_bj commit the same `ms`   ← THIS is what changed
+ *   ③ in-circuit:   C_bj opens to the pseudonym's `ms`  (Leg B / SNARK — not here)
+ *
+ * Why the bit decomposition was there, and why it is not needed
+ * -------------------------------------------------------------
+ * r_BLS ≈ 2^254.86 and ℓ_bj ≈ 2^250.60, so a Schnorr response z = k + c·ms
+ * reduced mod one order is not the same integer as the response reduced mod the
+ * other; no single z is well-defined in both groups. The bit version sidesteps
+ * this by committing each bit separately (250 OR-proofs, ~13.7 s, 97.8 KiB).
+ *
+ * But that obstruction only bites when `ms` can approach the modulus. Bound `ms`
+ * below 2^t and pick the nonce wide enough, and z = k_ms + c·ms *never wraps* —
+ * it is the same integer on both sides, and one sigma protocol suffices. The
+ * verifier's range check on z is what carries soundness.
+ *
+ * This is a classic technique (range-bounded responses for cross-group and
+ * integer-commitment equality: Camenisch–Michels; the small-exponent case in
+ * Chase–Ganesh–Mohassel, CRYPTO 2016). It is not novel here. What is ours is the
+ * measurement: the general construction had never been benchmarked, it costs 98 %
+ * of HALP's proof envelope, and bounding `ms` collapses it.
+ *
+ * Protocol (per repetition i = 1..R)
+ * ----------------------------------
+ *   k_ms,i ←$ [0, 2^(t+λc+λs))    k_ρ,i ←$ Z_ℓ    k_τ,i ←$ Z_r
+ *   T_bj,i  = k_ms,i·G_bj  + k_ρ,i·H_bj
+ *   T_bls,i = k_ms,i·G_bls + k_τ,i·H_bls
+ *   c_i     = H("HALP_CG_V2" ‖ c ‖ params ‖ i) mod 2^λc   (c = global HALP challenge)
+ *   z_ms,i  = k_ms,i + c_i·ms                            OVER ℤ — no reduction
+ *   z_ρ,i   = k_ρ,i  + c_i·ρ   mod ℓ
+ *   z_τ,i   = k_τ,i  + c_i·τ   mod r
+ *
+ * Verify, per repetition:
+ *   0 ≤ z_ms,i < 2^(t+λc+λs+1)                           ← carries soundness
+ *   z_ms,i·G_bj  + z_ρ,i·H_bj  == T_bj,i  + c_i·C_bj
+ *   z_ms,i·G_bls + z_τ,i·H_bls == T_bls,i + c_i·P_bls
+ * plus link ① exactly as before, under the FULL challenge c.
+ *
+ * Parameters
+ * ----------
+ * Three conditions, all checked by `assertParams`:
+ *
+ *   (1) no-wrap:     t + λc + λs + 1 ≤ 250          (so z < 2^250 < ℓ_bj < r_BLS)
+ *   (2) extraction:  t + 2λc + λs + 1 ≤ 249         (see below)
+ *   (3) soundness:   R · λc ≥ 128
+ *
+ * Statistical ZK is 2^-λs per repetition: k_ms is uniform on [0, 2^(t+λc+λs)) and
+ * c_i·ms < 2^(t+λc), so z_ms is within 2^-λs of uniform.
+ *
+ * The `+1` in (1) is deliberate: an honest z_ms can exceed 2^(t+λc+λs) with
+ * probability ~2^-λs, and widening the accepted range by one bit removes the
+ * prover abort at the cost of one bit of extraction slack. Extracted values are
+ * therefore bounded by 2^(t+λc+λs+1), still < ℓ_bj, so the committed value is
+ * unambiguous in both groups.
+ *
+ * Condition (2) is the one that is easy to get wrong. Two accepting transcripts
+ * for one repetition only give Δc·ms ≡ Δz in each group; concluding ms_bj = ms_bls
+ * as *integers* needs Δc | Δz, which large challenges do not provide. Extraction
+ * across two repetitions does: Δz_i·Δc_j ≡ Δz_j·Δc_i (mod ℓ) becomes an integer
+ * identity once both sides are < ℓ/2, i.e. t + 2λc + λs + 1 ≤ 249. That forces the
+ * extracted rational into lowest terms p/q with q | Δc_i for every i, so two
+ * coprime challenge differences (probability ≈ 6/π² ≈ 0.61 per pair, over R
+ * repetitions) give q = 1 and exact integer equality.
+ *
+ * Residual caveat, stated plainly: a prover that only ever answers challenges
+ * sharing a common factor leaves extraction *relaxed* — a valid opening of
+ * C_bj^q, P_bls^q for a known q < 2^λc rather than of C_bj, P_bls. Such a prover
+ * has advantage (2·2^-λc)^R, i.e. 2^-120 at the default parameters.
+ * PARAMS_CONSERVATIVE (λc = 1, Δc = ±1 always) has no such caveat at all — the
+ * analysis does not even apply there — and is the choice if that matters more
+ * than the constant factor.
+ *
+ * Verifier policy, not prover choice
+ * ----------------------------------
+ * (t, λc, λs, R) come from the verifier's CGParams. They are NOT read off the
+ * wire. The bit version derived `nbits` from `proof.bits.length`, which let a
+ * prover send nbits = 8 and commit only ms mod 256; that hole does not exist here.
+ * The parameters are hashed into the transcript, so a mismatch fails Fiat–Shamir.
+ */
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+exports._internals = exports.proofSize = exports.maxLambdaS = exports.zBytes = exports.zBound = exports.zBits = exports.PARAMS_BALANCED = exports.PARAMS_CONSERVATIVE = exports.PARAMS_DEFAULT = exports.R_BLS = exports.L_BJ = void 0;
+exports.assertParams = assertParams;
+exports.repChallenges = repChallenges;
+exports.proveCommit = proveCommit;
+exports.proveFinish = proveFinish;
+exports.proveCrossGroup = proveCrossGroup;
+exports.verifyCrossGroup = verifyCrossGroup;
+exports.transcript = transcript;
+exports.transcriptFromProof = transcriptFromProof;
+exports.challengeFromTranscript = challengeFromTranscript;
+exports.serialize = serialize;
+exports.deserialize = deserialize;
+const bbs_noble_1 = require("./bbs-noble");
+const bj = __importStar(require("./babyjub-noble"));
+const sha2_js_1 = require("@noble/hashes/sha2.js");
+const utils_js_1 = require("@noble/hashes/utils.js");
+const { bls, Fr, mulG1, fAdd, fMul, fc } = bbs_noble_1.curve;
+exports.L_BJ = bj.L_BJ;
+/** BLS12-381 scalar field order r. */
+exports.R_BLS = Fr.ORDER;
+/**
+ * Shipped default.
+ *
+ * t=128 matches BLS12-381's ~126-bit security level, so a 128-bit master secret
+ * costs nothing at the level the system actually provides — provided `ms` is never
+ * used as a raw discrete-log exponent in a published group element (see
+ * master-secret-manager.ts, which derives a full-width nym key precisely so this holds).
+ *
+ * λs sits at the ceiling `maxLambdaS(128, 16) = 88`. Statistical zero-knowledge is
+ * 2^-λs per repetition, so setting λs below the ceiling buys nothing and costs the
+ * security claim: at λs=48 the ZK error would be ~2^-46 across R repetitions, in a
+ * system claiming 128-bit security. λs is paid for only in bits of z_ms — a byte or
+ * two per repetition — so it should always be maximal for the chosen λc.
+ *
+ * no-wrap 128+16+88+1 = 233 ≤ 250 ✓ · extraction 128+32+88+1 = 249 ≤ 249 ✓
+ * soundness 8·16 = 128 ✓ · statistical ZK 2^-88 per repetition · 1,552 B
+ */
+exports.PARAMS_DEFAULT = { t: 128, lc: 16, ls: 88, R: 8 };
+/**
+ * Binary challenges: Δc = ±1 always, so two transcripts extract `ms` exactly with
+ * textbook special soundness and no relaxed-opening caveat at all.
+ *
+ * no-wrap 248 ≤ 250 ✓ · extraction 249 ≤ 249 ✓ · soundness 128·1 = 128 ✓
+ * statistical ZK 2^-118 per repetition · 22,560 B
+ */
+exports.PARAMS_CONSERVATIVE = { t: 128, lc: 1, ls: 118, R: 128 };
+/**
+ * Middle operating point.
+ *
+ * no-wrap 241 ≤ 250 ✓ · extraction 249 ≤ 249 ✓ · soundness 16·8 = 128 ✓
+ * statistical ZK 2^-104 per repetition · 2,960 B
+ */
+exports.PARAMS_BALANCED = { t: 128, lc: 8, ls: 104, R: 16 };
+/** Bit-width of the accepted response range: z_ms < 2^zBits. */
+const zBits = (p) => p.t + p.lc + p.ls + 1;
+exports.zBits = zBits;
+/** Inclusive-exclusive upper bound on an accepted z_ms. */
+const zBound = (p) => 1n << BigInt((0, exports.zBits)(p));
+exports.zBound = zBound;
+/** Bytes needed to serialize z_ms. */
+const zBytes = (p) => Math.ceil((0, exports.zBits)(p) / 8);
+exports.zBytes = zBytes;
+const L_BITS = 250; // largest w with 2^w < ℓ_bj (ℓ_bj ≈ 2^250.60)
+const EXTRACT_BITS = L_BITS - 1; // both sides of the cross-multiplication must be < ℓ_bj/2
+/**
+ * The largest statistical-ZK parameter admissible at `(t, λc)`.
+ *
+ * Both binding conditions cap λs:
+ *   no-wrap     λs ≤ 249 − t − λc
+ *   extraction  λs ≤ 248 − t − 2·λc
+ * and the second is always the tighter of the two (for any λc ≥ 1), so it alone
+ * determines the ceiling. There is never a reason to ship below it.
+ */
+const maxLambdaS = (t, lc) => EXTRACT_BITS - 1 - t - 2 * lc;
+exports.maxLambdaS = maxLambdaS;
+// assertParams runs on every verification, so an unconditional warning would flood
+// any benchmark. Warn once per distinct (t, λc, λs).
+const warnedLambdaS = new Set();
+function assertParams(p) {
+    const bad = (m) => {
+        throw new Error(`crossgroup-bounded: invalid parameters {t:${p.t},lc:${p.lc},ls:${p.ls},R:${p.R}} — ${m}`);
+    };
+    if (p.t < 1 || p.lc < 1 || p.ls < 1 || p.R < 1)
+        bad('all parameters must be positive');
+    if ((0, exports.zBits)(p) > L_BITS) {
+        bad(`z_ms can wrap ℓ_bj: t+λc+λs+1 = ${(0, exports.zBits)(p)} > ${L_BITS}. Soundness is lost.`);
+    }
+    if (p.t + 2 * p.lc + p.ls + 1 > EXTRACT_BITS) {
+        bad(`extraction condition fails: t+2λc+λs+1 = ${p.t + 2 * p.lc + p.ls + 1} > ${EXTRACT_BITS}. ` +
+            `Lower λs (or λc) — the witness would only be extractable up to a rational factor.`);
+    }
+    if (p.R * p.lc < 128)
+        bad(`soundness error is 2^-${p.R * p.lc}, want ≥ 2^-128`);
+    // Valid but wasteful: λs is free up to the ceiling, and a low one weakens the
+    // statistical-ZK claim for no benefit. This is how λs=48 shipped once already.
+    const ceil = (0, exports.maxLambdaS)(p.t, p.lc);
+    const key = `${p.t}:${p.lc}:${p.ls}`;
+    if (p.ls < ceil && !warnedLambdaS.has(key)) {
+        warnedLambdaS.add(key);
+        console.warn(`crossgroup-bounded: λs=${p.ls} is below the ceiling maxLambdaS(${p.t},${p.lc})=${ceil}. ` +
+            `Statistical ZK is 2^-${p.ls}/rep when 2^-${ceil} is available for ` +
+            `${Math.ceil((ceil - p.ls) / 8)} more byte(s) per repetition.`);
+    }
+}
+// ── Generators (identical to the bit version — Leg A commits on the same G1) ──
+const G_BLS = bls.G1.hashToCurve(new TextEncoder().encode('G'), {
+    DST: 'HALP_CROSSGROUP_BLS_V1',
+});
+const H_BLS = bls.G1.hashToCurve(new TextEncoder().encode('H'), {
+    DST: 'HALP_CROSSGROUP_BLS_V1',
+});
+// Every scalar multiplication the prover performs is against one of these two points,
+// and @noble/curves does NOT build a wNAF table unless asked: an unprepared point costs
+// ~3.2 ms per multiplication against ~1.0 ms for a prepared one. The table itself is
+// built lazily on first use, so declaring it here is free. Baby JubJub's generators get
+// the same treatment in babyjub-noble.ts.
+G_BLS.precompute(8);
+H_BLS.precompute(8);
+const cL = bj.cL;
+const cR = (x) => ((x % exports.R_BLS) + exports.R_BLS) % exports.R_BLS;
+const blsCommit = (v, blind) => mulG1(G_BLS, v).add(mulG1(H_BLS, blind));
+// Random scalars (wide reduction to avoid modulo bias).
+const randBls = () => fc(BigInt('0x' + Buffer.from((0, utils_js_1.randomBytes)(48)).toString('hex')));
+const randL = () => cL(BigInt('0x' + Buffer.from((0, utils_js_1.randomBytes)(48)).toString('hex')));
+/** Uniform on [0, 2^bits) — drawn wide then masked, so exactly uniform, no bias. */
+function randBits(bits) {
+    const buf = (0, utils_js_1.randomBytes)(Math.ceil(bits / 8) + 16);
+    return BigInt('0x' + Buffer.from(buf).toString('hex')) & ((1n << BigInt(bits)) - 1n);
+}
+// ── Challenge derivation ──────────────────────────────────────────────────────
+/**
+ * Per-repetition challenges, derived inside the module from the single global
+ * challenge so the orchestrator's one-challenge contract is unchanged.
+ */
+function repChallenges(c, p) {
+    const mask = (1n << BigInt(p.lc)) - 1n;
+    const base = new Uint8Array([
+        ...new TextEncoder().encode('HALP_CG_V2'),
+        ...s32(cL(c)),
+        ...paramBytes(p),
+    ]);
+    const out = [];
+    for (let i = 0; i < p.R; i++) {
+        const buf = new Uint8Array(base.length + 4);
+        buf.set(base, 0);
+        new DataView(buf.buffer).setUint32(base.length, i, false);
+        out.push(BigInt('0x' + Buffer.from((0, sha2_js_1.sha256)(buf)).toString('hex')) & mask);
+    }
+    return out;
+}
+// ── Prover ────────────────────────────────────────────────────────────────────
+/**
+ * Phase 1: build P_bls, C_bj, and every first-round commitment.
+ * `rhoMs` is the BBS+ ms-nonce (from bbs-noble proveHiddenCommit) so link① shares it.
+ */
+function proveCommit(ms, rhoMs, params = exports.PARAMS_DEFAULT) {
+    assertParams(params);
+    if (ms < 0n || ms >= 1n << BigInt(params.t)) {
+        throw new Error(`crossgroup-bounded.proveCommit: ms must satisfy 0 <= ms < 2^${params.t} ` +
+            `(got a ${ms.toString(2).length}-bit value). Generate it with ` +
+            `FieldOperations.randomMasterSecret().`);
+    }
+    const rho = randL(); // Baby JubJub blinding — becomes the SNARK's blindingFactor
+    const tau = randBls(); // BLS blinding
+    const Pbls = blsCommit(ms, tau);
+    const CbjP = bj.commit(ms, rho);
+    const kw = params.t + params.lc + params.ls;
+    const reps = [];
+    for (let i = 0; i < params.R; i++) {
+        const kMs = randBits(kw);
+        const kRho = randL();
+        const kTau = randBls();
+        reps.push({
+            kMs,
+            kRho,
+            kTau,
+            Tbls: mulG1(G_BLS, kMs).add(mulG1(H_BLS, kTau)),
+            Tbj: bj.toPt(bj.commit(kMs, kRho)),
+        });
+    }
+    // link① first-round commitment: T_link = ρ_ms·G_bls + ρ_t·H_bls
+    const rhoT = randBls();
+    const Tlink = mulG1(G_BLS, rhoMs).add(mulG1(H_BLS, rhoT));
+    const Cbj = bj.toPt(CbjP);
+    const state = { params, ms, tau, rho, Pbls, Cbj, rhoMs, rhoT, Tlink, reps };
+    return { commitBytes: transcript(state), state, Cbj, r: rho };
+}
+/**
+ * Phase 2: with the global challenge `c` (in [0,ℓ)) and the BBS+ ms-response
+ * `sMs`, produce all responses. `sMs` is used verbatim as link①'s ms-response,
+ * so it is not recomputed here.
+ */
+function proveFinish(state, c, _sMs) {
+    const p = state.params;
+    const cc = cL(c);
+    const ch = repChallenges(cc, p);
+    const reps = state.reps.map((st, i) => ({
+        Tbls: st.Tbls,
+        Tbj: st.Tbj,
+        zMs: st.kMs + ch[i] * state.ms, // over ℤ — the whole point
+        zRho: cL(st.kRho + ch[i] * state.rho),
+        zTau: cR(st.kTau + ch[i] * state.tau),
+    }));
+    // link① response for τ: z_t = ρ_t + c·τ  (ms-response is sMs, supplied externally)
+    const zt = fAdd(state.rhoT, fMul(cc, state.tau));
+    return { Pbls: state.Pbls, Cbj: state.Cbj, Tlink: state.Tlink, zt, reps };
+}
+/** Convenience single-shot (caller supplies external `c` and `sMs`). */
+function proveCrossGroup(ms, rhoMs, c, sMs, params = exports.PARAMS_DEFAULT) {
+    const { state } = proveCommit(ms, rhoMs, params);
+    const proof = proveFinish(state, c, sMs);
+    return { proof, Cbj: state.Cbj, r: state.rho, t: state.tau };
+}
+// ── Verifier ──────────────────────────────────────────────────────────────────
+/**
+ * Verify under challenge `c` and the BBS+ ms-response `sMs`, against the
+ * verifier's own `params`. The caller separately checks that `c` matches the
+ * global transcript and that `sMs` is what bbs-noble.verifyHidden returned.
+ */
+function verifyCrossGroup(proof, c, sMs, params = exports.PARAMS_DEFAULT) {
+    assertParams(params);
+    // Repetition count is policy, not prover choice.
+    if (proof.reps.length !== params.R)
+        return false;
+    const cc = cL(c);
+    const ch = repChallenges(cc, params);
+    const bound = (0, exports.zBound)(params);
+    let Cbj;
+    try {
+        Cbj = bj.fromPt(proof.Cbj);
+        Cbj.assertValidity();
+    }
+    catch {
+        return false; // C_bj off-curve
+    }
+    // C_bj and P_bls are each multiplied once per repetition. They are per-proof values,
+    // so unlike the generators they get no long-lived table — but a SMALL window still
+    // pays for itself from about four uses (measured: 6.4 ms vs 12.1 ms for R=4 on G1).
+    // Window 8 does not: its table build alone costs more than the multiplications.
+    const prep = (P) => P.precompute(4);
+    prep(Cbj);
+    prep(proof.Pbls);
+    for (let i = 0; i < params.R; i++) {
+        const rp = proof.reps[i];
+        // The range check is what carries soundness — without it z_ms could wrap ℓ_bj
+        // and the two group equations would stop pinning the same integer.
+        if (rp.zMs < 0n || rp.zMs >= bound)
+            return false;
+        if (rp.zRho < 0n || rp.zRho >= exports.L_BJ)
+            return false;
+        if (rp.zTau < 0n || rp.zTau >= exports.R_BLS)
+            return false;
+        let Tbj;
+        try {
+            Tbj = bj.fromPt(rp.Tbj);
+            Tbj.assertValidity();
+        }
+        catch {
+            return false;
+        }
+        // Baby JubJub: z_ms·G + z_ρ·H == T_bj + c_i·C_bj
+        const lhsJ = bj.mul(bj.G_BJ, rp.zMs).add(bj.mul(bj.H_BJ, rp.zRho));
+        const rhsJ = Tbj.add(bj.mul(Cbj, ch[i]));
+        if (!lhsJ.equals(rhsJ))
+            return false;
+        // BLS12-381 G1: z_ms·G + z_τ·H == T_bls + c_i·P_bls
+        const lhsB = mulG1(G_BLS, rp.zMs).add(mulG1(H_BLS, rp.zTau));
+        const rhsB = rp.Tbls.add(ch[i] === 0n ? bls.G1.Point.ZERO : mulG1(proof.Pbls, ch[i]));
+        if (!lhsB.equals(rhsB))
+            return false;
+    }
+    // ① link: sMs·G_bls + zt·H_bls == T_link + c·P_bls
+    const lhs = mulG1(G_BLS, sMs).add(mulG1(H_BLS, proof.zt));
+    const rhs = proof.Tlink.add(mulG1(proof.Pbls, cc));
+    if (!lhs.equals(rhs))
+        return false;
+    return true;
+}
+// ── Transcript ────────────────────────────────────────────────────────────────
+const g1b = (P) => P.toBytes(true);
+const s32 = (x) => Uint8Array.from(Buffer.from(x.toString(16).padStart(64, '0'), 'hex'));
+/**
+ * Parameters enter the Fiat–Shamir hash, so a prover and verifier that disagree
+ * on (t, λc, λs, R) derive different challenges and the proof fails rather than
+ * silently verifying under weaker parameters than the verifier intended.
+ */
+function paramBytes(p) {
+    const b = new Uint8Array(16);
+    const dv = new DataView(b.buffer);
+    dv.setUint32(0, p.t, false);
+    dv.setUint32(4, p.lc, false);
+    dv.setUint32(8, p.ls, false);
+    dv.setUint32(12, p.R, false);
+    return b;
+}
+function concat(parts) {
+    let len = 0;
+    for (const p of parts)
+        len += p.length;
+    const out = new Uint8Array(len);
+    let o = 0;
+    for (const p of parts) {
+        out.set(p, o);
+        o += p.length;
+    }
+    return out;
+}
+function transcriptParts(params, Pbls, Cbj, Tlink, reps) {
+    const parts = [
+        new TextEncoder().encode('HALP_CROSSGROUP_V2'),
+        paramBytes(params),
+        g1b(Pbls),
+        bj.pack(bj.fromPt(Cbj)),
+        g1b(Tlink),
+    ];
+    for (const rp of reps)
+        parts.push(g1b(rp.Tbls), bj.pack(bj.fromPt(rp.Tbj)));
+    return concat(parts);
+}
+/** Serialize all first-round commitments (the bytes that must enter `c`). */
+function transcript(state) {
+    return transcriptParts(state.params, state.Pbls, state.Cbj, state.Tlink, state.reps);
+}
+/** Reconstruct the same bytes from a proof (verifier side). */
+function transcriptFromProof(p, params = exports.PARAMS_DEFAULT) {
+    return transcriptParts(params, p.Pbls, p.Cbj, p.Tlink, p.reps);
+}
+/** Derive a challenge in Z_ℓ from transcript bytes (+ optional extra, e.g. BBS commitments). */
+function challengeFromTranscript(commitBytes, extra) {
+    const buf = extra ? concat([commitBytes, extra]) : commitBytes;
+    return cL(BigInt('0x' + Buffer.from((0, sha2_js_1.sha256)(buf)).toString('hex')));
+}
+// ── Serialization ─────────────────────────────────────────────────────────────
+const beBytes = (x, n) => Uint8Array.from(Buffer.from(x.toString(16).padStart(n * 2, '0'), 'hex'));
+const beRead = (b) => b.length === 0 ? 0n : BigInt('0x' + Buffer.from(b).toString('hex'));
+/**
+ * Compact wire encoding. At PARAMS_DEFAULT this is 160 + 8·174 = 1,552 bytes,
+ * against 100,160 for the bit version.
+ *
+ *   header  P_bls 48 ‖ C_bj 32 ‖ T_link 48 ‖ z_t 32
+ *   per rep T_bls 48 ‖ T_bj 32 ‖ z_ms ⌈zBits/8⌉ ‖ z_ρ 32 ‖ z_τ 32
+ */
+function serialize(proof, params = exports.PARAMS_DEFAULT) {
+    const zn = (0, exports.zBytes)(params);
+    const parts = [
+        g1b(proof.Pbls),
+        bj.pack(bj.fromPt(proof.Cbj)),
+        g1b(proof.Tlink),
+        beBytes(proof.zt, 32),
+    ];
+    for (const rp of proof.reps) {
+        parts.push(g1b(rp.Tbls), bj.pack(bj.fromPt(rp.Tbj)), beBytes(rp.zMs, zn), beBytes(rp.zRho, 32), beBytes(rp.zTau, 32));
+    }
+    return concat(parts);
+}
+function deserialize(buf, params = exports.PARAMS_DEFAULT) {
+    const zn = (0, exports.zBytes)(params);
+    const repLen = 48 + 32 + zn + 32 + 32;
+    const want = 160 + params.R * repLen;
+    if (buf.length !== want) {
+        throw new Error(`crossgroup-bounded.deserialize: expected ${want} bytes, got ${buf.length}`);
+    }
+    let o = 0;
+    const take = (n) => buf.subarray(o, (o += n));
+    const Pbls = bls.G1.Point.fromBytes(take(48));
+    const Cbj = bj.toPt(bj.unpack(take(32)));
+    const Tlink = bls.G1.Point.fromBytes(take(48));
+    const zt = beRead(take(32));
+    const reps = [];
+    for (let i = 0; i < params.R; i++) {
+        reps.push({
+            Tbls: bls.G1.Point.fromBytes(take(48)),
+            Tbj: bj.toPt(bj.unpack(take(32))),
+            zMs: beRead(take(zn)),
+            zRho: beRead(take(32)),
+            zTau: beRead(take(32)),
+        });
+    }
+    return { Pbls, Cbj, Tlink, zt, reps };
+}
+/** Exact wire size in bytes at these parameters (no allocation). */
+const proofSize = (params = exports.PARAMS_DEFAULT) => 160 + params.R * (48 + 32 + (0, exports.zBytes)(params) + 32 + 32);
+exports.proofSize = proofSize;
+exports._internals = { G_BLS, H_BLS, blsCommit, cL, cR, randBits, paramBytes };

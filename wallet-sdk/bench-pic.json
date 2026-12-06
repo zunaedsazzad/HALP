@@ -1,0 +1,77 @@
+{
+  "generatedAt": "2026-08-13T09:07:45.515Z",
+  "platform": {
+    "node": "v22.22.1",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-1235U",
+    "cores": 12
+  },
+  "reps": 4,
+  "rows": [
+    {
+      "label": "bounded/default",
+      "proveMs": 16.87463000000001,
+      "proveStd": 1.3361161833466317,
+      "verifyMs": 20.433767499999988,
+      "verifyStd": 1.2950191444959616,
+      "sizeBytes": 1552,
+      "params": {
+        "t": 128,
+        "lc": 16,
+        "ls": 88,
+        "R": 8
+      }
+    },
+    {
+      "label": "bounded/balanced",
+      "proveMs": 37.36728525000001,
+      "proveStd": 14.935411498223678,
+      "verifyMs": 39.90739500000001,
+      "verifyStd": 9.820024871520932,
+      "sizeBytes": 2960,
+      "params": {
+        "t": 128,
+        "lc": 8,
+        "ls": 104,
+        "R": 16
+      }
+    },
+    {
+      "label": "bounded/conservative",
+      "proveMs": 216.36303024999995,
+      "proveStd": 17.51337934884534,
+      "verifyMs": 153.75271450000002,
+      "verifyStd": 18.324489418376814,
+      "sizeBytes": 22560,
+      "params": {
+        "t": 128,
+        "lc": 1,
+        "ls": 118,
+        "R": 128
+      }
+    },
+    {
+      "label": "bits/250/noble",
+      "proveMs": 2017.60270675,
+      "proveStd": 56.13578168692462,
+      "verifyMs": 3510.8189699999994,
+      "verifyStd": 121.28079494724724,
+      "sizeBytes": 100160,
+      "params": {
+        "nbits": 250,
+        "backend": "noble"
+      }
+    },
+    {
+      "label": "bits/250/circomlibjs",
+      "proveMs": 13779.037022500004,
+      "proveStd": 495.3536994197494,
+      "verifyMs": 14471.092622999997,
+      "verifyStd": 783.7462790192851,
+      "sizeBytes": 100160,
+      "params": {
+        "nbits": 250,
+        "backend": "circomlibjs"
+      }
+    }
+  ]
+}
