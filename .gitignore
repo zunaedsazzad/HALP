@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.npm/
+yarn-error.log*
+pnpm-debug.log*
+
+# JavaScript / TypeScript build output
+.next/
+nuxt/
+out/
+dist/
+build/
+_tbuild/
+*.tsbuildinfo
+
+# Test and coverage output
+coverage/
+.nyc_output/
+
+# Rust build output
+_circom_build/target/
+target/
+Cargo.lock
+
+# Logs and runtime files
+*.log
+*.pid
+*.pid.lock
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Temporary and cache files
+*.tmp
+*.temp
+*.swp
+.cache/
+.turbo/
