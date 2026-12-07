@@ -25,6 +25,7 @@
  */
 import { createRequire } from 'module';
 import { readFileSync, writeFileSync } from 'fs';
+import { randomBytes } from 'crypto';
 import { resolve } from 'path';
 import { cpus, totalmem } from 'os';
 import * as snarkjs from 'snarkjs';
@@ -64,7 +65,8 @@ const LEGC = LEGC_KIND === 'bounded'
   : { kind: 'bits', nbits: NBITS };
 /** Master-secret bound implied by the selected backend. */
 const MS_BITS = LEGC_KIND === 'bounded' ? CG_PARAMS.t : NBITS;
-const OUT_FILE = LEGC_KIND === 'bounded' ? 'bench-results.json' : 'bench-results-bits.json';
+// BENCH_OUT_DIR=<dir> writes the results there instead of wallet-sdk/ (scratch reruns).
+const OUT_FILE = resolve(process.env.BENCH_OUT_DIR || '.', LEGC_KIND === 'bounded' ? 'bench-results.json' : 'bench-results-bits.json');
 // halp-auth.circom range-checks masterSecret with Num2Bits(129), so an end-to-end run
 // cannot use a wider ms. The historical 250-bit baseline is Leg C in isolation and is
 // measured by bench-pic.js, which does not touch the circuit.
@@ -156,6 +158,15 @@ async function main() {
   const domainHash = await PoseidonHash.domainHashAsync(DOMAIN);
 
   // ── one full session ───────────────────────────────────────────────────────
+  /** A verifier challenge record, as ChallengeManager issues it (G-5): uniform below p_BN254. */
+  let ctxCounter = 0;
+  function newContext(purpose = 'login') {
+    let x;
+    do { const b = randomBytes(32); b[0] &= 0x3f; x = BigInt('0x' + b.toString('hex')); } while (x >= F_BN);
+    return { challengeId: `ch_e2e_${++ctxCounter}`, challenge: x.toString(16).padStart(64, '0'),
+      registryRoot: registryRoot.toString(16).padStart(64, '0'), purpose };
+  }
+
   async function session() {
     const t = {};
     let t0;
@@ -178,9 +189,12 @@ async function main() {
     const pseudonym = F.toObject(poseidon([F.e(ms), F.e(sessionNonce), F.e(domainHash)]));
     const nullifier = F.toObject(poseidon([F.e(ms), F.e(domainHash)])) & NULLIFIER_MASK;
 
-    // --- Legs A + C under one challenge ---
+    // --- Legs A + C under one challenge, bound to the verifier's challenge record (G-5) ---
+    const ctx = newContext();
+    const pk = bbs.ser.g2FromHex(pkHex);
     t0 = performance.now();
     const pkg = ao.proveAuth({
+      context: ctx, issuerPk: pk,
       sig: bi.deserializeSig(sigStored),
       ms,
       scalars: bi.fullScalars(ms, cred),
@@ -197,7 +211,7 @@ async function main() {
       nullifier: hexToDec(legB.nullifier),
       commitmentX: hexToDec(legB.commitmentX),
       commitmentY: hexToDec(legB.commitmentY),
-      registryRoot: registryRoot.toString(),
+      registryRoot: hexToDec(legB.registryRoot),   // the root in the verifier's challenge (G-5)
       // Binds the SNARK to this session's Leg C transcript (ao.snarkChallenge); the
       // verifier recomputes it from the proof alone.
       challenge: hexToDec(legB.challenge),
@@ -220,10 +234,9 @@ async function main() {
     t.snarkProve = performance.now() - t0;
 
     // --- verification ---
-    const pk = bbs.ser.g2FromHex(pkHex);
     t0 = performance.now();
     // verifyLogin = domain check (G-11) + publicSignals == package/C_bj/challenge + Legs A+C.
-    const vr = ao.verifyLogin(pk, pkg, publicSignals, domainHash, LEGC);
+    const vr = ao.verifyLogin(pk, pkg, publicSignals, { ...ctx, domainHash }, LEGC);
     t.verifyAC = performance.now() - t0;
     if (!vr.ok) throw new Error(`verifyLogin failed: ${vr.reason}`);
 
@@ -238,7 +251,7 @@ async function main() {
       groth16: Buffer.byteLength(JSON.stringify({ proof, publicSignals })),
       legCJson: jsonBytes(pkg.legC),
     };
-    return { t, sizes, pkg, pk, publicSignals, proof, legB, circuitInputs, ms, sigStored, cred };
+    return { t, sizes, pkg, pk, ctx, publicSignals, proof, legB, circuitInputs, ms, sigStored, cred };
   }
 
   // ── negative tests: splicing must break the shared challenge ────────────────
@@ -248,23 +261,23 @@ async function main() {
     const out = {};
 
     const spliceC = { ...a.pkg, legC: b.pkg.legC };
-    out.spliceLegC = ao.verifyAuth(a.pk, spliceC, undefined, LEGC).ok === false;
+    out.spliceLegC = ao.verifyAuth(a.pk, spliceC, a.ctx, undefined, LEGC).ok === false;
 
     const spliceA = { ...a.pkg, legA: b.pkg.legA };
-    out.spliceLegA = ao.verifyAuth(a.pk, spliceA, undefined, LEGC).ok === false;
+    out.spliceLegA = ao.verifyAuth(a.pk, spliceA, a.ctx, undefined, LEGC).ok === false;
 
-    const wrongCbj = ao.verifyAuth(a.pk, a.pkg, { commitmentX: b.pkg.commitmentX, commitmentY: b.pkg.commitmentY }, LEGC);
+    const wrongCbj = ao.verifyAuth(a.pk, a.pkg, a.ctx, { commitmentX: b.pkg.commitmentX, commitmentY: b.pkg.commitmentY }, LEGC);
     out.foreignCbjRejected = wrongCbj.ok === false && wrongCbj.reason === 'Cbj-snark';
 
     const tampered = { ...a.pkg, pseudonym: b.pkg.pseudonym };
-    out.publicValueTamper = ao.verifyAuth(a.pk, tampered, undefined, LEGC).ok === false;
+    out.publicValueTamper = ao.verifyAuth(a.pk, tampered, a.ctx, undefined, LEGC).ok === false;
 
     // Groth16 publics from another session must not ride along with this package.
-    out.foreignPublicSignalsRejected = ao.verifyLogin(a.pk, a.pkg, b.publicSignals, domainHash, LEGC).ok === false;
+    out.foreignPublicSignalsRejected = ao.verifyLogin(a.pk, a.pkg, b.publicSignals, { ...a.ctx, domainHash }, LEGC).ok === false;
 
     // G-11: an honest proof for THIS domain, presented to a verifier of ANOTHER domain.
     const otherDomain = await PoseidonHash.domainHashAsync('other-party.example.org');
-    const wd = ao.verifyLogin(a.pk, a.pkg, a.publicSignals, otherDomain, LEGC);
+    const wd = ao.verifyLogin(a.pk, a.pkg, a.publicSignals, { ...a.ctx, domainHash: otherDomain }, LEGC);
     out.wrongDomainRejected = wd.ok === false && wd.reason === 'domain-transcript';
 
     // G-11 forgery (the Phase 1 PoC): a banned holder feeds the circuit d_fake to get a
@@ -272,7 +285,9 @@ async function main() {
     async function forge(transcriptDomain) {
       const dFake = (domainHash + 1n) % F_BN;
       const sessionNonce = bbs.randScalar() % F_BN;
+      const fctx = newContext();
       const pkg = ao.proveAuth({
+        context: fctx, issuerPk: a.pk,
         sig: bi.deserializeSig(a.sigStored), ms: a.ms, scalars: bi.fullScalars(a.ms, a.cred), revealedIdx: [1],
         pseudonym: F.toObject(poseidon([F.e(a.ms), F.e(sessionNonce), F.e(dFake)])),
         nullifier: F.toObject(poseidon([F.e(a.ms), F.e(dFake)])) & NULLIFIER_MASK,
@@ -292,13 +307,23 @@ async function main() {
       const { proof, publicSignals } = await snarkjs.groth16.prove(zkey, w);
       return {
         groth16Ok: await snarkjs.groth16.verify(vKey, publicSignals, proof),
-        login: ao.verifyLogin(a.pk, pkg, publicSignals, domainHash, LEGC),
+        login: ao.verifyLogin(a.pk, pkg, publicSignals, { ...fctx, domainHash }, LEGC),
       };
     }
     const f1 = await forge('real'); // transcript says d_real, circuit says d_fake
     out.forgedDomainSnarkRejected = f1.groth16Ok === true && f1.login.ok === false && f1.login.reason === 'domain-snark';
     const f2 = await forge('fake'); // both say d_fake
     out.forgedDomainTranscriptRejected = f2.groth16Ok === true && f2.login.ok === false && f2.login.reason === 'domain-transcript';
+
+    // G-5: a captured login (package + Groth16 proof) is worthless under any other challenge record.
+    const exp = { ...a.ctx, domainHash };
+    const newChallenge = newContext();
+    const r1 = ao.verifyLogin(a.pk, a.pkg, a.publicSignals, { ...exp, challenge: newChallenge.challenge }, LEGC);
+    const r2 = ao.verifyLogin(a.pk, a.pkg, a.publicSignals, { ...newChallenge, domainHash }, LEGC);
+    out.replayUnderNewChallengeRejected = r1.ok === false && r1.reason === 'snark-challenge' && r2.ok === false;
+    out.wrongRegistryRootRejected = ao.verifyLogin(a.pk, a.pkg, a.publicSignals, { ...exp, registryRoot: newContext().challenge }, LEGC).reason === 'registryRoot';
+    out.purposeMismatchRejected = ao.verifyLogin(a.pk, a.pkg, a.publicSignals, { ...exp, purpose: 'self-revoke' }, LEGC).reason === 'purpose';
+    out.wrongIssuerKeyRejected = ao.verifyLogin(b.pk, a.pkg, a.publicSignals, exp, LEGC).ok === false;
 
     // The multi-nullifier alias -- modelled as the attacker would actually mount it.
     //

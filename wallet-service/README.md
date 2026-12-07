@@ -19,8 +19,8 @@ npm run dev
 | POST | `/authenticate` | **501** — `AuthOrchestrator.proveAuth` + Groth16 → verifier `/proof/verify/hybrid`, Stage 6 |
 | GET | `/authenticate/status` | Readiness |
 
-Credentials are kept in memory; the master secret is managed by `wallet-sdk`'s `MasterSecretManager`
-(keytar, with an in-memory fallback). The static UI in `public/` still references some removed
+Credentials are persisted in `HALP_DATA_DIR/credentials.jsonl` (append-only, 0600; required unless `NODE_ENV=development`, G-4); the master secret is managed by `wallet-sdk`'s `MasterSecretManager`
+(OS keychain under a random KEK, G-3; in-memory only with `NODE_ENV=development`). The static UI in `public/` still references some removed
 legacy routes and will be updated with Stage 5/6.
 
 The legacy anonymous-request flow (static Baby JubJub commitment, mattr BBS+) was removed;

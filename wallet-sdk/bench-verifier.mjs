@@ -88,11 +88,16 @@ async function main() {
   const pseudonym = F.toObject(poseidon([F.e(ms), F.e(sessionNonce), F.e(domainHash)]));
   const nullifier = F.toObject(poseidon([F.e(ms), F.e(domainHash)])) & NULLIFIER_MASK;
 
+  const pk = bbs.ser.g2FromHex(pkHex);
+  // The verifier's challenge record (G-5): a challenge below p_BN254 and the registry root.
+  let chal; do { chal = bbs.randScalar() & ((1n << 254n) - 1n); } while (chal >= F_BN);
+  const ctx = { challengeId: 'ch_bench', challenge: chal.toString(16).padStart(64, '0'),
+    registryRoot: F.toObject(rootF).toString(16).padStart(64, '0'), purpose: 'login' };
   const pkg = ao.proveAuth({
+    context: ctx, issuerPk: pk,
     sig: bi.deserializeSig(sigStored), ms, scalars: bi.fullScalars(ms, cred),
     revealedIdx: [1], pseudonym, nullifier, domainHash, sessionNonce, legC: LEGC,
   });
-  const pk = bbs.ser.g2FromHex(pkHex);
   const legB = ao.snarkLegBInputs(pkg, LEGC);
 
   const zkey = { type: 'mem', data: new Uint8Array(readFileSync(ZKEY)) };
@@ -103,7 +108,7 @@ async function main() {
   await snarkjs.wtns.calculate({
     pseudonym: hexToDec(legB.pseudonym), nullifier: hexToDec(legB.nullifier),
     commitmentX: hexToDec(legB.commitmentX), commitmentY: hexToDec(legB.commitmentY),
-    registryRoot: F.toObject(rootF).toString(),
+    registryRoot: hexToDec(legB.registryRoot),
     challenge: hexToDec(legB.challenge), domainHash: hexToDec(legB.domainHash),
     sessionNonce: hexToDec(legB.sessionNonce), masterSecret: ms.toString(),
     blindingFactor: hexToDec(legB.blindingFactor),
@@ -136,7 +141,7 @@ async function main() {
     const t = [];
     for (let i = 0; i < RUNS_LEGC + 1; i++) {
       const t0 = performance.now();
-      const vr = ao.verifyAuth(pk, pkg, { commitmentX: pkg.commitmentX, commitmentY: pkg.commitmentY }, LEGC);
+      const vr = ao.verifyAuth(pk, pkg, ctx, { commitmentX: pkg.commitmentX, commitmentY: pkg.commitmentY }, LEGC);
       const d = performance.now() - t0;
       if (!vr.ok) throw new Error(`verifyAuth failed: ${vr.reason}`);
       if (i >= 1) t.push(d);
@@ -166,7 +171,7 @@ async function main() {
     const t = [];
     for (let i = 0; i < RUNS_LEGC + 1; i++) {
       const t0 = performance.now();
-      const vr = ao.verifyLogin(pk, pkg, publicSignals, domainHash, LEGC);
+      const vr = ao.verifyLogin(pk, pkg, publicSignals, { ...ctx, domainHash }, LEGC);
       const d = performance.now() - t0;
       if (!vr.ok) throw new Error(`verifyLogin failed: ${vr.reason}`);
       if (i >= 1) t.push(d);
@@ -184,7 +189,7 @@ async function main() {
   console.log(`\n  ${'TOTAL cryptographic verification'.padEnd(38)}       mean=${total.toFixed(1).padStart(11)} ms`);
   console.log(`  Legs A + C: ${(100 * results.verifyAuthLegsAC.mean / total).toFixed(2)}% of verifier time.`);
 
-  writeFileSync('bench-verifier-results.json', JSON.stringify({
+  writeFileSync(resolve(process.env.BENCH_OUT_DIR || '.', 'bench-verifier-results.json'), JSON.stringify({
     generatedAt: new Date().toISOString(),
     platform: { node: process.version, cpu: cpus()[0].model.trim(), cores: cpus().length },
     config: { runsCheap: RUNS_CHEAP, runsLegC: RUNS_LEGC, legC: LEGC },

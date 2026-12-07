@@ -37,7 +37,8 @@ const bbs = require('./dist/bbs-noble.js');
 const { PoseidonHash } = require('./dist/poseidon-hash.js');
 
 const ROOT = resolve('..');
-const DATA = resolve(ROOT, 'eval_figures/data');
+// BENCH_OUT_DIR=<dir> writes the CSVs to <dir>/data instead of eval_figures/data (scratch reruns).
+const DATA = process.env.BENCH_OUT_DIR ? resolve(process.env.BENCH_OUT_DIR, 'data') : resolve(ROOT, 'eval_figures/data');
 const WASM_P = resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm');
 const ZKEY_P = resolve(ROOT, 'circuits/build/halp-auth_final.zkey');
 const VK_P = resolve(ROOT, 'verifier-service/circuits/verification_key.json');
@@ -288,8 +289,15 @@ async function main() {
       const pseudonym = F.toObject(poseidon([F.e(ms), F.e(sn), F.e(domainHash)]));
       const nullifier = F.toObject(poseidon([F.e(ms), F.e(domainHash)])) & MASK;
 
+      const pk = bbs.ser.g2FromHex(pkHex);
+      // The verifier's challenge record (G-5): a challenge below p_BN254 and the registry root.
+      let chal; do { chal = bbs.randScalar() & ((1n << 254n) - 1n); } while (chal >= F_BN);
+      const ctx = { challengeId: `ch_bench_${i}`, challenge: chal.toString(16).padStart(64, '0'),
+        registryRoot: BigInt(registryRoot).toString(16).padStart(64, '0'), purpose: 'login' };
+
       const t0 = performance.now();
       const pkg = ao.proveAuth({
+        context: ctx, issuerPk: pk,
         sig: bi.deserializeSig(sigStored), ms, scalars: bi.fullScalars(ms, cred),
         revealedIdx: [1], pseudonym, nullifier, domainHash, sessionNonce: sn, legC: LEGC,
       });
@@ -298,7 +306,7 @@ async function main() {
       await snarkjs.wtns.calculate({
         pseudonym: hexToDec(legB.pseudonym), nullifier: hexToDec(legB.nullifier),
         commitmentX: hexToDec(legB.commitmentX), commitmentY: hexToDec(legB.commitmentY),
-        registryRoot,
+        registryRoot: hexToDec(legB.registryRoot),
         challenge: hexToDec(legB.challenge), domainHash: hexToDec(legB.domainHash),
         sessionNonce: hexToDec(legB.sessionNonce), masterSecret: ms.toString(),
         blindingFactor: hexToDec(legB.blindingFactor),
@@ -309,9 +317,8 @@ async function main() {
       const d = performance.now() - t0;
       lat.push(d);
 
-      const pk = bbs.ser.g2FromHex(pkHex);
       const v0 = performance.now();
-      const vr = ao.verifyLogin(pk, pkg, publicSignals, domainHash, LEGC); // A + C + G-11 checks
+      const vr = ao.verifyLogin(pk, pkg, publicSignals, { ...ctx, domainHash }, LEGC); // A + C + G-5/G-11 checks
       verifierParts.authAC.push(performance.now() - v0);
       if (!vr.ok) throw new Error('verifyLogin failed: ' + vr.reason);
       const g0 = performance.now();

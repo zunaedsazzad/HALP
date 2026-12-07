@@ -1,9 +1,12 @@
 <#
-Starts issuer, verifier, registry, and wallet services with a shared JWT secret.
-Usage: .\start-all-services.ps1 [-Secret dev-shared-secret] [-IssuerPort 3001] [-VerifierPort 3002] [-RegistryPort 3003] [-WalletPort 3004]
+Starts issuer, verifier, registry, and wallet services for LOCAL DEVELOPMENT.
+The verifier runs with NODE_ENV=development: VERIFIER_DOMAIN defaults to localhost and, unless
+-Secret is given (>= 32 bytes), JWT_SECRET and ADMIN_API_KEY are random per process (the admin
+key is printed in the verifier's log). Never use this script in production.
+Usage: .\start-all-services.ps1 [-Secret <32+ byte secret>] [-IssuerPort 3001] [-VerifierPort 3002] [-RegistryPort 3003] [-WalletPort 3004]
 #>
 param(
-	[string]$Secret = 'dev-shared-secret',
+	[string]$Secret = '',
 	[int]$IssuerPort = 3001,
 	[int]$VerifierPort = 3002,
 	[int]$RegistryPort = 3003,
@@ -14,10 +17,16 @@ Write-Host "`n========================================" -ForegroundColor Cyan
 Write-Host "  HALP SYSTEM - STARTING ALL SERVICES" -ForegroundColor Cyan
 Write-Host "========================================`n" -ForegroundColor Cyan
 
-Write-Host "Shared JWT Secret: $Secret" -ForegroundColor Yellow
-Write-Host ""
+# Development only: every service runs with NODE_ENV=development (in-memory state unless
+# HALP_DATA_DIR is set, random secrets). One registry key pair is generated so the verifier's
+# bans are accepted by the registry (G-1b).
+$kp = node -e "console.log(JSON.stringify(require('./wallet-sdk/dist/registry-auth.js').generateRegistryKeyPair()))" | ConvertFrom-Json
+$registryVerifiers = '[{"domain":"localhost","publicKey":"' + $kp.publicKey + '"}]'
+$registrySeed = $kp.seed
 
-$env:JWT_SECRET = $Secret
+if ($Secret) { Write-Host "Using the JWT secret passed with -Secret" -ForegroundColor Yellow }
+else { Write-Host "No -Secret: the verifier generates random development secrets" -ForegroundColor Yellow }
+Write-Host ""
 
 # Start Issuer Service
 Write-Host "[1/4] Starting Issuer Service on port $IssuerPort..." -ForegroundColor Green
@@ -25,7 +34,7 @@ Start-Job -Name issuer -ScriptBlock {
 	cd $using:PWD
 	cd issuer-service
 	$env:PORT = $using:IssuerPort
-	$env:JWT_SECRET = $using:Secret
+	$env:NODE_ENV = 'development'
 	npm run dev
 } | Out-Null
 
@@ -37,7 +46,9 @@ Start-Job -Name verifier -ScriptBlock {
 	$env:PORT = $using:VerifierPort
 	# G-12: required. The exact host wallets use to reach this verifier.
 	if (-not $env:VERIFIER_DOMAIN) { $env:VERIFIER_DOMAIN = 'localhost' }
-	$env:JWT_SECRET = $using:Secret
+	$env:NODE_ENV = 'development'
+	$env:VERIFIER_REGISTRY_KEY = $using:registrySeed
+	if ($using:Secret) { $env:JWT_SECRET = $using:Secret }
 	npm run dev
 } | Out-Null
 
@@ -47,7 +58,8 @@ Start-Job -Name registry -ScriptBlock {
 	cd $using:PWD
 	cd registry-service
 	$env:PORT = $using:RegistryPort
-	$env:JWT_SECRET = $using:Secret
+	$env:NODE_ENV = 'development'
+	$env:REGISTRY_VERIFIERS = $using:registryVerifiers
 	npm run dev
 } | Out-Null
 
@@ -57,7 +69,7 @@ Start-Job -Name wallet -ScriptBlock {
 	cd $using:PWD
 	cd wallet-service
 	$env:PORT = $using:WalletPort
-	$env:JWT_SECRET = $using:Secret
+	$env:NODE_ENV = 'development'
 	npm run dev
 } | Out-Null
 

@@ -82,10 +82,19 @@ const issuerPk = bbs.ser.g2FromHex(pkHex);
 const registry = new IndexedMerkleTree(20);
 await quiet(() => registry.initialize());
 
+// The registry's /merkle/root, served from that tree (G-8: no challenge without a real root).
+const Fastify = vsRequire('fastify');
+const registryStub = Fastify({ logger: false });
+registryStub.get('/merkle/root', async () => ({ root: registry.getRoot() }));
+await registryStub.listen({ port: 0, host: '127.0.0.1' });
+const REGISTRY_URL = `http://127.0.0.1:${registryStub.server.address().port}`;
+/** The G-5 context of a challenge record (the wallet builds it from the response; the verifier from its store). */
+const ctxOf = (ch) => ({ challengeId: ch.challengeId, challenge: ch.challenge, registryRoot: ch.registryRoot, purpose: 'login' });
+
 // ── an HONEST verifier with the G-12 policy, following proof-verification.ts ───
 function makeVerifier(configured) {
   const domain = loadVerifierDomain({ VERIFIER_DOMAIN: configured });
-  const cm = new ChallengeManager('http://127.0.0.1:9'); // registry root comes from `registry` below
+  const cm = new ChallengeManager(REGISTRY_URL);
   return {
     domain,
     /** POST /auth/challenge {domain?}: a client domain is only checked (auth-challenge.ts). */
@@ -100,7 +109,7 @@ function makeVerifier(configured) {
       const cv = await quiet(() => cm.validateAndConsume(req.challengeId, req.challenge));        // step 2
       if (!cv.valid) return { ok: false, reason: 'challenge' };
       if (cv.challenge.domain !== domain) return { ok: false, reason: 'challenge-domain' };
-      const vl = ao.verifyLogin(issuerPk, req.pkg, req.publicSignals, PoseidonHash.domainHash(domain)); // step 4
+      const vl = ao.verifyLogin(issuerPk, req.pkg, req.publicSignals, { ...ctxOf(cv.challenge), domainHash: PoseidonHash.domainHash(domain) }); // step 4
       if (!vl.ok) return { ok: false, reason: vl.reason };
       if (!(await snarkjs.groth16.verify(vKey, req.publicSignals, req.proof))) return { ok: false, reason: 'groth16' };
       const iRoot = ao.PUBLIC_SIGNAL_ORDER.indexOf('registryRoot');
@@ -117,6 +126,7 @@ async function prove(domainHash, ch) {
   const sessionNonce = bbs.randScalar() % F_BN;
   const Nf = PoseidonHash.deriveNullifier(ms, domainHash);
   const pkg = ao.proveAuth({
+    context: ctxOf(ch), issuerPk,
     sig: bi.deserializeSig(sig), ms, scalars: bi.fullScalars(ms, cred), revealedIdx: [],
     pseudonym: PoseidonHash.hash3(ms, sessionNonce, domainHash), nullifier: Nf, domainHash, sessionNonce,
   });
@@ -126,7 +136,7 @@ async function prove(domainHash, ch) {
   const input = {
     pseudonym: hexToDec(lb.pseudonym), nullifier: hexToDec(lb.nullifier),
     commitmentX: hexToDec(lb.commitmentX), commitmentY: hexToDec(lb.commitmentY),
-    registryRoot: hexToDec(registry.getRoot()), challenge: hexToDec(lb.challenge),
+    registryRoot: hexToDec(lb.registryRoot), challenge: hexToDec(lb.challenge),
     domainHash: hexToDec(lb.domainHash), sessionNonce: hexToDec(lb.sessionNonce),
     masterSecret: ms.toString(), blindingFactor: hexToDec(lb.blindingFactor),
     lowNullifier: hexToDec(w.lowNullifier), lowNullifierNextValue: hexToDec(w.lowNullifierNextValue),
@@ -220,5 +230,6 @@ assert.equal(loadVerifierDomain({ VERIFIER_DOMAIN: 'Bank.Example.' }), 'bank.exa
 assert.throws(() => loadVerifierDomain({ VERIFIER_DOMAIN: 'bank..example' }), /not a valid domain/);
 ok('VERIFIER_DOMAIN: required (dev falls back to localhost), canonicalized, validated');
 
+await registryStub.close();
 console.log(`\n${passed} passed`);
 process.exit(0);

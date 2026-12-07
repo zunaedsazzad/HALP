@@ -57,45 +57,28 @@ const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 const unhex = (h: string) => Uint8Array.from(Buffer.from(h, 'hex'));
 const s32 = (x: bigint) => unhex(x.toString(16).padStart(64, '0'));
 
-// ── wire format: public fields only ───────────────────────────────────────────
+// ── wire format: the real one (AuthOrchestrator.toWire), public fields only ──
+/** The verifier challenge record every login here answers (public: the attacker knows it too). */
+const CTX: ao.LoginContext = {
+  challengeId: 'ch_nonce_test', purpose: 'login',
+  challenge: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
+  registryRoot: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
+};
 function serializePublic(pkg: ao.AuthPackage): string {
-  const a = pkg.legA;
-  const mHat: Record<string, string> = {};
-  for (const [k, v] of Object.entries(a.mHat)) mHat[k] = bbs.ser.scalarToHex(v);
-  return JSON.stringify({
-    legA: {
-      Aprime: bbs.ser.g1ToHex(a.Aprime), Abar: bbs.ser.g1ToHex(a.Abar), d: bbs.ser.g1ToHex(a.d),
-      C1: bbs.ser.g1ToHex(a.C1), C2: bbs.ser.g1ToHex(a.C2),
-      eHat: bbs.ser.scalarToHex(a.eHat), r2Hat: bbs.ser.scalarToHex(a.r2Hat),
-      r3Hat: bbs.ser.scalarToHex(a.r3Hat), sHat: bbs.ser.scalarToHex(a.sHat),
-      mHat, revealedIdx: a.revealedIdx, L: a.L,
-    },
-    legC: hex(cg.serialize(pkg.legC as cg.CrossGroupProof, PARAMS)),
-    commitmentX: pkg.commitmentX, commitmentY: pkg.commitmentY,
-    pseudonym: pkg.pseudonym, nullifier: pkg.nullifier,
-    domainHash: pkg.domainHash, sessionNonce: pkg.sessionNonce,
-    revealedScalars: pkg.revealedScalars,
-    // blindingFactorHex deliberately omitted (G-6: it must never be sent)
-  });
+  return JSON.stringify(ao.toWire(pkg, { kind: 'bounded', params: PARAMS }));
 }
 
 // ── the attacker: sees only the serialized string ─────────────────────────────
 interface Candidates { ms: { rel: string; v: bigint }[]; tau: { rel: string; v: bigint }[]; rho: { rel: string; v: bigint }[]; Pbls: ReturnType<typeof mulG1>; Cbj: bj.Pt }
 
-function attack(wire: string): Candidates {
-  const w = JSON.parse(wire);
-  const g1 = bbs.ser.g1FromHex;
-  const sc = (h: string) => BigInt('0x' + h);
-  const legC = cg.deserialize(unhex(w.legC), PARAMS);
+function attack(wire: string, issuerPk: ReturnType<typeof bbs.ser.g2FromHex>): Candidates {
+  const pkg = ao.parseAuthPackage(JSON.parse(wire), { kind: 'bounded', params: PARAMS });
+  const legC = pkg.legC as cg.CrossGroupProof;
 
-  // Recompute the shared challenge exactly as verifyAuth does.
-  const parts: Uint8Array[] = [new TextEncoder().encode('HALP_AUTH_V1')];
-  for (const k of ['Aprime', 'Abar', 'd', 'C1', 'C2']) parts.push(g1(w.legA[k]).toBytes(true));
-  parts.push(cg.transcriptFromProof(legC, PARAMS));
-  for (const k of ['pseudonym', 'nullifier', 'domainHash', 'sessionNonce']) parts.push(s32(sc(w[k])));
-  const c = mod(BigInt('0x' + hex(sha256(Buffer.concat(parts)))), L_BJ);
+  // Recompute the shared challenge exactly as verifyAuth does (all inputs are public).
+  const c = ao.fiatShamirChallenge(issuerPk, pkg, CTX, { kind: 'bounded', params: PARAMS });
 
-  const sMs = sc(w.legA.mHat['0']);
+  const sMs = pkg.legA.mHat[0];
   // Sanity: the attacker's c is the real one iff Leg C verifies under it.
   assert.equal(cg.verifyCrossGroup(legC, c, sMs, PARAMS), true, 'attacker recomputed c correctly');
 
@@ -153,12 +136,14 @@ function buildInput(revealedIdx: number[]) {
   const { msg, sPrimeHex } = bi.holderCommit(ms);
   const { partial } = bi.issuerBlindSign(skHex, msg, cred);
   const sig = bi.holderUnblind(pkHex, partial, sPrimeHex, ms, cred);
+  const pk = bbs.ser.g2FromHex(pkHex);
   const input: ao.AuthProveInput = {
+    context: CTX, issuerPk: pk,
     sig: bi.deserializeSig(sig), ms, scalars: bi.fullScalars(ms, cred), revealedIdx,
     pseudonym: bbs.randScalar(), nullifier: bbs.randScalar(),
     domainHash: bbs.randScalar(), sessionNonce: bbs.randScalar(),
   };
-  return { input, pk: bbs.ser.g2FromHex(pkHex) };
+  return { input, pk };
 }
 
 /**
@@ -188,23 +173,23 @@ function proveAuthHooked(
     r.Tbls = mulG1(G_BLS, r.kMs).add(mulG1(H_BLS, r.kTau));
     r.Tbj = bj.toPt(bj.commit(r.kMs, r.kRho));
   }
-  const commitBytes = cg.transcript(st);
-  const parts: Uint8Array[] = [new TextEncoder().encode('HALP_AUTH_V1')];
-  for (const p of a.commitments) parts.push(p.toBytes(true));
-  parts.push(commitBytes, s32(input.pseudonym), s32(input.nullifier), s32(input.domainHash), s32(input.sessionNonce));
-  const c = mod(BigInt('0x' + hex(sha256(Buffer.concat(parts)))), L_BJ);
-  const aFin = bbs.proveHiddenFinish(a.state, c);
-  const legC = cg.proveFinish(st, c, aFin.sMs);
   const revealedScalars: Record<number, string> = {};
   for (const i of input.revealedIdx) revealedScalars[i] = bbs.ser.scalarToHex(input.scalars[i]);
-  return {
-    legA: aFin.proof, legC,
+  const publicPart = {
+    challengeId: CTX.challengeId, purpose: CTX.purpose,
     commitmentX: st.Cbj.x.toString(16).padStart(64, '0'), commitmentY: st.Cbj.y.toString(16).padStart(64, '0'),
-    blindingFactorHex: bbs.ser.scalarToHex(st.rho),
     pseudonym: bbs.ser.scalarToHex(input.pseudonym), nullifier: bbs.ser.scalarToHex(input.nullifier),
     domainHash: bbs.ser.scalarToHex(input.domainHash), sessionNonce: bbs.ser.scalarToHex(input.sessionNonce),
     revealedScalars,
   };
+  // c depends only on first-round commitments + public values, so a provisional package
+  // carrying just those gives the exact proveAuth transcript (HALP_AUTH_V2, with CTX).
+  const [Aprime, Abar, d, C1, C2] = a.commitments;
+  const provisional = { ...publicPart, legA: { Aprime, Abar, d, C1, C2 }, legC: { Pbls: st.Pbls, Cbj: st.Cbj, Tlink: st.Tlink, reps: st.reps } };
+  const c = ao.fiatShamirChallenge(input.issuerPk, provisional as unknown as ao.AuthPackage, CTX, { kind: 'bounded', params: PARAMS });
+  const aFin = bbs.proveHiddenFinish(a.state, c);
+  const legC = cg.proveFinish(st, c, aFin.sMs);
+  return { ...publicPart, legA: aFin.proof, legC };
 }
 
 // ── run ───────────────────────────────────────────────────────────────────────
@@ -215,23 +200,23 @@ console.log('\n=== Positive controls: the extractor must catch injected nonce re
   const { input, pk } = buildInput([]);
   const shared = cg._internals.randBits(PARAMS.t + PARAMS.lc + PARAMS.ls);
   const pkg = proveAuthHooked(input, (st, rhoMs) => { st.reps[0].kMs = rhoMs; }, shared);
-  assert.equal(ao.verifyAuth(pk, pkg).ok, true, 'PC1 package still verifies (the bug is invisible to the verifier)');
-  const h = hits(attack(serializePublic(pkg)), input.ms);
+  assert.equal(ao.verifyAuth(pk, pkg, CTX).ok, true, 'PC1 package still verifies (the bug is invisible to the verifier)');
+  const h = hits(attack(serializePublic(pkg), pk), input.ms);
   assert.ok(h.some((s) => s.startsWith('ms via (sMs−z0)')), `PC1 should recover ms, got ${h}`);
   ok(`ρ_ms = k_ms,0 → proof still verifies, ms recovered (${h.filter((s) => s.startsWith('ms')).length} relation(s))`);
 
   // PC2: rep 1 reuses rep 0's k_ms.
   const { input: in2, pk: pk2 } = buildInput([]);
   const pkg2 = proveAuthHooked(in2, (st) => { st.reps[1].kMs = st.reps[0].kMs; });
-  assert.equal(ao.verifyAuth(pk2, pkg2).ok, true, 'PC2 package still verifies');
-  const h2 = hits(attack(serializePublic(pkg2)), in2.ms);
+  assert.equal(ao.verifyAuth(pk2, pkg2, CTX).ok, true, 'PC2 package still verifies');
+  const h2 = hits(attack(serializePublic(pkg2), pk2), in2.ms);
   assert.ok(h2.some((s) => s.startsWith('ms via (z0−z1)')), `PC2 should recover ms, got ${h2}`);
   ok('k_ms,1 = k_ms,0 → ms recovered from (z0−z1)/(c0−c1)');
 
   // PC3: rep 1 reuses rep 0's blinding nonces → τ and ρ leak.
   const { input: in3 } = buildInput([]);
   const pkg3 = proveAuthHooked(in3, (st) => { st.reps[1].kTau = st.reps[0].kTau; st.reps[1].kRho = st.reps[0].kRho; });
-  const h3 = hits(attack(serializePublic(pkg3)), in3.ms);
+  const h3 = hits(attack(serializePublic(pkg3), in3.issuerPk), in3.ms);
   assert.ok(h3.some((s) => s.startsWith('τ via')) && h3.some((s) => s.startsWith('ρ via')), `PC3 should recover τ and ρ, got ${h3}`);
   ok('k_τ / k_ρ reused across reps → τ and ρ recovered');
 }
@@ -244,10 +229,10 @@ console.log(`\n=== Real prover: ${N} logins, every relation, must recover nothin
   for (let n = 0; n < N; n++) {
     const { input, pk } = buildInput(n % 2 ? [1] : []);
     const pkg = ao.proveAuth(input);
-    assert.equal(ao.verifyAuth(pk, pkg).ok, true, 'real package verifies');
+    assert.equal(ao.verifyAuth(pk, pkg, CTX).ok, true, 'real package verifies');
     const wire = serializePublic(pkg);
-    assert.ok(!wire.includes(pkg.blindingFactorHex), 'r is not on the wire');
-    const cand = attack(wire);
+    assert.ok(!wire.includes(ao.snarkLegBInputs(pkg).blindingFactor), 'r is not on the wire');
+    const cand = attack(wire, pk);
     relations += cand.ms.length + cand.tau.length + cand.rho.length;
     for (const h of hits(cand, input.ms)) leaks.push(`login ${n}: ${h}`);
   }

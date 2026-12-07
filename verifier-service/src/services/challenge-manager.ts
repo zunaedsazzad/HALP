@@ -4,23 +4,34 @@
  * Phase 1 of Authentication: Challenge Generation
  * 
  * The verifier generates a cryptographic challenge that:
- * 1. Is randomly sampled from BLS12-381 scalar field (256-bit, 128-bit security)
+ * 1. Is uniform below p_BN254 (rejection sampling, G-5), so it is a valid field element for
+ *    the SNARK as well as for the Fiat–Shamir transcript
  * 2. Includes the current registry Merkle root for state binding
  * 3. Has a TTL to prevent stale challenge attacks
  * 4. Is bound to a specific service domain
  */
 
 import { randomBytes } from 'crypto';
-import { canonicalizeDomain } from 'wallet-sdk';
-import { createHash } from 'crypto';
+import { AppendLog, MemoryLog, PoseidonHash, canonicalizeDomain } from 'wallet-sdk';
+import { storeLog } from './stores';
 
-// SHA-256 hash function
-function sha256(data: Buffer): Uint8Array {
-  return createHash('sha256').update(data).digest();
+/** Challenge store events (G-4): replaying them gives the outstanding challenges after a restart. */
+export type ChallengeEvent = { t: 'issued'; challenge: AuthChallenge } | { t: 'consumed'; id: string };
+
+/**
+ * Uniform challenge in [0, p_BN254) by rejection sampling (G-5). The old code reduced 32 random
+ * bytes mod r_BLS (≈ 2^254.9), so ~58 % of challenges did not fit the BN254 field of the SNARK.
+ * Masking to 254 bits makes the acceptance rate p / 2^254 ≈ 0.76.
+ */
+export function sampleChallenge(rand: (n: number) => Buffer = randomBytes): bigint {
+  for (let i = 0; i < 256; i++) {
+    const b = rand(32);
+    b[0] &= 0x3f; // keep 254 bits
+    const x = BigInt('0x' + b.toString('hex'));
+    if (x < BN254_P) return x;
+  }
+  throw new Error('sampleChallenge: RNG produced 256 consecutive rejections');
 }
-
-// BLS12-381 scalar field modulus
-const FIELD_MODULUS = BigInt('0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001');
 
 // Configuration
 const CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
@@ -42,19 +53,29 @@ export interface ChallengeRequest {
 }
 
 /**
- * In-memory challenge storage
- * In production, use Redis or similar for distributed systems
+ * Challenge storage over an append-only event log (G-4): issued and consumed events are
+ * written (fsync) before the caller proceeds, and replayed at construction, so a restart keeps
+ * outstanding challenges and never revives a consumed one.
  */
 class ChallengeStore {
   private challenges: Map<string, AuthChallenge> = new Map();
   private cleanupInterval: NodeJS.Timeout | null = null;
   
-  constructor() {
+  constructor(private readonly log: AppendLog<ChallengeEvent> = new MemoryLog<ChallengeEvent>()) {
+    const now = Date.now();
+    for (const e of log.load()) {
+      if (e.t === 'issued') this.challenges.set(e.challenge.challengeId, e.challenge);
+      else this.challenges.delete(e.id);
+    }
+    for (const [id, c] of this.challenges) if (c.expiresAt < now) this.challenges.delete(id);
+
     // Periodic cleanup of expired challenges
     this.cleanupInterval = setInterval(() => this.cleanup(), 60 * 1000);
+    this.cleanupInterval.unref(); // never keeps the process alive on its own
   }
   
   store(challenge: AuthChallenge): void {
+    this.log.append({ t: 'issued', challenge });
     this.challenges.set(challenge.challengeId, challenge);
   }
   
@@ -63,6 +84,8 @@ class ChallengeStore {
   }
   
   delete(challengeId: string): boolean {
+    if (!this.challenges.has(challengeId)) return false;
+    this.log.append({ t: 'consumed', id: challengeId }); // durable BEFORE the caller acts on it
     return this.challenges.delete(challengeId);
   }
   
@@ -82,6 +105,22 @@ class ChallengeStore {
   }
 }
 
+/** p_BN254: a registry root is a Poseidon output, so it must be a BN254 field element. */
+const BN254_P = BigInt('21888242871839275222246405745257275088548364400416034343698204186575808495617');
+export const REGISTRY_TIMEOUT_MS = 2000;
+
+/**
+ * The registry could not supply a valid root (G-8). No challenge is issued; routes answer 503.
+ * There is deliberately no fallback root: a login must be proven against the registry's real
+ * revocation tree, or not at all.
+ */
+export class RegistryUnavailableError extends Error {
+  constructor(detail: string) {
+    super(`Registry unavailable: ${detail}`);
+    this.name = 'RegistryUnavailableError';
+  }
+}
+
 /**
  * Challenge Manager
  */
@@ -89,8 +128,8 @@ export class ChallengeManager {
   private store: ChallengeStore;
   private registryServiceUrl: string;
   
-  constructor(registryServiceUrl: string = 'http://localhost:3003') {
-    this.store = new ChallengeStore();
+  constructor(registryServiceUrl: string = 'http://localhost:3003', log?: AppendLog<ChallengeEvent>) {
+    this.store = new ChallengeStore(log);
     this.registryServiceUrl = registryServiceUrl;
   }
   
@@ -113,18 +152,16 @@ export class ChallengeManager {
     const challengeId = this.generateChallengeId();
     console.log(`  Challenge ID: ${challengeId}`);
     
-    // Step 2: Sample random challenge from BLS12-381 scalar field
-    console.log('\nStep 2: Sample cryptographic challenge');
-    console.log('  Field: BLS12-381 scalar field Fr');
-    console.log('  Security: 256-bit entropy → 128-bit security');
-    const challengeBytes = randomBytes(32);
-    const challengeBigInt = BigInt('0x' + challengeBytes.toString('hex')) % FIELD_MODULUS;
-    const challenge = challengeBigInt.toString(16).padStart(64, '0');
+    // Step 2: Sample the challenge uniformly below p_BN254 (G-5)
+    console.log('Step 2: Sample random challenge below p_BN254 (rejection sampling)');
+    const challenge = sampleChallenge().toString(16).padStart(64, '0');
     console.log(`  Challenge: ${challenge.substring(0, 32)}...`);
     
     // Step 3: Query registry for current Merkle root
     console.log('\nStep 3: Query nullifier registry for current Merkle root');
-    const registryRoot = await this.getRegistryRoot();
+    // G-1b: the root of THIS domain's tree in the registry.
+    const domainHashHex = (await PoseidonHash.domainHashAsync(domain)).toString(16).padStart(64, '0');
+    const registryRoot = await this.getRegistryRoot(domainHashHex);
     console.log(`  Registry root: ${registryRoot.substring(0, 32)}...`);
     
     // Step 4: Set timestamps
@@ -214,6 +251,20 @@ export class ChallengeManager {
   }
   
   /**
+   * Take a challenge by id, atomically and exactly once (G-5). The record is deleted BEFORE any
+   * other check, so a second request with the same id fails even if this one later fails, and
+   * an expired record is removed too. Callers must do this before any expensive verification.
+   */
+  consume(challengeId: unknown): { valid: true; challenge: AuthChallenge } | { valid: false; error: string } {
+    if (typeof challengeId !== 'string') return { valid: false, error: 'Missing challengeId' };
+    const challenge = this.store.get(challengeId);
+    if (!challenge) return { valid: false, error: 'Challenge not found or already used' };
+    this.store.delete(challengeId);
+    if (Date.now() > challenge.expiresAt) return { valid: false, error: 'Challenge has expired' };
+    return { valid: true, challenge };
+  }
+
+  /**
    * Consume a challenge (mark as used)
    * 
    * @param challengeId - Challenge ID to consume
@@ -224,23 +275,29 @@ export class ChallengeManager {
   }
   
   /**
-   * Get current Merkle root from registry service
+   * Current Merkle root from the registry service. Fails closed (G-8): unreachable, slow
+   * (> REGISTRY_TIMEOUT_MS), non-200, or a root that is not 64 lowercase hex below p_BN254
+   * throws RegistryUnavailableError. There is no placeholder root.
    */
-  private async getRegistryRoot(): Promise<string> {
+  private async getRegistryRoot(domainHashHex: string): Promise<string> {
+    let response: Response;
     try {
-      const response = await fetch(`${this.registryServiceUrl}/merkle/root`);
-      if (response.ok) {
-        const data = await response.json();
-        return data.root;
-      }
+      response = await fetch(`${this.registryServiceUrl}/merkle/root?domainHash=${domainHashHex}`, { signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS) });
     } catch (error) {
-      console.log('  [Warning] Could not reach registry, using placeholder root');
+      throw new RegistryUnavailableError(error instanceof Error ? error.message : 'fetch failed');
     }
-    
-    // Fallback: Generate deterministic placeholder root
-    // In production, this should fail if registry is unavailable
-    const placeholderRoot = sha256(Buffer.from('HALP_EMPTY_TREE_ROOT_V1'));
-    return Buffer.from(placeholderRoot).toString('hex');
+    if (!response.ok) throw new RegistryUnavailableError(`HTTP ${response.status}`);
+    let data: any;
+    try {
+      data = await response.json();
+    } catch {
+      throw new RegistryUnavailableError('response is not JSON');
+    }
+    const root = data?.root;
+    if (typeof root !== 'string' || !/^[0-9a-f]{64}$/.test(root) || BigInt('0x' + root) >= BN254_P) {
+      throw new RegistryUnavailableError('response has no valid root');
+    }
+    return root;
   }
   
   /**
@@ -263,7 +320,8 @@ let _sharedInstance: ChallengeManager | null = null;
 export function getSharedChallengeManager(): ChallengeManager {
   if (!_sharedInstance) {
     _sharedInstance = new ChallengeManager(
-      process.env.REGISTRY_SERVICE_URL || 'http://localhost:3003'
+      process.env.REGISTRY_SERVICE_URL || 'http://localhost:3003',
+      storeLog<ChallengeEvent>('challenges'),
     );
   }
   return _sharedInstance;

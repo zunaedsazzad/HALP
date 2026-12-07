@@ -8,19 +8,16 @@ import { checkClientDomain } from '../services/verifier-domain';
  * Stack L (mattr BBS+ verification, static-commitment binding, bbsFingerprint, and the
  * W3C `/proof/verify` path) was removed; see git tag `stack-l-final`.
  *
- * Stage 6 wires POST /proof/verify/hybrid to Stack N:
- *   1. IDS block checks                                   (below, kept)
- *   2. challengeManager.validateAndConsume; require cv.challenge.domain === verifierDomain()
- *      (a client `domain` field is only checked, below, never used; G-12)
- *   3. NonceReplayGuard.checkAndRecord(sessionNonce)      (services/auth-checks)
- *   4. AuthOrchestrator.verifyLogin(issuerPk, pkg, publicSignals,
- *        await expectedDomainHash())                                         (Legs A + C, G-11/12)
- *      — checks the transcript AND public domainHash against Poseidon(VERIFIER_DOMAIN),
- *        publicSignals == package fields, C_bj and the SNARK challenge, then verifyAuth.
- *      — the issuer pk comes from the verifier's trust store, never from the request
- *   5. groth16.verify(vk, publicSignals in PUBLIC_SIGNAL_ORDER, proof)          (Leg B)
- *   6. atomicNullifierAndRootCheck(publicSignals[nullifier], publicSignals[registryRoot])
- *   7. sessionTracker.recordSession + jwtManager.sign → session token
+ * Stage 6 wires POST /proof/verify/hybrid to Stack N. Steps 2–6 are DONE in one function:
+ *   1. IDS block checks                                                      (below, kept)
+ *   2–6. verifyLoginRequest(body, { challenges: getSharedChallengeManager(), nonces: getSharedNonceGuard(),
+ *          issuers: loadTrustedIssuers(), vk: snarkVerifier.getVerificationKey(), domain: verifierDomain(),
+ *          purpose: 'login' })                                   (services/auth-checks.ts; G-5, G-11, G-12)
+ *        — consumes the challenge FIRST, checks its domain, parses the package strictly, nonce single-use,
+ *          verifyLogin against the PINNED issuer keys and the verifier's own challenge record,
+ *          groth16.verify, registry (nullifier from the verified signals not revoked, root current)
+ *      On failure feed ids.recordFailedProof / recordReplayAttempt (see routes/revocation.ts self-revoke).
+ *   7. sessionTracker.recordSession + jwtManager.sign({ sub: pseudonym }) → session token     (Stage 6)
  * Until then the route answers 501 without consuming the challenge.
  */
 const proofRoutes: FastifyPluginAsync = async (fastify) => {

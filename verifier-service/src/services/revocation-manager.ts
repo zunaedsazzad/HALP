@@ -8,6 +8,10 @@
 import sessionTracker from './session-tracker';
 import ids from './intrusion-detection';
 import { randomUUID } from 'crypto';
+import { AppendLog, PoseidonHash, canonicalNullifier, signRegistryWrite } from 'wallet-sdk';
+import { storeLog } from './stores';
+import { registrySigningKey } from './registry-key';
+import { verifierDomain } from './verifier-domain';
 
 export type RevocationType = 
   | 'AUTOMATED_RATE_LIMIT' 
@@ -25,12 +29,22 @@ export interface RevocationRecord {
   revokedAt: number;
   revokedBy: string; // e.g. 'ids-automated', 'admin-user-id'
   registryTxSuccess: boolean;
+  /** why the registry write failed, when it did */
+  registryError?: string;
 }
 
-class RevocationManager {
+export class RevocationManager {
   private registryServiceUrl: string;
-  // In-memory audit log for demonstration. Production should use DB.
+  // Revocation audit trail, persisted in the 'revocations' log (G-4) and read lazily.
   private auditLog: Map<string, RevocationRecord> = new Map();
+  private log: AppendLog<RevocationRecord> | undefined;
+  private records(): Map<string, RevocationRecord> {
+    if (!this.log) {
+      this.log = storeLog<RevocationRecord>('revocations');
+      for (const r of this.log.load()) this.auditLog.set(r.id, r);
+    }
+    return this.auditLog;
+  }
 
   constructor(registryServiceUrl: string = process.env.REGISTRY_SERVICE_URL || 'http://localhost:3003') {
     this.registryServiceUrl = registryServiceUrl;
@@ -63,35 +77,32 @@ class RevocationManager {
     console.log(`  Reason: ${reason} | Details: ${details}`);
 
     let registryTxSuccess = false;
+    let registryError: string | undefined;
 
+    // G-1b: the registry accepts only writes signed by THIS domain's verifier key, into THIS
+    // domain's tree. The nullifier is normalised first (G-1a); anything else fails closed.
     try {
-      // Execute State Transition: Inform Registry Service to append Nf
+      const nf = canonicalNullifier(nullifier);
+      const domainHash = (await PoseidonHash.domainHashAsync(verifierDomain())).toString(16).padStart(64, '0');
+      const body = signRegistryWrite(registrySigningKey().key, { domainHash, nullifier: nf, reason });
+      nullifier = nf;
       const response = await fetch(`${this.registryServiceUrl}/nullifiers/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nullifier,
-          domain,
-          pseudonym: pseudonym || 'unknown',
-          timestamp: Date.now()
-        })
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(3000),
       });
-
-      if (response.ok) {
+      if (response.ok || response.status === 409) {
+        // 409: already in this domain's tree — the ban holds.
         registryTxSuccess = true;
-        console.log(`  ✓ Nullifier successfully appended to Indexed Merkle Tree.`);
+        console.log(`  ✓ Nullifier ${response.status === 409 ? 'was already' : 'is now'} in this domain's tree.`);
       } else {
-        const errorData = await response.json();
-        // If it's 409 Conflict, it means the nullifier is already in the tree. We consider that a success for our purposes.
-        if (response.status === 409) {
-          registryTxSuccess = true;
-          console.log(`  ✓ Nullifier was already present in Indexed Merkle Tree.`);
-        } else {
-           console.error(`  ✗ Registry service returned error:`, errorData);
-        }
+        registryError = `registry answered ${response.status}`;
+        console.error(`  ✗ ${registryError}:`, await response.text().catch(() => ''));
       }
     } catch (error) {
-      console.error(`  ✗ Could not communicate with registry service:`, error);
+      registryError = error instanceof Error ? error.message : 'registry unreachable';
+      console.error(`  ✗ Revocation not written: ${registryError}`);
     }
 
     const record: RevocationRecord = {
@@ -103,9 +114,12 @@ class RevocationManager {
       details,
       revokedAt: Date.now(),
       revokedBy,
-      registryTxSuccess
+      registryTxSuccess,
+      ...(registryError ? { registryError } : {}),
     };
 
+    this.records();
+    this.log!.append(record);
     this.auditLog.set(record.id, record);
 
     return record;
@@ -140,11 +154,11 @@ class RevocationManager {
   }
 
   getRevocationHistory(): RevocationRecord[] {
-    return Array.from(this.auditLog.values()).sort((a, b) => b.revokedAt - a.revokedAt);
+    return Array.from(this.records().values()).sort((a, b) => b.revokedAt - a.revokedAt);
   }
 
   getRevocationById(id: string): RevocationRecord | null {
-    return this.auditLog.get(id) || null;
+    return this.records().get(id) || null;
   }
 }
 

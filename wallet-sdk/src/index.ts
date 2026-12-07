@@ -25,5 +25,8 @@ export { PoseidonHash } from './poseidon-hash';          // circuit-matching Pos
 export { NullifierManager } from './nullifier-manager';
 export type { NullifierData } from './nullifier-manager';
 export { credentialToMessages, getMessageLabels } from './bbs-proof-utils';
-export * from './crypto-utils';
-export { canonicalizeDomain, domainFromOrigin, loginDomain, DomainError, DomainMismatchError } from './domain'; // G-12: one login-domain definition                          // FieldOperations (MS_BITS = 128), G1Operations, …
+export * from './crypto-utils';                          // FieldOperations (MS_BITS = 128), G1Operations, …
+export { canonicalizeDomain, domainFromOrigin, loginDomain, DomainError, DomainMismatchError } from './domain'; // G-12: one login-domain definition
+export * from './storage';        // G-4: append-only JSONL logs (+ hash chain), openLog(HALP_DATA_DIR)
+export * from './secrets';        // required secrets (≥ 32 bytes, dev → random), constant-time compare
+export * from './registry-auth';  // G-1b: Ed25519-signed registry writes

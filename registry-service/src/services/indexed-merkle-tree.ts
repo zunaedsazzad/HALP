@@ -67,6 +67,10 @@ function getEmptyLeafHash(): bigint {
   return EMPTY_LEAF_HASH;
 }
 
+// The one canonical nullifier key now lives in wallet-sdk (shared with the verifier, G-1a).
+import { canonicalNullifier, InvalidNullifierError, NULLIFIER_BOUND } from 'wallet-sdk';
+export { canonicalNullifier, InvalidNullifierError, NULLIFIER_BOUND };
+
 /**
  * Convert hex string to bigint
  */
@@ -242,7 +246,8 @@ export class IndexedMerkleTree {
    * @param nullifier - Nullifier to add (hex string)
    * @returns Index of the added leaf
    */
-  async addLeaf(nullifier: string): Promise<number> {
+  async addLeaf(input: string): Promise<number> {
+    const nullifier = canonicalNullifier(input); // throws on anything not in (0, 2^252)
     const nullifierBigInt = hexToBigInt(nullifier);
     console.log(`\n[MerkleTree] Adding nullifier: ${nullifier.substring(0, 24)}...`);
     
@@ -291,7 +296,13 @@ export class IndexedMerkleTree {
    * @param nullifier - Nullifier to check
    * @returns True if nullifier exists
    */
-  hasNullifier(nullifier: string): boolean {
+  hasNullifier(input: string): boolean {
+    let nullifier: string;
+    try {
+      nullifier = canonicalNullifier(input);
+    } catch {
+      return false; // nothing outside (0, 2^252) can be in the tree
+    }
     return this.nullifierIndex.has(nullifier);
   }
   
@@ -301,7 +312,8 @@ export class IndexedMerkleTree {
    * @param nullifier - Nullifier to prove membership for
    * @returns Merkle proof or null if not found
    */
-  async getMembershipProof(nullifier: string): Promise<MerkleProof | null> {
+  async getMembershipProof(input: string): Promise<MerkleProof | null> {
+    const nullifier = canonicalNullifier(input);
     const leafIndex = this.nullifierIndex.get(nullifier);
     
     if (leafIndex === undefined) {
@@ -321,7 +333,8 @@ export class IndexedMerkleTree {
    * @param nullifier - Nullifier to prove non-membership for
    * @returns Proof of non-membership with low nullifier info
    */
-  async getNonMembershipProof(nullifier: string): Promise<MerkleProof> {
+  async getNonMembershipProof(input: string): Promise<MerkleProof> {
+    const nullifier = canonicalNullifier(input);
     const nullifierBigInt = hexToBigInt(nullifier);
     console.log(`\n[MerkleTree] Generating non-membership proof for: ${nullifier.substring(0, 24)}...`);
     
@@ -461,7 +474,6 @@ export class IndexedMerkleTree {
   }
 }
 
-// Create instance but don't initialize yet (must call initialize() first)
-const merkleTree = new IndexedMerkleTree();
-export default merkleTree;
+// No process-wide tree any more: the registry keeps one tree per domainHash
+// (services/domain-registry.ts, G-1b).
 

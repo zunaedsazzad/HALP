@@ -9,8 +9,14 @@
  *   Leg B — Groth16 SNARK: opens C_bj and derives pseudonym/nullifier (EXISTING circuit)
  *   Leg C — cross-group equality: proves Leg A's ms == Leg B's C_bj ms
  *
- *   c = H( legA first-round commitments ‖ legC commit bytes ‖ pseudonym ‖ nullifier
- *          ‖ domainHash ‖ sessionNonce ) mod ℓ
+ *   c = H( "HALP_AUTH_V2" ‖ purpose ‖ challengeId ‖ verifier challenge ‖ registryRoot
+ *          ‖ issuer pk ‖ domainHash ‖ revealed (index, value)… ‖ legA first-round commitments
+ *          ‖ legC commit bytes ‖ pseudonym ‖ nullifier ‖ sessionNonce ) mod ℓ
+ *
+ *   G-5: the verifier's single-use challenge (and everything it issued with it) is inside c,
+ *   and the SNARK's public `challenge` = SHA256("HALP_SNARK_BIND_V1" ‖ same transcript)
+ *   mod p_BN254, so Legs A, B and C are all bound to ONE verifier challenge. A captured login
+ *   cannot be replayed under another challenge, to another verifier, or for another purpose.
  *
  * This module owns Legs A + C and the shared challenge, and surfaces (C_bj, r) so
  * the caller can drive the existing SNARK (Leg B) with commitmentX/Y = C_bj and
@@ -90,7 +96,54 @@ function legCBackend(cfg: LegCConfig): LegCBackend {
 
 // ── Wire types ────────────────────────────────────────────────────────────────
 
+/** What the login is for. Part of the transcript, so a login proof cannot be reused as a self-revocation and vice versa. */
+export type AuthPurpose = 'login' | 'self-revoke';
+const PURPOSE_TAG: Record<AuthPurpose, string> = { login: 'HALP_LOGIN', 'self-revoke': 'HALP_SELF_REVOKE' };
+
+/**
+ * The verifier's challenge record (G-5), as POST /auth/challenge returns it. The wallet proves
+ * under it; the verifier recomputes the transcript from ITS OWN stored copy, never from the package.
+ */
+export interface LoginContext {
+  challengeId: string;   // [A-Za-z0-9_.:-]{1,128}
+  challenge: string;     // 64 lowercase hex, < p_BN254
+  registryRoot: string;  // 64 lowercase hex, < p_BN254 (the root the non-membership proof is against)
+  purpose: AuthPurpose;
+}
+
+/** What a verifier expects for one login: its challenge record plus Poseidon(VERIFIER_DOMAIN). */
+export interface LoginExpectation extends LoginContext {
+  domainHash: bigint;
+}
+
+export class LoginContextError extends Error {
+  constructor(message: string) {
+    super(`login context: ${message}`);
+    this.name = 'LoginContextError';
+  }
+}
+
+/** Strict check of a context (prover and verifier both call it). Throws LoginContextError. */
+export function validateLoginContext(ctx: unknown): LoginContext {
+  const fail = (m: string): never => { throw new LoginContextError(m); };
+  if (typeof ctx !== 'object' || ctx === null) fail('missing');
+  const c = ctx as Record<string, unknown>;
+  const field = (name: string): string => {
+    const v = c[name];
+    if (typeof v !== 'string' || !/^[0-9a-f]{64}$/.test(v)) fail(`${name} must be 64 lowercase hex characters`);
+    if (BigInt('0x' + v) >= FieldOperations.FIELD_MODULUS) fail(`${name} must be below p_BN254`);
+    return v as string;
+  };
+  if (typeof c.challengeId !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(c.challengeId)) fail('challengeId must match [A-Za-z0-9_.:-]{1,128}');
+  if (c.purpose !== 'login' && c.purpose !== 'self-revoke') fail('purpose must be "login" or "self-revoke"');
+  return { challengeId: c.challengeId as string, challenge: field('challenge'), registryRoot: field('registryRoot'), purpose: c.purpose as AuthPurpose };
+}
+
 export interface AuthProveInput {
+  /** The verifier's challenge record this proof answers (G-5). Required. */
+  context: LoginContext;
+  /** The issuer key the credential was signed under; bound into the transcript. */
+  issuerPk: ReturnType<typeof bbs.ser.g2FromHex>;
   sig: bbs.Signature; // credential signature (deserialized)
   ms: bigint;
   scalars: bigint[]; // full signed vector [ms, ...attrs]
@@ -103,13 +156,21 @@ export interface AuthProveInput {
   legC?: LegCConfig;
 }
 
+/**
+ * What the wallet sends (G-6: PUBLIC fields only). The C_bj blinding `r` is NOT a field:
+ * with it, C_bj − r·H_bj = ms·G_bj is a static per-holder tag that links every login.
+ * `r` stays in a module-private WeakMap keyed by the object proveAuth returned, and only
+ * snarkLegBInputs(pkg) reads it. Serialize with toWire(), parse with parseAuthPackage().
+ */
 export interface AuthPackage {
+  /** which verifier challenge this answers (the verifier looks up its own record by it) */
+  challengeId: string;
+  purpose: AuthPurpose;
   legA: bbs.HiddenProof;
   legC: LegCProof;
-  // SNARK (Leg B) public commitment = C_bj, and its fresh blinding (private SNARK input)
+  // SNARK (Leg B) public commitment = C_bj
   commitmentX: string;
   commitmentY: string;
-  blindingFactorHex: string;
   // public values bound into the challenge
   pseudonym: string;
   nullifier: string;
@@ -127,8 +188,10 @@ export interface SnarkLegBInputs {
   /** PUBLIC circuit input (index 6) since G-11; the verifier pins it to its own domain. */
   domainHash: string;
   sessionNonce: string;
-  /** Value for the circuit's `challenge` input: snarkChallenge(pkg), hex. */
+  /** Value for the circuit's `challenge` input: SHA256("HALP_SNARK_BIND_V1" ‖ transcript) mod p, hex (G-5). */
   challenge: string;
+  /** Value for the circuit's `registryRoot` input: the root in the verifier's challenge (G-5). */
+  registryRoot: string;
 }
 
 /**
@@ -154,37 +217,81 @@ const g1b = (p: G1Point): Uint8Array => p.toBytes(true);
 // 32-byte big-endian. All scalars here are reduced into [0, r_BLS) < 2^256.
 const s32 = (x: bigint): Uint8Array => Uint8Array.from(Buffer.from(x.toString(16).padStart(64, '0'), 'hex'));
 
-function authChallenge(
-  legAcommits: G1Point[],
-  legCBytes: Uint8Array,
-  pseudonym: bigint,
-  nullifier: bigint,
-  domainHash: bigint,
-  sessionNonce: bigint,
-): bigint {
-  const parts: Uint8Array[] = [new TextEncoder().encode('HALP_AUTH_V1')];
-  for (const p of legAcommits) parts.push(g1b(p));
-  parts.push(legCBytes, s32(pseudonym), s32(nullifier), s32(domainHash), s32(sessionNonce));
+const utf8 = (x: string): Uint8Array => new TextEncoder().encode(x);
+/** u32 big-endian length prefix, so variable-length fields cannot run into each other. */
+const lp = (b: Uint8Array): Uint8Array => {
+  const out = new Uint8Array(4 + b.length);
+  new DataView(out.buffer).setUint32(0, b.length, false);
+  out.set(b, 4);
+  return out;
+};
+
+interface TranscriptFields {
+  ctx: LoginContext;
+  issuerPk: ReturnType<typeof bbs.ser.g2FromHex>;
+  domainHash: bigint;
+  revealed: Record<number, bigint>;
+  legAcommits: G1Point[];
+  legCBytes: Uint8Array;
+  pseudonym: bigint;
+  nullifier: bigint;
+  sessionNonce: bigint;
+}
+
+/** The Fiat–Shamir transcript (HALP_AUTH_V2). Every field is fixed-length or length-prefixed. */
+function authTranscript(t: TranscriptFields): Uint8Array {
+  const parts: Uint8Array[] = [
+    lp(utf8('HALP_AUTH_V2')),
+    lp(utf8(PURPOSE_TAG[t.ctx.purpose])),
+    lp(utf8(t.ctx.challengeId)),
+    s32(BigInt('0x' + t.ctx.challenge)),
+    s32(BigInt('0x' + t.ctx.registryRoot)),
+    lp((t.issuerPk as unknown as { toBytes(c: boolean): Uint8Array }).toBytes(true)),
+    s32(t.domainHash),
+  ];
+  const idx = Object.keys(t.revealed).map(Number).sort((a, b) => a - b);
+  const count = new Uint8Array(4); new DataView(count.buffer).setUint32(0, idx.length, false);
+  parts.push(count);
+  for (const i of idx) {
+    const ib = new Uint8Array(4); new DataView(ib.buffer).setUint32(0, i, false);
+    parts.push(ib, s32(t.revealed[i]));
+  }
+  for (const p of t.legAcommits) parts.push(g1b(p));
+  parts.push(lp(t.legCBytes), s32(t.pseudonym), s32(t.nullifier), s32(t.sessionNonce));
   let len = 0; for (const p of parts) len += p.length;
   const buf = new Uint8Array(len); let o = 0;
   for (const p of parts) { buf.set(p, o); o += p.length; }
-  return cL(BigInt('0x' + Buffer.from(sha256(buf)).toString('hex')));
+  return buf;
 }
 
+const fsChallengeOf = (transcript: Uint8Array): bigint => cL(BigInt('0x' + Buffer.from(sha256(transcript)).toString('hex')));
+const snarkChallengeOf = (transcript: Uint8Array): bigint =>
+  BigInt('0x' + Buffer.from(sha256(Uint8Array.from([...utf8('HALP_SNARK_BIND_V1'), ...transcript]))).toString('hex')) % FieldOperations.FIELD_MODULUS;
+
 // ── Prover (wallet) ───────────────────────────────────────────────────────────
+
+/** Prover-only secrets per package (G-6). Never enumerable, never serialized. */
+const proverSecrets = new WeakMap<AuthPackage, { r: bigint; snarkChallenge: bigint; registryRoot: string }>();
 
 export function proveAuth(input: AuthProveInput): AuthPackage {
   const legC = legCBackend(input.legC ?? LEGC_DEFAULT);
   if (input.revealedIdx.includes(0)) throw new Error('proveAuth: ms (index 0) must stay hidden');
+  const ctx = validateLoginContext(input.context); // G-5: no proof without a verifier challenge
+  if (!input.issuerPk) throw new Error('proveAuth: issuerPk is required (it is bound into the transcript)');
 
   // Phase 1: first-round commitments for Legs A and C (C shares Leg A's ms-nonce).
   const a = bbs.proveHiddenCommit(input.sig, input.scalars, input.revealedIdx);
   const cC = legC.proveCommit(input.ms, a.rhoMs);
 
-  // Single challenge over everything.
-  const c = authChallenge(
-    a.commitments, cC.commitBytes, input.pseudonym, input.nullifier, input.domainHash, input.sessionNonce,
-  );
+  // Single challenge over everything, including the verifier's challenge record.
+  const revealed: Record<number, bigint> = {};
+  for (const i of input.revealedIdx) revealed[i] = bbs.ser.scalarFromHex(bbs.ser.scalarToHex(input.scalars[i]));
+  const transcript = authTranscript({
+    ctx, issuerPk: input.issuerPk, domainHash: input.domainHash, revealed,
+    legAcommits: a.commitments, legCBytes: cC.commitBytes,
+    pseudonym: input.pseudonym, nullifier: input.nullifier, sessionNonce: input.sessionNonce,
+  });
+  const c = fsChallengeOf(transcript);
 
   // Phase 2: responses. Leg C reuses Leg A's sMs for link ①.
   const aFin = bbs.proveHiddenFinish(a.state, c);
@@ -193,48 +300,232 @@ export function proveAuth(input: AuthProveInput): AuthPackage {
   const revealedScalars: Record<number, string> = {};
   for (const i of input.revealedIdx) revealedScalars[i] = bbs.ser.scalarToHex(input.scalars[i]);
 
-  return {
+  const pkg: AuthPackage = {
+    challengeId: ctx.challengeId,
+    purpose: ctx.purpose,
     legA: aFin.proof,
     legC: cFin,
     commitmentX: cC.Cbj.x.toString(16).padStart(64, '0'),
     commitmentY: cC.Cbj.y.toString(16).padStart(64, '0'),
-    blindingFactorHex: bbs.ser.scalarToHex(cC.r),
     pseudonym: bbs.ser.scalarToHex(input.pseudonym),
     nullifier: bbs.ser.scalarToHex(input.nullifier),
     domainHash: bbs.ser.scalarToHex(input.domainHash),
     sessionNonce: bbs.ser.scalarToHex(input.sessionNonce),
     revealedScalars,
   };
+  proverSecrets.set(pkg, { r: cC.r, snarkChallenge: snarkChallengeOf(transcript), registryRoot: ctx.registryRoot });
+  return pkg;
+}
+
+/** Recompute the transcript of a package under the verifier's OWN context and pinned issuer key. */
+function transcriptOf(
+  pk: ReturnType<typeof bbs.ser.g2FromHex>,
+  pkg: AuthPackage,
+  ctx: LoginContext,
+  legCConfig: LegCConfig,
+): Uint8Array {
+  const revealed: Record<number, bigint> = {};
+  for (const [k, v] of Object.entries(pkg.revealedScalars)) revealed[Number(k)] = bbs.ser.scalarFromHex(v);
+  return authTranscript({
+    ctx, issuerPk: pk, domainHash: bbs.ser.scalarFromHex(pkg.domainHash), revealed,
+    legAcommits: [pkg.legA.Aprime, pkg.legA.Abar, pkg.legA.d, pkg.legA.C1, pkg.legA.C2],
+    legCBytes: legCBackend(legCConfig).transcriptFromProof(pkg.legC),
+    pseudonym: bbs.ser.scalarFromHex(pkg.pseudonym), nullifier: bbs.ser.scalarFromHex(pkg.nullifier),
+    sessionNonce: bbs.ser.scalarFromHex(pkg.sessionNonce),
+  });
+}
+
+/** The Fiat–Shamir challenge c of a package under a context (public: anyone can recompute it). */
+export function fiatShamirChallenge(
+  pk: ReturnType<typeof bbs.ser.g2FromHex>, pkg: AuthPackage, ctx: LoginContext, legCConfig: LegCConfig = LEGC_DEFAULT,
+): bigint {
+  return fsChallengeOf(transcriptOf(pk, pkg, validateLoginContext(ctx), legCConfig));
 }
 
 /**
- * The SNARK's `challenge` input: SHA256(Leg C transcript) mod p_BN254. It ties Leg B to this
- * session's Leg C, and the verifier recomputes it from the proof alone. (G-5 will later add
- * the verifier's own challenge.)
+ * The SNARK's `challenge` input (G-5): SHA256("HALP_SNARK_BIND_V1" ‖ transcript) mod p_BN254.
+ * It binds Leg B to the verifier's challenge and to this session's Legs A and C. The verifier
+ * recomputes it from its own challenge record.
  */
-export function snarkChallenge(pkg: AuthPackage, legCConfig: LegCConfig = LEGC_DEFAULT): bigint {
-  const bytes = legCBackend(legCConfig).transcriptFromProof(pkg.legC);
-  return BigInt('0x' + Buffer.from(sha256(bytes)).toString('hex')) % FieldOperations.FIELD_MODULUS;
+export function snarkChallenge(
+  pk: ReturnType<typeof bbs.ser.g2FromHex>, pkg: AuthPackage, ctx: LoginContext, legCConfig: LegCConfig = LEGC_DEFAULT,
+): bigint {
+  return snarkChallengeOf(transcriptOf(pk, pkg, validateLoginContext(ctx), legCConfig));
 }
 
 /**
  * Inputs to feed the existing Groth16 generator (Leg B). C_bj is per-session fresh.
- * Prover side only: without `legCConfig` the Leg C backend is inferred from the proof's
- * shape (bounded at PARAMS_DEFAULT, or bits at its own width). Pass the config when using
- * non-default bounded parameters. A verifier never infers; verifyLogin uses its own policy.
+ * Prover side only: everything comes from the object proveAuth returned (the SNARK challenge
+ * and registry root were fixed by its context). The Leg C config argument is accepted for
+ * backwards compatibility and ignored.
  */
-export function snarkLegBInputs(pkg: AuthPackage, legCConfig?: LegCConfig): SnarkLegBInputs {
-  const cfg: LegCConfig =
-    legCConfig ?? ('bits' in pkg.legC ? { kind: 'bits', nbits: pkg.legC.bits.length } : LEGC_DEFAULT);
+export function snarkLegBInputs(pkg: AuthPackage, _legCConfig?: LegCConfig): SnarkLegBInputs {
+  const secrets = proverSecrets.get(pkg);
+  if (!secrets) {
+    throw new Error(
+      'snarkLegBInputs: this package carries no prover secrets. Pass the exact object proveAuth ' +
+        'returned (a copy, a parsed wire package or a spread loses the blinding factor by design, G-6).',
+    );
+  }
   return {
-    challenge: snarkChallenge(pkg, cfg).toString(16).padStart(64, '0'),
+    challenge: secrets.snarkChallenge.toString(16).padStart(64, '0'),
+    registryRoot: secrets.registryRoot,
     commitmentX: pkg.commitmentX,
     commitmentY: pkg.commitmentY,
-    blindingFactor: pkg.blindingFactorHex,
+    blindingFactor: bbs.ser.scalarToHex(secrets.r),
     pseudonym: pkg.pseudonym,
     nullifier: pkg.nullifier,
     domainHash: pkg.domainHash,
     sessionNonce: pkg.sessionNonce,
+  };
+}
+
+// ── Wire format (G-6) ─────────────────────────────────────────────────────────
+
+/** JSON-safe wire form of an AuthPackage. Built from an explicit field list; nothing else is sent. */
+export interface AuthPackageWire {
+  v: 1;
+  challengeId: string;
+  purpose: AuthPurpose;
+  legA: {
+    Aprime: string; Abar: string; d: string; C1: string; C2: string; // compressed G1, hex
+    eHat: string; r2Hat: string; r3Hat: string; sHat: string;        // scalars, 64 hex
+    mHat: Record<string, string>;
+    revealedIdx: number[];
+    L: number;
+  };
+  legC: string; // crossgroup-bounded.serialize, hex
+  commitmentX: string;
+  commitmentY: string;
+  pseudonym: string;
+  nullifier: string;
+  domainHash: string;
+  sessionNonce: string;
+  revealedScalars: Record<string, string>;
+}
+
+const WIRE_KEYS = ['v', 'challengeId', 'purpose', 'legA', 'legC', 'commitmentX', 'commitmentY', 'pseudonym', 'nullifier', 'domainHash', 'sessionNonce', 'revealedScalars'];
+const WIRE_LEGA_KEYS = ['Aprime', 'Abar', 'd', 'C1', 'C2', 'eHat', 'r2Hat', 'r3Hat', 'sHat', 'mHat', 'revealedIdx', 'L'];
+
+function boundedParams(cfg: LegCConfig): bounded.CGParams {
+  if (cfg.kind !== 'bounded') throw new Error('wire format: only the bounded Leg C backend has a wire encoding');
+  return cfg.params ?? bounded.PARAMS_DEFAULT;
+}
+
+/** Serialize for sending to a verifier. Explicit field list: prover secrets cannot leak through it. */
+export function toWire(pkg: AuthPackage, legCConfig: LegCConfig = LEGC_DEFAULT): AuthPackageWire {
+  const a = pkg.legA;
+  const mHat: Record<string, string> = {};
+  for (const [k, v] of Object.entries(a.mHat)) mHat[String(k)] = bbs.ser.scalarToHex(v);
+  const revealedScalars: Record<string, string> = {};
+  for (const [k, v] of Object.entries(pkg.revealedScalars)) revealedScalars[String(k)] = v;
+  return {
+    v: 1,
+    challengeId: pkg.challengeId,
+    purpose: pkg.purpose,
+    legA: {
+      Aprime: bbs.ser.g1ToHex(a.Aprime), Abar: bbs.ser.g1ToHex(a.Abar), d: bbs.ser.g1ToHex(a.d),
+      C1: bbs.ser.g1ToHex(a.C1), C2: bbs.ser.g1ToHex(a.C2),
+      eHat: bbs.ser.scalarToHex(a.eHat), r2Hat: bbs.ser.scalarToHex(a.r2Hat),
+      r3Hat: bbs.ser.scalarToHex(a.r3Hat), sHat: bbs.ser.scalarToHex(a.sHat),
+      mHat, revealedIdx: [...a.revealedIdx], L: a.L,
+    },
+    legC: Buffer.from(bounded.serialize(pkg.legC as bounded.CrossGroupProof, boundedParams(legCConfig))).toString('hex'),
+    commitmentX: pkg.commitmentX, commitmentY: pkg.commitmentY,
+    pseudonym: pkg.pseudonym, nullifier: pkg.nullifier,
+    domainHash: pkg.domainHash, sessionNonce: pkg.sessionNonce,
+    revealedScalars,
+  };
+}
+
+export class WireFormatError extends Error {
+  constructor(message: string) {
+    super(`AuthPackage wire format: ${message}`);
+    this.name = 'WireFormatError';
+  }
+}
+
+/**
+ * Strict parser for an untrusted wire package (verifier side). Exactly the expected keys
+ * (an extra key such as `blindingFactorHex` is rejected), 64-hex scalars below the BLS12-381
+ * order, valid compressed points, and a Leg C encoding of the verifier's own parameters.
+ */
+export function parseAuthPackage(input: unknown, legCConfig: LegCConfig = LEGC_DEFAULT): AuthPackage {
+  const fail = (m: string): never => { throw new WireFormatError(m); };
+  const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+  const exactKeys = (o: Record<string, unknown>, keys: string[], where: string) => {
+    const got = Object.keys(o).sort().join(',');
+    if (got !== [...keys].sort().join(',')) fail(`${where} must have exactly [${keys.join(', ')}], got [${Object.keys(o).join(', ')}]`);
+  };
+  const hex64 = (x: unknown, where: string): string => {
+    if (typeof x !== 'string' || !/^[0-9a-f]{64}$/.test(x)) fail(`${where} must be 64 lowercase hex characters`);
+    return x as string;
+  };
+  const scalar = (x: unknown, where: string): bigint => {
+    const v = BigInt('0x' + hex64(x, where));
+    if (v >= bbs.ORDER) fail(`${where} is not below the scalar field order`);
+    return v;
+  };
+  const point = (x: unknown, where: string): G1Point => {
+    if (typeof x !== 'string' || !/^[0-9a-f]{96}$/.test(x)) fail(`${where} must be a 48-byte compressed G1 point (96 hex)`);
+    try { return bbs.ser.g1FromHex(x as string); } catch { return fail(`${where} is not a valid G1 point`); }
+  };
+  const index = (x: unknown, where: string): number => {
+    const n = typeof x === 'string' && /^(0|[1-9][0-9]{0,3})$/.test(x) ? Number(x) : x;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 4096) fail(`${where} must be a small non-negative integer`);
+    return n as number;
+  };
+
+  if (!isObj(input)) fail('not an object');
+  const w = input as Record<string, unknown>;
+  exactKeys(w, WIRE_KEYS, 'package');
+  if (w.v !== 1) fail('unsupported version');
+  if (typeof w.challengeId !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(w.challengeId)) fail('challengeId must match [A-Za-z0-9_.:-]{1,128}');
+  if (w.purpose !== 'login' && w.purpose !== 'self-revoke') fail('purpose must be "login" or "self-revoke"');
+  if (!isObj(w.legA)) fail('legA must be an object');
+  const a = w.legA as Record<string, unknown>;
+  exactKeys(a, WIRE_LEGA_KEYS, 'legA');
+  const L = index(a.L, 'legA.L');
+  if (!Array.isArray(a.revealedIdx)) fail('legA.revealedIdx must be an array');
+  const revealedIdx = (a.revealedIdx as unknown[]).map((x, i) => index(x, `legA.revealedIdx[${i}]`));
+  if (new Set(revealedIdx).size !== revealedIdx.length || revealedIdx.some((i) => i === 0 || i >= L)) {
+    fail('legA.revealedIdx must be distinct indices in [1, L) (index 0 is ms and never revealed)');
+  }
+  if (!isObj(a.mHat)) fail('legA.mHat must be an object');
+  const mHat: Record<number, bigint> = {};
+  for (const [k, v] of Object.entries(a.mHat as Record<string, unknown>)) mHat[index(k, 'legA.mHat key')] = scalar(v, `legA.mHat[${k}]`);
+  const hidden = [...Array(L).keys()].filter((i) => !revealedIdx.includes(i));
+  if (Object.keys(mHat).map(Number).sort((x, y) => x - y).join(',') !== hidden.join(',')) fail('legA.mHat must cover exactly the hidden indices');
+  if (!isObj(w.revealedScalars)) fail('revealedScalars must be an object');
+  const revealedScalars: Record<number, string> = {};
+  for (const [k, v] of Object.entries(w.revealedScalars as Record<string, unknown>)) {
+    revealedScalars[index(k, 'revealedScalars key')] = bbs.ser.scalarToHex(scalar(v, `revealedScalars[${k}]`));
+  }
+  if (Object.keys(revealedScalars).map(Number).sort((x, y) => x - y).join(',') !== [...revealedIdx].sort((x, y) => x - y).join(',')) {
+    fail('revealedScalars must cover exactly legA.revealedIdx');
+  }
+  if (typeof w.legC !== 'string' || !/^([0-9a-f]{2})+$/.test(w.legC)) fail('legC must be hex');
+  let legC: bounded.CrossGroupProof;
+  try {
+    legC = bounded.deserialize(Uint8Array.from(Buffer.from(w.legC as string, 'hex')), boundedParams(legCConfig));
+  } catch (e) {
+    return fail(`legC: ${(e as Error).message}`);
+  }
+  return {
+    challengeId: w.challengeId as string,
+    purpose: w.purpose as AuthPurpose,
+    legA: {
+      Aprime: point(a.Aprime, 'legA.Aprime'), Abar: point(a.Abar, 'legA.Abar'), d: point(a.d, 'legA.d'),
+      C1: point(a.C1, 'legA.C1'), C2: point(a.C2, 'legA.C2'),
+      eHat: scalar(a.eHat, 'legA.eHat'), r2Hat: scalar(a.r2Hat, 'legA.r2Hat'),
+      r3Hat: scalar(a.r3Hat, 'legA.r3Hat'), sHat: scalar(a.sHat, 'legA.sHat'),
+      mHat, revealedIdx, L,
+    },
+    legC,
+    commitmentX: hex64(w.commitmentX, 'commitmentX'), commitmentY: hex64(w.commitmentY, 'commitmentY'),
+    pseudonym: hex64(w.pseudonym, 'pseudonym'), nullifier: hex64(w.nullifier, 'nullifier'),
+    domainHash: hex64(w.domainHash, 'domainHash'), sessionNonce: hex64(w.sessionNonce, 'sessionNonce'),
+    revealedScalars,
   };
 }
 
@@ -247,32 +538,35 @@ export interface AuthVerifyResult {
 }
 
 /**
- * Verify Legs A + C and the shared challenge. (Leg B Groth16 verification is done
- * by the existing verifier; pass its public commitment via `snarkCommitment` to
- * enforce C_bj consistency — design §3.4 ③.)
+ * Verify Legs A + C and the shared challenge under the verifier's OWN challenge record `ctx`
+ * (G-5) and its PINNED issuer key `pk`. (Leg B Groth16 verification is done by the caller;
+ * pass its public commitment via `snarkCommitment` to enforce C_bj consistency.)
  */
 export function verifyAuth(
   pk: ReturnType<typeof bbs.ser.g2FromHex>,
   pkg: AuthPackage,
+  ctx: LoginContext,
   snarkCommitment?: { commitmentX: string; commitmentY: string },
   legCConfig: LegCConfig = LEGC_DEFAULT,
 ): AuthVerifyResult {
   const legC = legCBackend(legCConfig);
-  const pseudonym = bbs.ser.scalarFromHex(pkg.pseudonym);
-  const nullifier = bbs.ser.scalarFromHex(pkg.nullifier);
-  const domainHash = bbs.ser.scalarFromHex(pkg.domainHash);
-  const sessionNonce = bbs.ser.scalarFromHex(pkg.sessionNonce);
-
-  // Recompute the shared challenge from the proof objects.
-  const legAcommits = [pkg.legA.Aprime, pkg.legA.Abar, pkg.legA.d, pkg.legA.C1, pkg.legA.C2];
-  // Fails closed if the package's Leg C is not the shape this verifier's policy expects.
-  let legCBytes: Uint8Array;
+  let context: LoginContext;
   try {
-    legCBytes = legC.transcriptFromProof(pkg.legC);
+    context = validateLoginContext(ctx);
+  } catch {
+    return { ok: false, reason: 'context' };
+  }
+  if (pkg.challengeId !== context.challengeId) return { ok: false, reason: 'context' };
+  if (pkg.purpose !== context.purpose) return { ok: false, reason: 'purpose' };
+
+  // Recompute the shared challenge from the proof objects and the verifier's own context.
+  // Fails closed if the package's Leg C is not the shape this verifier's policy expects.
+  let c: bigint;
+  try {
+    c = fsChallengeOf(transcriptOf(pk, pkg, context, legCConfig));
   } catch {
     return { ok: false, reason: 'legC' };
   }
-  const c = authChallenge(legAcommits, legCBytes, pseudonym, nullifier, domainHash, sessionNonce);
 
   // Leg A: hidden-ms credential proof.
   const revealed: Record<number, bigint> = {};
@@ -305,8 +599,12 @@ export function verifyAuth(
  *      gets a fresh nullifier.
  *   2. the SNARK's public pseudonym, nullifier and sessionNonce equal the package fields that
  *      went into the Fiat–Shamir transcript.
- *   3. the SNARK's commitmentX/Y equal Leg C's C_bj, and `challenge` equals snarkChallenge.
+ *   3. the SNARK's commitmentX/Y equal Leg C's C_bj; its registryRoot equals the root in the
+ *      verifier's challenge; its `challenge` equals snarkChallenge under that challenge (G-5).
  *   4. verifyAuth: Legs A + C under the shared challenge, with the PINNED issuer key `pk`.
+ *
+ * `expected` is the verifier's OWN challenge record (consumed before calling this) plus
+ * Poseidon(VERIFIER_DOMAIN). Nothing in it may come from the request.
  *
  * `publicSignals` are the decimal strings snarkjs returns, in PUBLIC_SIGNAL_ORDER.
  */
@@ -314,9 +612,17 @@ export function verifyLogin(
   pk: ReturnType<typeof bbs.ser.g2FromHex>,
   pkg: AuthPackage,
   publicSignals: string[],
-  expectedDomainHash: bigint,
+  expected: LoginExpectation,
   legCConfig: LegCConfig = LEGC_DEFAULT,
 ): AuthVerifyResult {
+  if (!expected || typeof expected.domainHash !== 'bigint') return { ok: false, reason: 'context' };
+  const expectedDomainHash = expected.domainHash;
+  let ctx: LoginContext;
+  try {
+    ctx = validateLoginContext(expected);
+  } catch {
+    return { ok: false, reason: 'context' };
+  }
   if (!Array.isArray(publicSignals) || publicSignals.length !== PUBLIC_SIGNAL_ORDER.length) {
     return { ok: false, reason: 'publicSignals-shape' };
   }
@@ -347,9 +653,13 @@ export function verifyLogin(
   if (ps[SIG.commitmentX] !== pkg.legC.Cbj.x || ps[SIG.commitmentY] !== pkg.legC.Cbj.y) {
     return { ok: false, reason: 'Cbj-snark' };
   }
+  // G-5: the SNARK's registry root is the one this verifier issued in the challenge.
+  if (ps[SIG.registryRoot] !== BigInt('0x' + ctx.registryRoot)) return { ok: false, reason: 'registryRoot' };
+  if (pkg.challengeId !== ctx.challengeId) return { ok: false, reason: 'context' };
+  if (pkg.purpose !== ctx.purpose) return { ok: false, reason: 'purpose' };
   let ch: bigint;
   try {
-    ch = snarkChallenge(pkg, legCConfig);
+    ch = snarkChallenge(pk, pkg, ctx, legCConfig);
   } catch {
     return { ok: false, reason: 'legC' };
   }
@@ -357,5 +667,5 @@ export function verifyLogin(
 
   // 4. Legs A + C (also re-checks the package's declared C_bj against Leg C).
   const hex64 = (x: bigint) => x.toString(16).padStart(64, '0');
-  return verifyAuth(pk, pkg, { commitmentX: hex64(ps[SIG.commitmentX]), commitmentY: hex64(ps[SIG.commitmentY]) }, legCConfig);
+  return verifyAuth(pk, pkg, ctx, { commitmentX: hex64(ps[SIG.commitmentX]), commitmentY: hex64(ps[SIG.commitmentY]) }, legCConfig);
 }

@@ -51,7 +51,8 @@
  *
  *   (1) no-wrap:     t + λc + λs + 1 ≤ 250          (so z < 2^250 < ℓ_bj < r_BLS)
  *   (2) extraction:  t + 2λc + λs + 1 ≤ 249         (see below)
- *   (3) soundness:   R · λc ≥ 128
+ *   (3) challenge space: R · λc ≥ 128   (NOT the standalone soundness error — see
+ *                                        "Soundness, stated correctly" below)
  *
  * Statistical ZK is 2^-λs per repetition: k_ms is uniform on [0, 2^(t+λc+λs)) and
  * c_i·ms < 2^(t+λc), so z_ms is within 2^-λs of uniform.
@@ -71,13 +72,27 @@
  * coprime challenge differences (probability ≈ 6/π² ≈ 0.61 per pair, over R
  * repetitions) give q = 1 and exact integer equality.
  *
- * Residual caveat, stated plainly: a prover that only ever answers challenges
- * sharing a common factor leaves extraction *relaxed* — a valid opening of
- * C_bj^q, P_bls^q for a known q < 2^λc rather than of C_bj, P_bls. Such a prover
- * has advantage (2·2^-λc)^R, i.e. 2^-120 at the default parameters.
- * PARAMS_CONSERVATIVE (λc = 1, Δc = ±1 always) has no such caveat at all — the
- * analysis does not even apply there — and is the choice if that matters more
- * than the constant factor.
+ * Soundness, stated correctly (G-7, audit 2026-11-24)
+ * ---------------------------------------------------
+ * The coprimality argument above is about what an EXTRACTOR can do with challenges it
+ * chooses; a cheating prover chooses which challenge vectors it answers. Commit to a
+ * rational a/b (P_bls and C_bj then hold DIFFERENT integers), grind the first round until
+ * b divides every c_i, and answer z_i = κ_i + (c_i / b)·a. verifyCrossGroup ACCEPTS. With
+ * b = 2 each c_i is even with probability 1/2, so the attack succeeds with probability
+ * b^-R = 2^-8 per first-round attempt at PARAMS_DEFAULT (built and run in the audit: tens
+ * to hundreds of attempts, seconds). An earlier version of this comment claimed 2^-120.
+ *
+ * So Leg C on its own is NOT sound at the claimed level. The SYSTEM is sound because the
+ * circuit range-checks the Baby JubJub opening: halp-auth.circom applies Num2Bits(129) to
+ * masterSecret, which is exactly the knowledge-sound bound 0 ≤ ms_bj < 2^B the bounded
+ * technique needs (every forgery forces ms_bj ≈ ℓ_bj, which the circuit rejects). Given that
+ * bound, if 2^zBits + 2^(B+λc) < ℓ_bj then the two openings are equal integers.
+ *
+ *   - Never relax or remove Num2Bits(129) in the circuit, and never use Leg C without
+ *     Leg B's opening of the same C_bj (verifyLogin enforces C_bj == the SNARK's public
+ *     commitment). test/circuit-bounds.test.mjs pins the circuit side.
+ *   - PARAMS_CONSERVATIVE (λc = 1, Δc = ±1) has no rational-witness attack (b would have
+ *     to divide ±1), if standalone soundness ever matters more than size.
  *
  * Verifier policy, not prover choice
  * ----------------------------------
@@ -127,7 +142,8 @@ export interface CGParams {
  * two per repetition — so it should always be maximal for the chosen λc.
  *
  * no-wrap 128+16+88+1 = 233 ≤ 250 ✓ · extraction 128+32+88+1 = 249 ≤ 249 ✓
- * soundness 8·16 = 128 ✓ · statistical ZK 2^-88 per repetition · 1,552 B
+ * challenge space 8·16 = 128 ✓ (standalone soundness ≈ 2^-8, see G-7 above; the system
+ * relies on the circuit's Num2Bits(129)) · statistical ZK 2^-88 per repetition · 1,552 B
  */
 export const PARAMS_DEFAULT: CGParams = { t: 128, lc: 16, ls: 88, R: 8 };
 
@@ -187,7 +203,7 @@ export function assertParams(p: CGParams): void {
         `Lower λs (or λc) — the witness would only be extractable up to a rational factor.`,
     );
   }
-  if (p.R * p.lc < 128) bad(`soundness error is 2^-${p.R * p.lc}, want ≥ 2^-128`);
+  if (p.R * p.lc < 128) bad(`challenge space is 2^${p.R * p.lc}, want ≥ 2^128`);
 
   // Valid but wasteful: λs is free up to the ceiling, and a low one weakens the
   // statistical-ZK claim for no benefit. This is how λs=48 shipped once already.
@@ -281,6 +297,8 @@ interface ProveState {
   rhoT: bigint;
   Tlink: G1Point;
   reps: RepState[];
+  /** set by proveFinish: a state answers exactly one challenge (G-10) */
+  finished?: boolean;
 }
 
 // ── Challenge derivation ──────────────────────────────────────────────────────
@@ -361,6 +379,7 @@ export function proveCommit(
  * so it is not recomputed here.
  */
 export function proveFinish(state: ProveState, c: bigint, _sMs?: bigint): CrossGroupProof {
+  if (state.finished) throw new Error('crossgroup-bounded.proveFinish: this commit state was already finished. Answering a second challenge with the same nonces leaks the secret (G-10); start again from the commit step.');
   const p = state.params;
   const cc = cL(c);
   const ch = repChallenges(cc, p);
@@ -375,6 +394,11 @@ export function proveFinish(state: ProveState, c: bigint, _sMs?: bigint): CrossG
 
   // link① response for τ: z_t = ρ_t + c·τ  (ms-response is sMs, supplied externally)
   const zt = fAdd(state.rhoT, fMul(cc, state.tau));
+
+  // Single use (G-10): two answers from one k_ms,i give (z1 − z2)/(c1_i − c2_i) = ms over ℤ.
+  state.finished = true;
+  state.rhoT = 0n;
+  for (const r of state.reps) r.kMs = r.kRho = r.kTau = 0n;
 
   return { Pbls: state.Pbls, Cbj: state.Cbj, Tlink: state.Tlink, zt, reps };
 }

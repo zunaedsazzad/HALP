@@ -343,6 +343,8 @@ interface ProveState {
   r3T: bigint;
   sT: bigint;
   mT: Record<number, bigint>; // nonce per hidden index (mT[0] = ρ_ms)
+  /** set by proveHiddenFinish: a state answers exactly one challenge (G-10) */
+  finished?: boolean;
 }
 
 /** Phase 1: produce first-round commitments (must be hashed into `c`). */
@@ -396,6 +398,7 @@ export function proveHiddenFinish(
   state: ProveState,
   c: bigint,
 ): { proof: HiddenProof; sMs: bigint; rhoMs: bigint } {
+  if (state.finished) throw new Error('proveHiddenFinish: this commit state was already finished. Answering a second challenge with the same nonces leaks the secret (G-10); start again from the commit step.');
   const eHat = fAdd(state.eT, fMul(c, state.e));
   const r2Hat = fAdd(state.r2T, fMul(c, state.r2));
   const r3Hat = fAdd(state.r3T, fMul(c, state.r3));
@@ -413,7 +416,13 @@ export function proveHiddenFinish(
   if (state.mT[0] === undefined) {
     throw new Error('proveHiddenFinish: ms (index 0) must be hidden to expose sMs');
   }
-  return { proof, sMs: mHat[0], rhoMs: state.mT[0] };
+  const rhoMs = state.mT[0];
+  // Single use (G-10): mark finished and drop every nonce, so this state can never
+  // answer another challenge. (JS cannot wipe memory; this removes the references.)
+  state.finished = true;
+  state.eT = state.r2T = state.r3T = state.sT = 0n;
+  for (const i of Object.keys(state.mT)) state.mT[Number(i)] = 0n;
+  return { proof, sMs: mHat[0], rhoMs };
 }
 
 /** Convenience single-shot: caller supplies the external challenge `c`. */

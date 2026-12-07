@@ -6,16 +6,26 @@ import authRoutes from './routes/auth-challenge';
 import proofRoutes from './routes/proof-verification';
 import revocationRoutes from './routes/revocation';
 import { verifierDomain } from './services/verifier-domain';
+import { adminApiKey } from './services/secrets';
+import jwtManager from './services/jwt-manager';
+import { configureStores } from './services/stores';
+import { registrySigningKey } from './services/registry-key';
 
 console.log('\n╔════════════════════════════════════════╗');
 console.log('║   HALP VERIFIER SERVICE STARTING...   ║');
 console.log('╚════════════════════════════════════════╝\n');
 
-// G-12: this verifier's login domain is configuration, never a client value. Refuse to
-// start without it (NODE_ENV=development falls back to "localhost" with a loud warning).
+// Required configuration, loaded before anything listens. Refuse to start without it
+// (NODE_ENV=development: localhost / random per-process secrets, with loud warnings).
+//   VERIFIER_DOMAIN (G-12) · JWT_SECRET ≥ 32 bytes (G-9) · ADMIN_API_KEY ≥ 32 bytes (G-2)
+//   VERIFIER_REGISTRY_KEY (G-1b) · HALP_DATA_DIR (G-4: challenges, nonces, sessions, revocations)
 let VERIFIER_DOMAIN: string;
 try {
   VERIFIER_DOMAIN = verifierDomain();
+  jwtManager.init();
+  adminApiKey();
+  registrySigningKey();
+  configureStores();
 } catch (e) {
   console.error(`\n✗ ${(e as Error).message}\n`);
   process.exit(1);

@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { CredentialStore } from '../credential-store';
 
 /**
  * Wallet routes.
@@ -12,7 +13,7 @@ import { Router, Request, Response } from 'express';
  *                              then holderUnblind on the issuer's PartialSigMsg
  *   POST /authenticate       : verifier /auth/challenge → AuthOrchestrator.proveAuth
  *                              (nonce inside the FS transcript) + snarkLegBInputs → Groth16
- *                              → verifier /proof/verify/hybrid (strip blindingFactorHex first)
+ *                              → verifier /proof/verify/hybrid (send AuthOrchestrator.toWire(pkg); r never leaves, G-6)
  * Until then both answer 501. The master secret stays in wallet-sdk MasterSecretManager.
  */
 
@@ -27,7 +28,8 @@ interface StoredCredential {
   storedAt: string;
 }
 
-const credentialStore = new Map<string, StoredCredential>();
+/** Persistent (G-4): app.ts opens it on the 'credentials' log before listening. */
+export const credentialStore = new CredentialStore<StoredCredential>();
 
 const notImplemented = (what: string) => (_req: Request, res: Response) =>
   res.status(501).json({ success: false, error: `Not implemented: ${what} is pending Stack N integration` });

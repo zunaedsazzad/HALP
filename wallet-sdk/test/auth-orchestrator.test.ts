@@ -8,6 +8,7 @@ import * as bi from '../src/blind-issuance';
 import * as bits from '../src/crossgroup-eq-bits';
 import * as bj from '../src/babyjub-noble';
 import * as bbs from '../src/bbs-noble';
+import { FieldOperations } from '../src/crypto-utils';
 
 let passed = 0;
 const ok = (n: string) => { console.log(`  ✓ ${n}`); passed++; };
@@ -34,6 +35,14 @@ const msWidth = (legC: ao.LegCConfig): number =>
   legC.kind === 'bounded' ? (legC.params ?? ao.PARAMS_DEFAULT_CG).t : legC.nbits ?? bits.NBITS;
 
 // Issue a real credential for a given ms, then build an AuthProveInput.
+/** One verifier challenge record shared by these unit tests (G-5 binding is tested in login-context.test.ts). */
+const CTX: ao.LoginContext = {
+  challengeId: 'ch_test_orchestrator',
+  challenge: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
+  registryRoot: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
+  purpose: 'login',
+};
+
 function buildInput(legC: ao.LegCConfig, ms = bbs.randScalar() % (1n << BigInt(msWidth(legC)))) {
   const { skHex, pkHex } = bi.issuerKeyGen();
   const cred = sampleVC();
@@ -41,7 +50,10 @@ function buildInput(legC: ao.LegCConfig, ms = bbs.randScalar() % (1n << BigInt(m
   const { partial } = bi.issuerBlindSign(skHex, msg, cred);
   const sigStored = bi.holderUnblind(pkHex, partial, sPrimeHex, ms, cred);
 
+  const pk = bbs.ser.g2FromHex(pkHex);
   const input: ao.AuthProveInput = {
+    context: CTX,
+    issuerPk: pk,
     sig: bi.deserializeSig(sigStored),
     ms,
     scalars: bi.fullScalars(ms, cred),
@@ -52,7 +64,7 @@ function buildInput(legC: ao.LegCConfig, ms = bbs.randScalar() % (1n << BigInt(m
     sessionNonce: bbs.randScalar(),
     legC,
   };
-  return { input, pk: bbs.ser.g2FromHex(pkHex), pkHex };
+  return { input, pk, pkHex };
 }
 
 /** Every group below runs against both Leg C backends — the orchestrator contract
@@ -66,7 +78,7 @@ function groups(label: string, legC: ao.LegCConfig): void {
     const { input, pk } = buildInput(legC);
     const t0 = Date.now();
     const pkg = ao.proveAuth(input);
-    const res = ao.verifyAuth(pk, pkg, undefined, legC);
+    const res = ao.verifyAuth(pk, pkg, CTX, undefined, legC);
     assert.equal(res.ok, true, 'auth verifies');
     ok(`Legs A+C bind & verify under one challenge (${Date.now() - t0} ms)`);
   }
@@ -76,12 +88,12 @@ function groups(label: string, legC: ao.LegCConfig): void {
     const { input, pk } = buildInput(legC);
     input.revealedIdx = [1]; // reveal first attribute
     const pkg = ao.proveAuth(input);
-    assert.equal(ao.verifyAuth(pk, pkg, undefined, legC).ok, true, 'reveal idx 1 verifies');
+    assert.equal(ao.verifyAuth(pk, pkg, CTX, undefined, legC).ok, true, 'reveal idx 1 verifies');
     ok('attribute disclosure threads through the orchestrator');
 
     // tamper the revealed value → fail
     const bad = { ...pkg, revealedScalars: { 1: bbs.ser.scalarToHex(bbs.curve.fAdd(input.scalars[1], 1n)) } };
-    assert.equal(ao.verifyAuth(pk, bad, undefined, legC).ok, false, 'tampered revealed scalar fails');
+    assert.equal(ao.verifyAuth(pk, bad, CTX, undefined, legC).ok, false, 'tampered revealed scalar fails');
     ok('tampered disclosed attribute rejected');
   }
 
@@ -99,13 +111,13 @@ function groups(label: string, legC: ao.LegCConfig): void {
       commitmentX: pkgA.commitmentX, commitmentY: pkgA.commitmentY,
       pseudonym: pkgA.pseudonym, nullifier: pkgA.nullifier,
     };
-    assert.equal(ao.verifyAuth(victim.pk, spliced, undefined, legC).ok, false,
+    assert.equal(ao.verifyAuth(victim.pk, spliced, CTX, undefined, legC).ok, false,
       'spliced Leg C breaks the shared challenge');
     ok('victim credential + attacker Leg C rejected (mix-and-match prevented)');
 
     // Symmetric: splice victim's Leg A onto attacker's package.
     const spliced2: ao.AuthPackage = { ...pkgA, legA: pkgV.legA };
-    assert.equal(ao.verifyAuth(attacker.pk, spliced2, undefined, legC).ok, false, 'spliced Leg A rejected');
+    assert.equal(ao.verifyAuth(attacker.pk, spliced2, CTX, undefined, legC).ok, false, 'spliced Leg A rejected');
     ok('attacker package + victim Leg A rejected');
   }
 
@@ -114,7 +126,7 @@ function groups(label: string, legC: ao.LegCConfig): void {
     const { input, pk } = buildInput(legC);
     const pkg = ao.proveAuth(input);
     const bad = { ...pkg, pseudonym: bbs.ser.scalarToHex(bbs.curve.fAdd(bbs.ser.scalarFromHex(pkg.pseudonym), 1n)) };
-    assert.equal(ao.verifyAuth(pk, bad, undefined, legC).ok, false,
+    assert.equal(ao.verifyAuth(pk, bad, CTX, undefined, legC).ok, false,
       'altered pseudonym changes the challenge → fail');
     ok('tampering a challenge-bound public value is rejected');
   }
@@ -123,16 +135,16 @@ function groups(label: string, legC: ao.LegCConfig): void {
   {
     const { input, pk } = buildInput(legC);
     const pkg = ao.proveAuth(input);
-    assert.equal(ao.verifyAuth(pk, pkg, undefined, legC).ok, true, 'baseline ok');
+    assert.equal(ao.verifyAuth(pk, pkg, CTX, undefined, legC).ok, true, 'baseline ok');
 
     // declared commitment ≠ legC.Cbj
     const badPkg = { ...pkg, commitmentX: 'de'.repeat(32) };
-    assert.equal(ao.verifyAuth(pk, badPkg, undefined, legC).reason, 'Cbj-package',
+    assert.equal(ao.verifyAuth(pk, badPkg, CTX, undefined, legC).reason, 'Cbj-package',
       'declared C_bj mismatch caught');
     ok('package C_bj inconsistency rejected');
 
     // SNARK public input ≠ legC.Cbj
-    const r = ao.verifyAuth(pk, pkg, { commitmentX: 'ab'.repeat(32), commitmentY: pkg.commitmentY }, legC);
+    const r = ao.verifyAuth(pk, pkg, CTX, { commitmentX: 'ab'.repeat(32), commitmentY: pkg.commitmentY }, legC);
     assert.equal(r.reason, 'Cbj-snark', 'SNARK commitment mismatch caught');
     ok('SNARK public-input C_bj mismatch rejected (Leg B binding)');
   }
@@ -162,23 +174,23 @@ async function main(): Promise<void> {
     // cleanly rather than throwing — the verifier never inspects the proof to decide.
     const b = buildInput(BOUNDED);
     const pkgB = ao.proveAuth(b.input);
-    assert.equal(ao.verifyAuth(b.pk, pkgB, undefined, BITS).ok, false, 'bounded proof under bits policy');
-    assert.equal(ao.verifyAuth(b.pk, pkgB, undefined, BOUNDED).ok, true, 'and verifies under its own');
+    assert.equal(ao.verifyAuth(b.pk, pkgB, CTX, undefined, BITS).ok, false, 'bounded proof under bits policy');
+    assert.equal(ao.verifyAuth(b.pk, pkgB, CTX, undefined, BOUNDED).ok, true, 'and verifies under its own');
 
     const t = buildInput(BITS);
     const pkgT = ao.proveAuth(t.input);
-    assert.equal(ao.verifyAuth(t.pk, pkgT, undefined, BOUNDED).ok, false, 'bits proof under bounded policy');
-    assert.equal(ao.verifyAuth(t.pk, pkgT, undefined, BITS).ok, true, 'and verifies under its own');
+    assert.equal(ao.verifyAuth(t.pk, pkgT, CTX, undefined, BOUNDED).ok, false, 'bits proof under bounded policy');
+    assert.equal(ao.verifyAuth(t.pk, pkgT, CTX, undefined, BITS).ok, true, 'and verifies under its own');
     ok('a proof only verifies under the backend policy it was produced for');
 
     // The bits backend used to take nbits off the wire; policy must override that.
-    assert.equal(ao.verifyAuth(t.pk, pkgT, undefined, { kind: 'bits', nbits: 250 }).ok, false,
+    assert.equal(ao.verifyAuth(t.pk, pkgT, CTX, undefined, { kind: 'bits', nbits: 250 }).ok, false,
       'nbits is pinned by policy, not read from the proof');
     ok('a narrow bits proof cannot pass a verifier that requires the full width');
 
     // Same for the bounded backend's parameters.
     assert.equal(
-      ao.verifyAuth(b.pk, pkgB, undefined, { kind: 'bounded', params: ao.PARAMS_CONSERVATIVE_CG }).ok,
+      ao.verifyAuth(b.pk, pkgB, CTX, undefined, { kind: 'bounded', params: ao.PARAMS_CONSERVATIVE_CG }).ok,
       false, 'bounded parameters are pinned by policy');
     ok('bounded parameters cannot be downgraded by the prover');
   }

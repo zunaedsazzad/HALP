@@ -247,6 +247,8 @@ interface ProveState {
   Pbls: G1Point; Cbj: Pt;
   rhoMs: bigint; rhoT: bigint; Tlink: G1Point;
   bitStates: BitState[];
+  /** set by proveFinish: a state answers exactly one challenge (G-10) */
+  finished?: boolean;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -334,6 +336,7 @@ export function proveCommit(
  * produce all responses. `sMs` is reused verbatim as link①'s ms-response.
  */
 export function proveFinish(state: ProveState, c: bigint, _sMs: bigint): CrossGroupProof {
+  if (state.finished) throw new Error('crossgroup-eq-bits.proveFinish: this commit state was already finished. Answering a second challenge with the same nonces leaks the secret (G-10); start again from the commit step.');
   ensure();
   const cc = cL(c);
   const bits: BitProof[] = [];
@@ -357,6 +360,11 @@ export function proveFinish(state: ProveState, c: bigint, _sMs: bigint): CrossGr
 
   // link① response for t: z_t = ρ_t + c·t  (ms-response is sMs, supplied externally)
   const zt = fAdd(state.rhoT, fMul(cc, state.t));
+
+  // Single use (G-10): drop the real-clause nonces so the state cannot answer again.
+  state.finished = true;
+  state.rhoT = 0n;
+  for (const st of state.bitStates) st.rhoA = st.rhoB = 0n;
 
   return { Pbls: state.Pbls, Cbj: state.Cbj, Tlink: state.Tlink, zt, bits, nbits: state.bitStates.length };
 }

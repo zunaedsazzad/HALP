@@ -4,10 +4,20 @@ import fastifyCors from '@fastify/cors';
 import path from 'path';
 import credentialRoutes from './routes/credential-issuance';
 import didRoutes from './routes/did-management';
+import { issuancePolicy } from './services/issuance-policy';
 
 console.log('\n╔════════════════════════════════════════╗');
 console.log('║   HALP ISSUER SERVICE STARTING...     ║');
 console.log('╚════════════════════════════════════════╝\n');
+
+// R-2 issuance policy: required configuration, loaded (and its log replayed) before listening.
+try {
+  const p = issuancePolicy();
+  console.log(`Issuance policy: one live credential per "${p.identityAttribute}"`);
+} catch (e) {
+  console.error(`\n✗ ${(e as Error).message}\n`);
+  process.exit(1);
+}
 
 const server = Fastify({ logger: false });
 

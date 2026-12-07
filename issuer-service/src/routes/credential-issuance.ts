@@ -1,4 +1,5 @@
 import { FastifyPluginAsync } from 'fastify';
+import { issuancePolicy } from '../services/issuance-policy';
 
 /**
  * Credential issuance routes.
@@ -20,6 +21,8 @@ interface PendingRequest {
   requestedAt: string;
   requesterInfo?: any;
   status: 'pending' | 'approved' | 'rejected';
+  /** HMAC of the vetted identity (R-2 issuance policy); never the identity itself */
+  idKey: string;
 }
 
 const pendingRequests = new Map<string, PendingRequest>();
@@ -41,6 +44,20 @@ const credentialRoutes: FastifyPluginAsync = async (fastify) => {
     console.log('\n  Request Body:');
     console.log(JSON.stringify(body, null, 4).split('\n').map(l => '    ' + l).join('\n'));
     
+ 
+    // R-2: one live credential (or pending request) per vetted identity; cool-down after revocation.
+    const policy = issuancePolicy();
+    const identity = policy.identityOf(body);
+    if (!identity) {
+      return reply.code(400).send({ success: false, error: `The request must carry the vetted identity (${policy.identityAttribute})` });
+    }
+    const idKey = policy.idKey(identity);
+    const decision = policy.check(idKey);
+    if (!decision.ok) {
+      if (decision.retryAfterSeconds) reply.header('Retry-After', String(decision.retryAfterSeconds));
+      return reply.code(decision.status).send({ success: false, error: decision.message, reason: decision.reason });
+    }
+
     const requestId = `req-${generateUUID()}`;
     
     const pendingRequest: PendingRequest = {
@@ -50,9 +67,11 @@ const credentialRoutes: FastifyPluginAsync = async (fastify) => {
       claim: body.claim || {},
       requestedAt: new Date().toISOString(),
       requesterInfo: body.requesterInfo || {},
-      status: 'pending'
+      status: 'pending',
+      idKey,
     };
     
+    policy.recordRequested(idKey, requestId);
     pendingRequests.set(requestId, pendingRequest);
     
     console.log('\n═══════════════════════════════════════════════════════════════════');
@@ -122,6 +141,7 @@ const credentialRoutes: FastifyPluginAsync = async (fastify) => {
     }
     
     pendingReq.status = 'rejected';
+    issuancePolicy().recordRejected(pendingReq.idKey, requestId);
     
     console.log('Request ID:', requestId);
     console.log('Subject:', pendingReq.subject);

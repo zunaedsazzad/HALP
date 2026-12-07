@@ -80,12 +80,21 @@ await quiet(async () => {
   for (let i = 0; i < 3; i++) await tree.addLeaf(toHex(bbs.randScalar() & ((1n << 252n) - 1n))); // other banned users
 });
 
+/** A verifier challenge record (G-5) against the CURRENT registry root. */
+let nCtx = 0;
+function newCtx() {
+  let x; do { x = bbs.randScalar() & ((1n << 254n) - 1n); } while (x >= F_BN);
+  return { challengeId: `ch_forgery_${++nCtx}`, challenge: x.toString(16).padStart(64, '0'), registryRoot: tree.getRoot(), purpose: 'login' };
+}
+
 /** One login: Legs A + C with `transcriptDomain`, Groth16 with `circuitDomain`. */
 async function login(circuitDomain, transcriptDomain) {
   const sessionNonce = bbs.randScalar() % F_BN;
   const P = PoseidonHash.hash3(ms, sessionNonce, circuitDomain);
   const Nf = PoseidonHash.deriveNullifier(ms, circuitDomain);
+  const ctx = newCtx();
   const pkg = ao.proveAuth({
+    context: ctx, issuerPk: pinnedPk,
     sig: bi.deserializeSig(sig), ms, scalars: bi.fullScalars(ms, cred), revealedIdx: [1],
     pseudonym: P, nullifier: Nf, domainHash: transcriptDomain, sessionNonce,
   });
@@ -94,7 +103,7 @@ async function login(circuitDomain, transcriptDomain) {
   const input = {
     pseudonym: hexToDec(legB.pseudonym), nullifier: hexToDec(legB.nullifier),
     commitmentX: hexToDec(legB.commitmentX), commitmentY: hexToDec(legB.commitmentY),
-    registryRoot: hexToDec(tree.getRoot()), challenge: hexToDec(legB.challenge),
+    registryRoot: hexToDec(legB.registryRoot), challenge: hexToDec(legB.challenge),
     domainHash: circuitDomain.toString(),                                  // public since G-11
     sessionNonce: hexToDec(legB.sessionNonce), masterSecret: ms.toString(),
     blindingFactor: hexToDec(legB.blindingFactor),
@@ -107,7 +116,7 @@ async function login(circuitDomain, transcriptDomain) {
   const { proof, publicSignals } = await snarkjs.groth16.prove(zkey, wtns);
 
   const groth16 = await snarkjs.groth16.verify(vKey, publicSignals, proof);
-  const vl = ao.verifyLogin(pinnedPk, pkg, publicSignals, d_real); // d_real: verifier's own domain
+  const vl = ao.verifyLogin(pinnedPk, pkg, publicSignals, { ...ctx, domainHash: d_real }); // d_real: verifier's own domain
   const rootIsCurrent = BigInt(publicSignals[ao.PUBLIC_SIGNAL_ORDER.indexOf('registryRoot')]) === BigInt('0x' + tree.getRoot());
   const notRevoked = !tree.hasNullifier(toHex(BigInt(publicSignals[ao.PUBLIC_SIGNAL_ORDER.indexOf('nullifier')])));
   return { groth16, vl, accepted: groth16 && vl.ok && rootIsCurrent && notRevoked };

@@ -27,8 +27,10 @@ const require = createRequire(import.meta.url);
 const cgb = require('./dist/crossgroup-bounded.js');
 
 const ROOT = resolve('..');
-const DATA = resolve(ROOT, 'eval_figures/data');
-const OUT_DIR = resolve(ROOT, 'paper');
+// BENCH_OUT_DIR=<dir>: read <dir>/bench-*.json and <dir>/data, write <dir>/halp-eval-tables.tex.
+const BO = process.env.BENCH_OUT_DIR ? resolve(process.env.BENCH_OUT_DIR) : null;
+const DATA = BO ? resolve(BO, 'data') : resolve(ROOT, 'eval_figures/data');
+const OUT_DIR = BO || resolve(ROOT, 'paper');
 const OUT = resolve(OUT_DIR, 'halp-eval-tables.tex');
 
 const need = (p) => {
@@ -49,7 +51,7 @@ const mean = (a) => a.reduce((p, c) => p + c, 0) / a.length;
 const sd = (a) => { const m = mean(a); return Math.sqrt(a.reduce((p, c) => p + (c - m) ** 2, 0) / Math.max(1, a.length - 1)); };
 
 // ─── inputs ───────────────────────────────────────────────────────────────────
-const R = JSON.parse(readFileSync(need(resolve('bench-results.json')), 'utf8'));
+const R = JSON.parse(readFileSync(need(resolve(BO || '.', 'bench-results.json')), 'utf8'));
 const picProve = col('pic_latency.csv', 0);
 const picVerify = col('pic_latency.csv', 1);
 const bitsProve = col('pic_latency_bits.csv', 0);
@@ -58,7 +60,7 @@ const bitsVerify = col('pic_latency_bits.csv', 1);
 const _shipPath = resolve(DATA, 'pic_latency_bits_circomlibjs.csv');
 const shipProve = existsSync(_shipPath) ? col('pic_latency_bits_circomlibjs.csv', 0) : null;
 const shipVerify = existsSync(_shipPath) ? col('pic_latency_bits_circomlibjs.csv', 1) : null;
-const PIC = JSON.parse(readFileSync(need(resolve('bench-pic.json')), 'utf8'));
+const PIC = JSON.parse(readFileSync(need(resolve(BO || '.', 'bench-pic.json')), 'utf8'));
 const pt = (label) => {
   const r = PIC.rows.find((q) => q.label === label);
   if (!r) { console.error(`\nbench-pic.json has no row "${label}" — re-run: node bench-pic.js\n`); process.exit(1); }

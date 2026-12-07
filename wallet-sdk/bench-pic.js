@@ -206,7 +206,7 @@ async function main() {
   console.log('='.repeat(100));
 
   require('fs').writeFileSync(
-    path.join(__dirname, 'bench-pic.json'),
+    path.join(process.env.BENCH_OUT_DIR || __dirname, 'bench-pic.json'),
     JSON.stringify({
       generatedAt: new Date().toISOString(),
       platform: { node: process.version, cpu: require('os').cpus()[0].model, cores: require('os').cpus().length },

@@ -20,7 +20,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 // Circuit file paths
-const CIRCUITS_DIR = path.join(__dirname, '..', 'circuits');
+// verifier-service/circuits/ from both src/services/ (ts-node) and dist/services/ (built).
+// It used to be path.join(__dirname, '..', 'circuits'), i.e. src/circuits or dist/circuits,
+// which do not exist: the key never loaded and every proof was rejected (found while fixing G-2).
+const CIRCUITS_DIR = path.join(__dirname, '..', '..', 'circuits');
 const VERIFICATION_KEY_PATH = path.join(CIRCUITS_DIR, 'verification_key.json');
 
 // SNARK Proof structure
@@ -75,6 +78,11 @@ export class SnarkVerifier {
    */
   isCircuitReady(): boolean {
     return this.circuitReady;
+  }
+
+  /** The loaded verification key, or null (callers must then refuse to verify). */
+  getVerificationKey(): VerificationKey | null {
+    return this.circuitReady ? this.verificationKey : null;
   }
   
   /**

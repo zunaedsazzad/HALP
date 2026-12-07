@@ -1,7 +1,17 @@
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import path from 'path';
-import walletRoutes from './routes/wallet';
+import walletRoutes, { credentialStore } from './routes/wallet';
+import { openLog } from 'wallet-sdk';
+
+// G-4: credentials survive restarts (HALP_DATA_DIR; memory only with NODE_ENV=development).
+try {
+  credentialStore.open(openLog('credentials'));
+  console.log(`Credential store: ${credentialStore.size} credential(s) loaded`);
+} catch (e) {
+  console.error(`\n✗ ${(e as Error).message}\n`);
+  process.exit(1);
+}
 
 const app = express();
 const PORT = process.env.PORT || 3004;

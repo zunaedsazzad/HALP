@@ -27,6 +27,7 @@ Figures:
 """
 
 from pathlib import Path
+import os
 import sys
 
 import numpy as np
@@ -37,8 +38,10 @@ import matplotlib.pyplot as plt
 # 0.  Paths and global plotting style                                          #
 # --------------------------------------------------------------------------- #
 ROOT = Path(__file__).resolve().parent
-DATA_DIR = ROOT / "data"
-FIG_DIR = ROOT / "figures"
+# BENCH_OUT_DIR=<dir>: read <dir>/data and <dir>/bench-pic.json, write <dir>/figures (scratch reruns).
+_BO = os.environ.get("BENCH_OUT_DIR")
+DATA_DIR = Path(_BO) / "data" if _BO else ROOT / "data"
+FIG_DIR = Path(_BO) / "figures" if _BO else ROOT / "figures"
 FIG_DIR.mkdir(exist_ok=True)
 
 mpl.rcParams.update({
@@ -161,7 +164,7 @@ plt.close(fig)
 # units and different improvement factors, and plotting them on a shared axis
 # would misrepresent both.
 if pic_bits_prove is not None:
-    _pic_json = ROOT.parent / "wallet-sdk" / "bench-pic.json"
+    _pic_json = (Path(_BO) if _BO else ROOT.parent / "wallet-sdk") / "bench-pic.json"
     sizes = None
     if _pic_json.exists():
         import json
@@ -342,5 +345,5 @@ for c, m, e in zip(comps, means, errs):
 
 print("\nOutputs:")
 for p in sorted(FIG_DIR.iterdir()):
-    print(f"  {p.relative_to(ROOT)}")
+    print(f"  {p.relative_to(ROOT) if p.is_relative_to(ROOT) else p}")
 print("=" * 78)

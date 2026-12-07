@@ -70,7 +70,7 @@ function main(): void {
       'λs=85 with λc=32 rejected (extraction)');
     assert.throws(() => cg.assertParams({ t: 200, lc: 32, ls: 48, R: 4 }), /wrap ℓ_bj/,
       't=200 with λc=32 wraps ℓ_bj and is rejected');
-    assert.throws(() => cg.assertParams({ t: 128, lc: 8, ls: 40, R: 4 }), /soundness error is 2\^-32/,
+    assert.throws(() => cg.assertParams({ t: 128, lc: 8, ls: 40, R: 4 }), /challenge space is 2\^32/,
       'under-repeated parameters rejected');
     ok('assertParams rejects wrapping, non-extractable and under-repeated parameters');
   }

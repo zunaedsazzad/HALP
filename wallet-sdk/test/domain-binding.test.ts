@@ -68,11 +68,18 @@ async function main() {
   const sig = bi.deserializeSig(bi.holderUnblind(pkHex, partial, sPrimeHex, ms, cred));
   const pk = bbs.ser.g2FromHex(pkHex);
   const D = PoseidonHash.domainHash('relying-party.example.com');
+  const CTX: ao.LoginContext = {
+    challengeId: 'ch_test', purpose: 'login',
+    challenge: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
+    registryRoot: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
+  };
+
   const OTHER = PoseidonHash.domainHash('other-party.example.org');
 
   function session(transcriptDomain: bigint) {
     const sessionNonce = bbs.randScalar() % FieldOperations.FIELD_MODULUS;
     const pkg = ao.proveAuth({
+      context: CTX, issuerPk: pk,
       sig, ms, scalars: bi.fullScalars(ms, cred), revealedIdx: [],
       pseudonym: PoseidonHash.hash3(ms, sessionNonce, transcriptDomain),
       nullifier: PoseidonHash.deriveNullifier(ms, transcriptDomain),
@@ -83,14 +90,14 @@ async function main() {
     const signals: Record<ao.PublicSignalName, string> = {
       pseudonym: dec(lb.pseudonym), nullifier: dec(lb.nullifier),
       commitmentX: dec(lb.commitmentX), commitmentY: dec(lb.commitmentY),
-      registryRoot: '123', challenge: dec(lb.challenge),
+      registryRoot: dec(lb.registryRoot), challenge: dec(lb.challenge),
       domainHash: dec(lb.domainHash), sessionNonce: dec(lb.sessionNonce),
     };
     return { pkg, publicSignals: ao.PUBLIC_SIGNAL_ORDER.map((n) => signals[n]) };
   }
   const idx = (n: ao.PublicSignalName) => ao.PUBLIC_SIGNAL_ORDER.indexOf(n);
   const withSignal = (ps: string[], n: ao.PublicSignalName, v: string) => ps.map((x, i) => (i === idx(n) ? v : x));
-  const reason = (pkg: ao.AuthPackage, ps: string[], d = D) => ao.verifyLogin(pk, pkg, ps, d).reason;
+  const reason = (pkg: ao.AuthPackage, ps: string[], d = D) => ao.verifyLogin(pk, pkg, ps, { ...CTX, domainHash: d }).reason;
 
   assert.deepEqual([...ao.PUBLIC_SIGNAL_ORDER],
     ['pseudonym', 'nullifier', 'commitmentX', 'commitmentY', 'registryRoot', 'challenge', 'domainHash', 'sessionNonce']);
@@ -98,7 +105,7 @@ async function main() {
 
   const a = session(D);
   const b = session(D);
-  assert.equal(ao.verifyLogin(pk, a.pkg, a.publicSignals, D).ok, true);
+  assert.equal(ao.verifyLogin(pk, a.pkg, a.publicSignals, { ...CTX, domainHash: D }).ok, true);
   ok('honest package + matching publicSignals verify');
 
   assert.equal(reason(a.pkg, a.publicSignals, OTHER), 'domain-transcript');

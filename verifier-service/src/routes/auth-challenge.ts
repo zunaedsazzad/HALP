@@ -1,9 +1,21 @@
 import { FastifyPluginAsync } from 'fastify';
 import ChallengeManager, { ChallengeRequest, AuthChallenge, getSharedChallengeManager } from '../services/challenge-manager';
 import { checkClientDomain, verifierDomain } from '../services/verifier-domain';
+import { RegistryUnavailableError } from '../services/challenge-manager';
 
-// Use the shared singleton so challenges are visible across routes
-const challengeManager = getSharedChallengeManager();
+/** G-8: no valid registry root → no challenge. 503 tells the wallet to retry later. */
+function challengeError(reply: any, error: unknown) {
+  if (error instanceof RegistryUnavailableError) {
+    console.error(`[Auth] ${error.message}; refusing to issue a challenge`);
+    return reply.status(503).header('Retry-After', '5').send({ error: 'Registry unavailable; try again later' });
+  }
+  console.error('[Auth] Challenge generation failed:', error);
+  return reply.status(500).send({ error: 'Challenge generation failed' });
+}
+
+// The shared singleton (visible across routes), fetched per request so app.ts can configure the
+// persistent stores before it is created (G-4).
+const challengeManager = { generateChallenge: (r: ChallengeRequest) => getSharedChallengeManager().generateChallenge(r) };
 
 // Request/Response schemas for validation
 interface ChallengeRequestBody {
@@ -55,11 +67,7 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
         }
       };
     } catch (error) {
-      console.error('[Auth] Challenge generation failed:', error);
-      return reply.status(500).send({
-        error: 'Challenge generation failed',
-        message: error instanceof Error ? error.message : 'Unknown error'
-      });
+      return challengeError(reply, error);
     }
   });
 
@@ -90,9 +98,7 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
         expiresAt: challenge.expiresAt
       };
     } catch (error) {
-      return reply.status(500).send({
-        error: 'Challenge generation failed'
-      });
+      return challengeError(reply, error);
     }
   });
 };
