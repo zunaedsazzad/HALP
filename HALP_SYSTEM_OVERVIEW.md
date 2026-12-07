@@ -15,7 +15,8 @@ There is one implementation: the hidden-`ms` cross-group design ("Option 1"; des
 |---|---|
 | Cryptography — `wallet-sdk/src/{bbs-noble, blind-issuance, babyjub-noble, crossgroup-bounded, auth-orchestrator}.ts` + `circuits/halp-auth.circom` | Complete and tested in-process (`wallet-sdk/test/*`, `wallet-sdk/e2e-halp.mjs`) |
 | Evaluation — `wallet-sdk/bench-emit-csv.mjs`, `bench-verifier.mjs`, `gen-paper-tables.mjs`, `eval_figures/` | Measures this stack only |
-| HTTP services — registry, challenge, revocation, IDS, sessions, DID, request queue, credential storage | Running |
+| HTTP services — registry, challenge, revocation, DID, request queue, credential storage | Running |
+| IDS counters, session tracker (pseudonym→nullifier), JWT issuance | Code present but **nothing calls it** until the login route is wired (their only caller was the removed Stack L verifier) |
 | HTTP issuance and login | **Not wired yet** — `/credentials/approve`, `/proof/verify/hybrid`, `/api/wallet/request-credential`, `/api/wallet/authenticate` answer **501** (§10) |
 
 | Property | How it is achieved |
@@ -35,10 +36,11 @@ There is one implementation: the hidden-`ms` cross-group design ("Option 1"; des
 | **Verifier / Relying party** | `verifier-service` (Fastify) | 3002 | Groth16 verification key, live challenges, session table (pseudonym→nullifier), IDS counters, revocation log, JWT signing key |
 | **Registry** | `registry-service` (Fastify) | 3003 | One global **indexed Merkle tree** (height 20, Poseidon) of *revoked* nullifiers |
 | **Wallet (holder)** | `wallet-service` (Express) + `wallet-sdk` library | 3004 | Master secret `ms` (keytar / in-memory fallback, AES-GCM), credentials (in-memory `Map`) |
-| Circuit | `circuits/halp-auth.circom` → `circuits/build/*` | — | `halp-auth.wasm`, `halp-auth_final.zkey`, `verification_key.json` (copied to `wallet-sdk/circuits/` and `verifier-service/circuits/`; byte-identical) |
+| Circuit | `circuits/halp-auth.circom` → `circuits/build/*` | — | `halp-auth.wasm`, `halp-auth_final.zkey`, `verification_key.json`. `export-keys.js` copies wasm + zkey + vk to `wallet-sdk/circuits/` and **only the vk** to `verifier-service/circuits/` (byte-identical) |
 
-Each service also serves a static UI from `public/`. The issuer and registry UIs work as-is; the
-wallet and verifier UIs still call some removed routes and will be updated with Stage 5/6.
+Each service also serves a static UI from `public/`. The registry UI works as-is. The issuer UI works
+except its Approve button, which now gets a 501. The wallet and verifier UIs still call some removed
+routes. All of them will be updated with Stage 5/6.
 
 ---
 
@@ -55,11 +57,11 @@ wallet and verifier UIs still call some removed routes and will be updated with 
 | `sessionNonce` | Random field element per login | Wallet today; verifier-bound once G-5 is fixed | Yes — SNARK public input |
 | `P` pseudonym | `Poseidon(ms, sessionNonce, domainHash)` — new every login | Wallet | Yes |
 | `Nf` nullifier | `Poseidon(ms, domainHash) mod 2^252` — **same every login to the same domain**, different across domains | Wallet | Yes |
-| `challenge`, `challengeId` | Random 32-byte value + id, single-use, TTL'd | Verifier (`ChallengeManager.generateChallenge`) | Sent to wallet, echoed back |
+| `challenge`, `challengeId` | 32 random bytes reduced mod the **BLS12-381** scalar order, plus an id; single-use, 5-min TTL | Verifier (`ChallengeManager.generateChallenge`) | Sent to wallet, echoed back. **Not used by any proof yet** (G-5) |
 | `registryRoot` | Root of the revoked-nullifier tree | Registry; verifier copies it into the challenge | Public |
 | Non-membership witness | `lowNullifier, lowNullifierNextValue, lowNullifierNextIdx, siblings[20], pathIndices[20]` | Registry (`POST /merkle/proof`) | Private SNARK input |
 | `bbsFingerprint` | Legacy circuit public input, fixed to `0` (`snarkLegBInputs`) | — | Kept only to avoid a new trusted setup |
-| Session token | JWT `{pseudonym, domain, revealedAttributes}`, 1 h | Verifier (`jwt-manager`) | Given to wallet |
+| Session token | JWT, 1 h default, HS256 with `JWT_SECRET` (defaults to `dev-secret`, G-9). Payload to be defined in Stage 6 (Stack L used `{pseudonym, domain, revealedAttributes}`) | Verifier (`jwt-manager`) — not called yet | Given to wallet |
 
 **Circuit statement** (`circuits/halp-auth.circom`, `HalpAuth(20, 129)`), 8 public inputs in this order
 (also `PUBLIC_SIGNAL_ORDER` in `verifier-service/src/services/auth-checks.ts`):
@@ -71,13 +73,17 @@ wallet and verifier UIs still call some removed routes and will be updated with 
 4. `nullifier` is **not** in the indexed tree with root `registryRoot` (`low < Nf < next` + Merkle path)
 5. `challenge`, `bbsFingerprint`, `sessionNonce` are bound into the proof (dummy square constraints)
 
+What `challenge` holds today: `e2e-halp.mjs` sets it to `SHA256(Leg C transcript) mod p_BN254`, which ties
+the SNARK to this session's Leg C. `snarkLegBInputs` does not provide it, so the caller must. The
+verifier's own challenge is not used yet (G-5).
+
 ---
 
 ## 3. One-time setup
 
 | Step | Who | What is generated | Where it ends up |
 |---|---|---|---|
-| Compile circuit + Groth16 setup | Developer (`circuits/build-circuit.sh`, `npm run setup -- --skip-ptau`) | `.r1cs`, `.wasm`, `_final.zkey`, `verification_key.json` (Hermez ptau 2^16) | `circuits/build/`, then **manually copied** to `wallet-sdk/circuits/` and `verifier-service/circuits/` |
+| Compile circuit + Groth16 setup | Developer: `circuits/build-circuit.sh`, or `cd circuits && npm run build` (compile, then `trusted-setup.js`, then `export-keys.js`; `npm run setup:skip-ptau` reuses an existing ptau) | `.r1cs`, `.wasm`, `_final.zkey`, `verification_key.json` (Hermez ptau 2^16) | `circuits/build/`; `export-keys.js` copies them to `wallet-sdk/circuits/` (all three) and `verifier-service/circuits/` (vk only) |
 | Baby JubJub generators | fixed constants | `G_jub` = BASE8, `H_jub` | `babyjub-noble.ts` and the circuit's `BASE_H` (must match) |
 | Issuer DID | issuer `did-manager` + `key-manager` | `did:local:…` + key | in memory |
 | Issuer BBS+ keys | `BlindIssuance.issuerKeyGen()` | BLS12-381 `sk`, `pk ∈ G2` | to be held by the issuer service (Stage 5); verifiers must **pin** `pk` |
@@ -143,16 +149,34 @@ sequenceDiagram
   V-->>W: challengeId, challenge, registryRoot
   W->>R: POST /merkle/proof — non-membership witness for Nf  [e2e currently uses an empty tree]
   Note over W: sessionNonce ←$ ; P = Poseidon(ms,nonce,domainHash) ; Nf = Poseidon(ms,domainHash) mod 2^252
-  Note over W: proveAuth():<br/>1. Leg A round-1 commitments (Aprime, Abar, d, C1, C2) + nonce ρ_ms<br/>2. Leg C round-1: fresh r → C_bj, P_bls, per-rep T's (reusing ρ_ms)<br/>3. c = SHA256("HALP_AUTH_V1" ‖ LegA commits ‖ LegC bytes ‖ P ‖ Nf ‖ domainHash ‖ nonce) mod ℓ<br/>4. Leg A responses → sMs ; Leg C responses use the same sMs
-  Note over W: snarkLegBInputs(pkg) → Groth16 prove with commitmentX/Y = C_bj, blindingFactor = r,<br/>bbsFingerprint = 0
+  Note over W: proveAuth():<br/>1. Leg A round-1: Aprime, Abar, d, C1, C2 (ρ_ms = ms-nonce inside C2)<br/>2. Leg C round-1: fresh ρ, τ → C_bj, P_bls ; T_link = ρ_ms·G + ρ_t·H (only reuse of ρ_ms)<br/>   rep i = 1..8: fresh k_ms,i ←$ [0,2^232), k_ρ,i, k_τ,i → T_bls,i, T_bj,i<br/>3. c = SHA256("HALP_AUTH_V1" ‖ LegA commits ‖ LegC bytes ‖ P ‖ Nf ‖ domainHash ‖ nonce) mod ℓ<br/>   c_i = SHA256("HALP_CG_V2" ‖ c ‖ params ‖ i) mod 2^16<br/>4. under c: Leg A responses (sMs = ρ_ms + c·ms mod r) ; link① reuses sMs, z_t = ρ_t + c·τ<br/>   under c_i: z_ms,i = k_ms,i + c_i·ms over ℤ, z_ρ,i, z_τ,i
+  Note over W: snarkLegBInputs(pkg) → Groth16 prove with commitmentX/Y = C_bj, blindingFactor = r,<br/>bbsFingerprint = 0, challenge = SHA256(LegC transcript) mod p_BN254 (caller-computed)
   W->>V: AuthPackage {legA, legC, commitmentX/Y, pseudonym, nullifier, domainHash, sessionNonce, revealedScalars} + Groth16 proof + publicSignals  (no r)
   Note over V: 1. IDS checks · 2. consume challenge + domain match · 3. nonce single-use<br/>4. verifyAuth(PINNED issuer pk, pkg, C_bj): recompute c, verifyHidden → sMs, verify Leg C<br/>5. groth16.verify(vk, publicSignals) · 6. registry: Nf not revoked, root current<br/>7. JWT + session record
   V->>R: POST /nullifiers/check {nullifier}
   R-->>V: {used, currentRoot}
 ```
 
-The verifier steps 1–3 and 6–7 already exist as code (`proof-verification.ts`, `challenge-manager.ts`,
-`auth-checks.ts`, `jwt-manager.ts`, `session-tracker.ts`); steps 4–5 are the Stage 6 wiring.
+**Nonce sharing (audited 2026-12-07).** A nonce is shared only between equations that answer the
+**same** challenge:
+
+| Shared nonce | Equations | Challenge | Shared response |
+|---|---|---|---|
+| `ρ_ms` | Leg A relation R2 (`C2`) and Leg C link ① (`T_link`, on `P_bls`) | `c` | `sMs` (mod r) |
+| `k_ms,i` | BLS half (`T_bls,i`) and Baby JubJub half (`T_bj,i`) of repetition `i` | `c_i` | `z_ms,i` (an integer, not reduced) |
+
+Every other nonce is used exactly once: `eT, r2T, r3T, sT`, one `mT[i]` per hidden attribute, `ρ_t`, and
+the per-repetition `k_ρ,i, k_τ,i`. Each `k_ms,i` is drawn fresh, uniform on `[0, 2^(t+λc+λs))`, and is
+independent of `ρ_ms` and of the other repetitions. So no public difference such as `sMs − z_ms,i` or
+`z_ms,i − z_ms,j` reveals `ms`. No abort path exists: `z_ms,i < 2^232 + 2^144 < 2^233` = the verifier
+bound for every parameter set `assertParams` accepts. The regression test is
+`wallet-sdk/test/nonce-reuse-extraction.test.ts`. It runs 50 logins and tries every cross-challenge
+relation, and it must recover nothing. Its positive controls inject the reuse and must recover `ms`.
+
+Code already exists for verifier steps 1–3 and 6–7: `proof-verification.ts`, `challenge-manager.ts`,
+`auth-checks.ts`, `jwt-manager.ts`, `session-tracker.ts`. Only the step-1 IDS *block* checks run today.
+Steps 2–3 and 6–7 are not called yet, and steps 4–5 still have to be written (Stage 6). The route also
+has to call `ids.recordFailedProof` / `recordReplayAttempt` / `recordRequest`, or the IDS never fires.
 
 `blindingFactorHex` (`r`) is a field of the in-memory `AuthPackage` so the wallet can feed the SNARK;
 it **must be stripped** before the package is sent (G-6).
@@ -190,6 +214,12 @@ and /nullifiers/check returns used=true.
 ```
 
 Normal successful logins **do not** add anything to the tree (the nullifier is static per domain).
+(The comment on the registry's `/nullifiers/register` route still says it is called after successful
+authentication. That comment is stale.)
+
+**Today only the admin revoke by `nullifier` and the self-revoke actually work.** Revoke by `pseudonym`
+needs the session tracker, and IDS auto-ban needs the counters. Both are filled only by the login
+route, which is not wired yet (§5.2).
 
 ---
 
@@ -215,7 +245,7 @@ Normal successful logins **do not** add anything to the tree (the nullifier is s
 | Item | Copies | Note |
 |---|---|---|
 | Poseidon | `wallet-sdk/src/poseidon-hash.ts`; inline circomlibjs in `registry-service` tree, `e2e-halp.mjs`, benches | all circomlibjs, so they match the circuit; consolidate when wiring Stage 6 |
-| Circuit artifacts | `circuits/build/`, `wallet-sdk/circuits/`, `verifier-service/circuits/` | byte-identical; benches hard-code `verifier-service/circuits/verification_key.json` |
+| Circuit artifacts | `circuits/build/`, `wallet-sdk/circuits/`, `verifier-service/circuits/` (vk only) | byte-identical. The e2e test and the benches read wasm and zkey from `circuits/build/`. `bench-verifier` and `bench-emit-csv` read the vk from `verifier-service/circuits/`, and `e2e-halp` reads it from `circuits/build/` |
 | Challenge endpoint | `POST /auth/challenge` and legacy `GET /auth/challenge` | drop GET when the wallet is wired |
 
 ---
@@ -228,10 +258,12 @@ Normal successful logins **do not** add anything to the tree (the nullifier is s
 | G-2 | `verifier-service/src/routes/revocation.ts` | `/admin/self-revoke` needs no proof of knowledge of `ms`; admin key defaults to `halp-admin-dev-key` |
 | G-3 | `wallet-sdk/src/master-secret-manager.ts` | `ms` encryption key is derived from a constant string — encryption at rest provides no protection |
 | G-4 | all services | All state (issuer keys, credentials, challenges, tree, sessions) is in memory; a restart invalidates issued credentials |
-| G-5 | `auth-orchestrator.ts` / `e2e-halp.mjs` | The verifier's challenge is **not** bound: `sessionNonce` is wallet-chosen and the shared FS challenge doesn't include a verifier nonce. When wiring, hash the verifier's `challenge` into the FS transcript and set the SNARK `challenge` input to it |
+| G-5 | `auth-orchestrator.ts` / `e2e-halp.mjs` | The verifier's challenge is **not** bound: `sessionNonce` is wallet-chosen, and the shared FS challenge doesn't include a verifier nonce. When wiring, hash the verifier's `challenge` into the FS transcript and use it for the SNARK `challenge` input. Caution: the verifier samples it mod the BLS12-381 order (≈2^254.9), which is larger than the BN254 field (≈2^253.6), so roughly 58% of challenges would wrap. Either sample it below p_BN254 or pass a hash of it reduced mod p_BN254 |
 | G-6 | `auth-orchestrator.ts` | `AuthPackage.blindingFactorHex` must not be serialized to the verifier |
 | G-7 | `crossgroup-bounded.ts` docstring | Claims 2^-120 standalone soundness; actual is 2^-8 (system soundness relies on the circuit's `Num2Bits(129)`) |
 | G-8 | `verifier-service/src/services/challenge-manager.ts` | If the registry is down, uses a hard-coded placeholder root instead of failing |
+| G-9 | `verifier-service/src/services/jwt-manager.ts` | `JWT_SECRET` defaults to `dev-secret`, so anyone can forge session tokens unless the variable is set |
+| G-10 | `bbs-noble.ts` / `crossgroup-bounded.ts` (exported commit/finish split) | The prover's commit state can be reused: calling `proveHiddenFinish` / `proveFinish` twice on one state with two different `c` leaks `ms`. `proveAuth` never does this. Stage 6 must not cache round-1 state across verifier challenges. Make the state single-use, for example by zeroing the nonces after finish |
 
 The Stack L defects (L-1 … L-7: broken anonymous requester, claims encrypted under a public key,
 lost blinding factor, fake "demo" proofs, static `C` revealed, issuer key taken from the proof,
@@ -245,8 +277,10 @@ replayable `/auth/verify`) were removed together with their code.
 cd wallet-sdk && npm install && npm run build
 npx tsc -p tsconfig.test.json && for t in _tbuild/test/*.test.js; do node $t; done; rm -rf _tbuild
 node e2e-halp.mjs                 # complete Legs A+B+C + mix-and-match rejections → bench-results.json
+node bench-pic.js                 # Leg C operating points → bench-pic.json (needed by the next two)
+node bench-verifier.mjs           # verifier-side cost → bench-verifier-results.json
 node bench-emit-csv.mjs           # eval_figures/data/*.csv (N_PIC_BITS=0 skips the slow bits baseline)
-node gen-paper-tables.mjs         # paper/halp-eval-tables.tex
+node gen-paper-tables.mjs         # paper/halp-eval-tables.tex (reads bench-results, bench-pic, bench-verifier-results)
 cd ../eval_figures && python3 halp_eval_figures.py
 ```
 
@@ -280,4 +314,4 @@ REVOCATION
 2. Move the Groth16 glue out of `e2e-halp.mjs` into an SDK module; wire it into `wallet-service /authenticate`.
 3. Implement `/proof/verify/hybrid` (steps listed in `proof-verification.ts`), with a pinned issuer key and the verifier challenge bound (G-5).
 4. Feed the registry's real tree into the wallet's non-membership witness; update the wallet and verifier UIs.
-5. Fix G-1 … G-8.
+5. Fix G-1 … G-10.
