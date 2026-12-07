@@ -29,7 +29,6 @@ import { resolve } from 'path';
 import { cpus, totalmem } from 'os';
 import * as snarkjs from 'snarkjs';
 import { buildPoseidon, buildBabyjub } from 'circomlibjs';
-import { sha256 } from '@noble/hashes/sha2.js';
 
 const require = createRequire(import.meta.url);
 const ao = require('./dist/auth-orchestrator.js');
@@ -37,6 +36,8 @@ const bi = require('./dist/blind-issuance.js');
 const cgb = require('./dist/crossgroup-bounded.js');
 const cgBits = require('./dist/crossgroup-eq-bits.js');
 const bbs = require('./dist/bbs-noble.js');
+const { PoseidonHash } = require('./dist/poseidon-hash.js');
+const { loginDomain } = require('./dist/domain.js');
 
 const ROOT = resolve('..');
 const WASM = resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm');
@@ -105,9 +106,6 @@ function sizeLegC(p) {
   return G1 + BJ + G1 + SC + p.bits.length * perBit;
 }
 const jsonBytes = (o) => Buffer.byteLength(JSON.stringify(o, (k, v) => (typeof v === 'bigint' ? v.toString() : v)));
-/** Leg C transcript bytes, for binding the SNARK's `challenge` signal. */
-const legCTranscript = (p) =>
-  p.reps ? cgb.transcriptFromProof(p, CG_PARAMS) : cgBits.transcriptFromProof(p);
 
 // ─── field helpers ────────────────────────────────────────────────────────────
 const F_BN = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
@@ -152,14 +150,10 @@ async function main() {
     credentialSubject: { id: 'nym:eval', name: 'Alice', age: 30, country: 'BD' },
   });
 
-  const domainBytes = Buffer.from('relying-party.example.com', 'utf8');
-  const domainParts = [];
-  for (let i = 0; i < domainBytes.length; i += 31) {
-    const p = Buffer.alloc(32);
-    domainBytes.copy(p, 0, i, Math.min(i + 31, domainBytes.length));
-    domainParts.push(BigInt('0x' + p.toString('hex')) % F_BN);
-  }
-  const domainHash = F.toObject(poseidon(domainParts.map((e) => F.e(e))));
+  // The verifier computes the same value from its own domain (G-11): PUBLIC circuit input.
+  // G-12: the wallet derives the domain from the verifier's origin, never from a free string.
+  const DOMAIN = loginDomain('https://relying-party.example.com');
+  const domainHash = await PoseidonHash.domainHashAsync(DOMAIN);
 
   // ── one full session ───────────────────────────────────────────────────────
   async function session() {
@@ -197,21 +191,19 @@ async function main() {
     t.proveAC = performance.now() - t0;
 
     // --- Leg B: Groth16 over the FRESH per-session commitment from Leg C ---
-    const legB = ao.snarkLegBInputs(pkg);
+    const legB = ao.snarkLegBInputs(pkg, LEGC);
     const circuitInputs = {
       pseudonym: hexToDec(legB.pseudonym),
       nullifier: hexToDec(legB.nullifier),
       commitmentX: hexToDec(legB.commitmentX),
       commitmentY: hexToDec(legB.commitmentY),
       registryRoot: registryRoot.toString(),
-      // Bind the SNARK to Leg C's transcript. In Option 1 the shared Fiat-Shamir challenge
-      // replaces the old bbsFingerprint mechanism as the freshness/binding anchor, and the
-      // verifier can recompute this value from the proof alone.
-      challenge: (BigInt('0x' + Buffer.from(sha256(legCTranscript(pkg.legC))).toString('hex')) % F_BN).toString(),
-      bbsFingerprint: '0',   // superseded by the shared Fiat-Shamir challenge in Option 1
+      // Binds the SNARK to this session's Leg C transcript (ao.snarkChallenge); the
+      // verifier recomputes it from the proof alone.
+      challenge: hexToDec(legB.challenge),
+      domainHash: hexToDec(legB.domainHash),   // PUBLIC since G-11 (was the bbsFingerprint slot)
       sessionNonce: hexToDec(legB.sessionNonce),
       masterSecret: ms.toString(),
-      domainHash: domainHash.toString(),
       blindingFactor: hexToDec(legB.blindingFactor),
       lowNullifier: '0', lowNullifierNextValue: '0', lowNullifierNextIdx: '0',
       merkleSiblings: Array(MERKLE_LEVELS).fill('0'),
@@ -230,19 +222,15 @@ async function main() {
     // --- verification ---
     const pk = bbs.ser.g2FromHex(pkHex);
     t0 = performance.now();
-    const vr = ao.verifyAuth(pk, pkg, { commitmentX: pkg.commitmentX, commitmentY: pkg.commitmentY }, LEGC);
+    // verifyLogin = domain check (G-11) + publicSignals == package/C_bj/challenge + Legs A+C.
+    const vr = ao.verifyLogin(pk, pkg, publicSignals, domainHash, LEGC);
     t.verifyAC = performance.now() - t0;
-    if (!vr.ok) throw new Error(`verifyAuth failed: ${vr.reason}`);
+    if (!vr.ok) throw new Error(`verifyLogin failed: ${vr.reason}`);
 
     t0 = performance.now();
     const snarkOk = await snarkjs.groth16.verify(vKey, publicSignals, proof);
     t.verifySnark = performance.now() - t0;
     if (!snarkOk) throw new Error('groth16.verify failed');
-
-    // C_bj in the SNARK's public signals must equal Leg C's commitment (indices 2,3).
-    if (publicSignals[2] !== hexToDec(legB.commitmentX) || publicSignals[3] !== hexToDec(legB.commitmentY)) {
-      throw new Error('C_bj mismatch between Leg C and SNARK public signals');
-    }
 
     const sizes = {
       legA: sizeLegA(pkg.legA),
@@ -250,7 +238,7 @@ async function main() {
       groth16: Buffer.byteLength(JSON.stringify({ proof, publicSignals })),
       legCJson: jsonBytes(pkg.legC),
     };
-    return { t, sizes, pkg, pk, publicSignals, legB, circuitInputs, ms };
+    return { t, sizes, pkg, pk, publicSignals, proof, legB, circuitInputs, ms, sigStored, cred };
   }
 
   // ── negative tests: splicing must break the shared challenge ────────────────
@@ -270,6 +258,47 @@ async function main() {
 
     const tampered = { ...a.pkg, pseudonym: b.pkg.pseudonym };
     out.publicValueTamper = ao.verifyAuth(a.pk, tampered, undefined, LEGC).ok === false;
+
+    // Groth16 publics from another session must not ride along with this package.
+    out.foreignPublicSignalsRejected = ao.verifyLogin(a.pk, a.pkg, b.publicSignals, domainHash, LEGC).ok === false;
+
+    // G-11: an honest proof for THIS domain, presented to a verifier of ANOTHER domain.
+    const otherDomain = await PoseidonHash.domainHashAsync('other-party.example.org');
+    const wd = ao.verifyLogin(a.pk, a.pkg, a.publicSignals, otherDomain, LEGC);
+    out.wrongDomainRejected = wd.ok === false && wd.reason === 'domain-transcript';
+
+    // G-11 forgery (the Phase 1 PoC): a banned holder feeds the circuit d_fake to get a
+    // fresh nullifier. The Groth16 proof itself is valid; only the domain check stops it.
+    async function forge(transcriptDomain) {
+      const dFake = (domainHash + 1n) % F_BN;
+      const sessionNonce = bbs.randScalar() % F_BN;
+      const pkg = ao.proveAuth({
+        sig: bi.deserializeSig(a.sigStored), ms: a.ms, scalars: bi.fullScalars(a.ms, a.cred), revealedIdx: [1],
+        pseudonym: F.toObject(poseidon([F.e(a.ms), F.e(sessionNonce), F.e(dFake)])),
+        nullifier: F.toObject(poseidon([F.e(a.ms), F.e(dFake)])) & NULLIFIER_MASK,
+        domainHash: transcriptDomain === 'real' ? domainHash : dFake, sessionNonce, legC: LEGC,
+      });
+      const lb = ao.snarkLegBInputs(pkg, LEGC);
+      const inputs = {
+        ...a.circuitInputs,
+        pseudonym: hexToDec(lb.pseudonym), nullifier: hexToDec(lb.nullifier),
+        commitmentX: hexToDec(lb.commitmentX), commitmentY: hexToDec(lb.commitmentY),
+        challenge: hexToDec(lb.challenge), sessionNonce: hexToDec(lb.sessionNonce),
+        blindingFactor: hexToDec(lb.blindingFactor),
+        domainHash: dFake.toString(),
+      };
+      const w = { type: 'mem' };
+      await snarkjs.wtns.calculate(inputs, wasm, w);
+      const { proof, publicSignals } = await snarkjs.groth16.prove(zkey, w);
+      return {
+        groth16Ok: await snarkjs.groth16.verify(vKey, publicSignals, proof),
+        login: ao.verifyLogin(a.pk, pkg, publicSignals, domainHash, LEGC),
+      };
+    }
+    const f1 = await forge('real'); // transcript says d_real, circuit says d_fake
+    out.forgedDomainSnarkRejected = f1.groth16Ok === true && f1.login.ok === false && f1.login.reason === 'domain-snark';
+    const f2 = await forge('fake'); // both say d_fake
+    out.forgedDomainTranscriptRejected = f2.groth16Ok === true && f2.login.ok === false && f2.login.reason === 'domain-transcript';
 
     // The multi-nullifier alias -- modelled as the attacker would actually mount it.
     //
@@ -360,7 +389,7 @@ async function main() {
   console.log(`  ${'TOTAL prover'.padEnd(36)} mean=${proverTotal.toFixed(1).padStart(10)} ms`);
 
   console.log('\n VERIFIER');
-  show('Legs A + C (verifyAuth)', S.verifyAC);
+  show('Legs A + C (verifyLogin)', S.verifyAC);
   show('Leg B groth16.verify', S.verifySnark);
   console.log(`  ${'TOTAL verifier'.padEnd(36)} mean=${(S.verifyAC.mean + S.verifySnark.mean).toFixed(1).padStart(10)} ms`);
 

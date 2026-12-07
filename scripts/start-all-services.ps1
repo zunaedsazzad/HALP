@@ -35,6 +35,8 @@ Start-Job -Name verifier -ScriptBlock {
 	cd $using:PWD
 	cd verifier-service
 	$env:PORT = $using:VerifierPort
+	# G-12: required. The exact host wallets use to reach this verifier.
+	if (-not $env:VERIFIER_DOMAIN) { $env:VERIFIER_DOMAIN = 'localhost' }
 	$env:JWT_SECRET = $using:Secret
 	npm run dev
 } | Out-Null

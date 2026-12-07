@@ -33,12 +33,14 @@ pragma circom 2.1.6;
  * - commitmentY: y-coordinate of Baby JubJub Pedersen commitment
  * - registryRoot: Merkle root of nullifier registry
  * - challenge: Random challenge from verifier
- * - bbsFingerprint: Hash of BBS+ proof bytes (proof binding)
+ * - domainHash: Poseidon hash of the relying party's domain. PUBLIC so the verifier can
+ *   pin it to its own domain. As a private input a banned holder could pick any other
+ *   value, get a fresh nullifier and bypass revocation (G-11). It replaced the unused
+ *   bbsFingerprint slot, so there are still 8 public inputs.
  * - sessionNonce: Fresh nonce from the wallet (replay protection)
  * 
  * Private Inputs:
  * - masterSecret: User's master secret
- * - domainHash: Hash of the service domain
  * - blindingFactor: Blinding factor for commitment
  * - merkleSiblings[20]: Merkle proof siblings
  * - merklePathIndices[20]: Path direction indicators (0=left, 1=right)
@@ -281,12 +283,11 @@ template HalpAuth(merkleLevels, msBitWidth) {
     signal input commitmentY;        // Baby JubJub Pedersen commitment y-coordinate
     signal input registryRoot;       // Expected Merkle root
     signal input challenge;          // Verifier's challenge (for binding)
-    signal input bbsFingerprint;     // Hash of BBS+ proof bytes (proof binding)
+    signal input domainHash;         // Poseidon(domain chunks) — PUBLIC: the verifier checks it against its own domain
     signal input sessionNonce;       // Fresh nonce — PUBLIC for replay protection (NOT in nullifier)
     
     // ========== PRIVATE INPUTS ==========
     signal input masterSecret;
-    signal input domainHash;
     signal input blindingFactor;
     
     // Merkle non-membership proof inputs
@@ -363,9 +364,10 @@ template HalpAuth(merkleLevels, msBitWidth) {
     signal challengeSquare;
     challengeSquare <== challenge * challenge; // Dummy constraint to bind challenge into proof
     
-    // 6. BBS+ proof binding (Fiat-Shamir inspired "wax seal")
-    signal bbsFingerprintSquare;
-    bbsFingerprintSquare <== bbsFingerprint * bbsFingerprint; // Dummy constraint to bind BBS+ fingerprint
+    // 6. Domain binding. domainHash already feeds both Poseidon hashes above, so this square
+    //    is not needed for soundness; it keeps the same style as the other public inputs.
+    signal domainHashSquare;
+    domainHashSquare <== domainHash * domainHash;
     
     // 7. Session nonce binding (replay protection)
     //    sessionNonce is a PUBLIC input. It does NOT enter the nullifier hash.
@@ -383,5 +385,6 @@ template HalpAuth(merkleLevels, msBitWidth) {
 // log2(ell_jub) ~= 250.60 or the commitment aliases mod ell_jub — see the comment on
 // BabyJubJubPedersenCommitment. Changing it invalidates the proving/verification keys.
 //
-// 8 public inputs: pseudonym, nullifier, commitmentX, commitmentY, registryRoot, challenge, bbsFingerprint, sessionNonce
-component main {public [pseudonym, nullifier, commitmentX, commitmentY, registryRoot, challenge, bbsFingerprint, sessionNonce]} = HalpAuth(20, 129);
+// 8 public inputs: pseudonym, nullifier, commitmentX, commitmentY, registryRoot, challenge, domainHash, sessionNonce
+// (domainHash took the old bbsFingerprint slot — see G-11.)
+component main {public [pseudonym, nullifier, commitmentX, commitmentY, registryRoot, challenge, domainHash, sessionNonce]} = HalpAuth(20, 129);

@@ -6,6 +6,7 @@
  */
 
 import { FieldOperations, CryptoUtils } from './crypto-utils';
+import { canonicalizeDomain } from './domain';
 // @ts-ignore - circomlibjs has no type declarations
 import { buildPoseidon } from 'circomlibjs';
 
@@ -81,6 +82,52 @@ export class PoseidonHash {
    */
   static deriveNullifier(masterSecret: bigint, domainHash: bigint): bigint {
     return FieldOperations.maskNullifier(this.hash2(masterSecret, domainHash));
+  }
+
+  /** circomlibjs Poseidon takes at most 16 inputs, so a domain is at most 16 chunks of 31 bytes. */
+  static readonly DOMAIN_MAX_BYTES = 16 * 31;
+
+  /**
+   * Field elements of an ALREADY-CANONICAL domain string. No canonicalization happens here;
+   * use domainHash. UTF-8 bytes in 31-byte chunks, each left-aligned in
+   * 32 bytes (zero-padded on the right) and read big-endian, reduced mod p_BN254.
+   */
+  static domainChunks(domain: string): bigint[] {
+    const bytes = Buffer.from(domain, 'utf-8');
+    if (bytes.length === 0) throw new Error('domainHash: empty domain');
+    if (bytes.length > this.DOMAIN_MAX_BYTES) {
+      throw new Error(`domainHash: domain is ${bytes.length} bytes, max ${this.DOMAIN_MAX_BYTES}`);
+    }
+    const out: bigint[] = [];
+    for (let i = 0; i < bytes.length; i += 31) {
+      const padded = new Uint8Array(32);
+      padded.set(bytes.subarray(i, Math.min(i + 31, bytes.length)), 0);
+      out.push(FieldOperations.bytesToScalar(padded));
+    }
+    return out;
+  }
+
+  /**
+   * The canonical domainHash = Poseidon(domainChunks(domain)): one Poseidon call over every
+   * chunk, even when there is only one. This is the value the circuit takes as its PUBLIC
+   * `domainHash` input. The wallet derives P and Nf from it, and the verifier recomputes it
+   * from its OWN domain and rejects any proof whose public signal or Fiat–Shamir transcript
+   * differs (G-11). Wallet and verifier must hash the same string; no normalization
+   * (case, trailing dot) is applied here.
+   *
+   * Do not use hashString() for this: for domains of 31 bytes or less it returns the raw
+   * chunk without hashing, so it disagrees with this function.
+   */
+  static domainHash(domain: string): bigint {
+    // Canonicalized first (domain.ts, G-12): "BANK.example", "bank.example." and
+    // "https://bank.example:443" hash alike, and an invalid domain throws.
+    return this.hashMany(this.domainChunks(canonicalizeDomain(domain)));
+  }
+
+  /** Async version of domainHash (auto-initializes). */
+  static async domainHashAsync(domain: string): Promise<bigint> {
+    await this.init();
+    return this.domainHash(domain);
   }
 
   /**
@@ -194,7 +241,8 @@ export class PoseidonHash {
 
   
   /**
-   * Hash a string to a field element
+   * Hash a string to a field element. NOT the domain hash: use domainHash() for that
+   * (this returns the unhashed chunk for strings of 31 bytes or less).
    */
   static hashString(str: string): bigint {
     const bytes = Buffer.from(str, 'utf-8');

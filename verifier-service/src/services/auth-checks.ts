@@ -1,25 +1,30 @@
 /**
- * Crypto-agnostic login checks, kept from the removed Stack L hybrid-verifier
- * (git tag `stack-l-final`, verifier-service/src/services/hybrid-verifier.ts) for the
- * Stack N verifier route (Stage 6: verifyAuth + groth16.verify).
+ * Login checks for the Stack N verifier route (Stage 6: verifyLogin + groth16.verify).
+ * The nonce guard and the registry check were kept from the removed Stack L hybrid-verifier
+ * (git tag `stack-l-final`).
  */
+
+import { AuthOrchestrator, PoseidonHash } from 'wallet-sdk';
+import { verifierDomain } from './verifier-domain';
 
 const REGISTRY_SERVICE_URL = process.env.REGISTRY_SERVICE_URL || 'http://localhost:3003';
 
 /**
- * Public-signal order of circuits/halp-auth.circom (HalpAuth(20,129)).
- * Stack N: commitmentX/Y = Leg C's fresh C_bj, bbsFingerprint = 0 (snarkLegBInputs).
+ * Public-signal order of circuits/halp-auth.circom (HalpAuth(20,129)), from the SDK (single
+ * source of truth). Index 6 is the PUBLIC domainHash since G-11 (it was bbsFingerprint).
  */
-export const PUBLIC_SIGNAL_ORDER = [
-  'pseudonym',
-  'nullifier',
-  'commitmentX',
-  'commitmentY',
-  'registryRoot',
-  'challenge',
-  'bbsFingerprint',
-  'sessionNonce',
-] as const;
+export const PUBLIC_SIGNAL_ORDER = AuthOrchestrator.PUBLIC_SIGNAL_ORDER;
+
+/**
+ * The domainHash this verifier expects: Poseidon(canonical VERIFIER_DOMAIN), with the same
+ * canonicalization and chunking as the wallet (PoseidonHash.domainHash). Pass it to
+ * AuthOrchestrator.verifyLogin, which rejects a proof whose public domainHash or
+ * Fiat–Shamir domainHash differs (G-11). It takes no argument on purpose: the domain is
+ * configuration, never a value from the request or from the stored challenge (G-12).
+ */
+export async function expectedDomainHash(): Promise<bigint> {
+  return PoseidonHash.domainHashAsync(verifierDomain());
+}
 
 /** Single-use sessionNonce tracking (replay protection), 10-minute window. */
 export class NonceReplayGuard {

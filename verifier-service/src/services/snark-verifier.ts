@@ -10,6 +10,7 @@
  * 4. Baby JubJub Pedersen commitment C = ms·G + r·H is correctly opened
  * 5. Nullifier is not in the registry (non-membership proof — revocation check)
  * 6. sessionNonce is bound into the proof as a public input (replay protection)
+ * 7. domainHash is a public input; the caller must compare it with its own domain (G-11)
  * 
  * Fails closed: without a verification key every proof is rejected (no demo mode).
  */
@@ -41,7 +42,8 @@ export interface PublicInputs {
   commitmentY?: string;
   registryRoot: string;
   challenge: string;
-  bbsFingerprint?: string;
+  /** Public since G-11 (index 6, formerly bbsFingerprint). */
+  domainHash: string;
   sessionNonce?: string;
   issuerPublicKey?: string;
 }
@@ -116,7 +118,7 @@ export class SnarkVerifier {
         
         // Use publicSignals directly if provided (decimal strings from proof generation)
         // Otherwise, convert from publicInputs (hex strings)
-        // Circuit public input order: [pseudonym, nullifier, commitmentHash, registryRoot, challenge]
+        // Circuit public input order: PUBLIC_SIGNAL_ORDER (auth-checks.ts)
         let signals: string[];
         
         if (publicSignals && publicSignals.length === 8) {
@@ -137,7 +139,7 @@ export class SnarkVerifier {
             hexToDec(publicInputs.commitmentY || '0'),
             hexToDec(publicInputs.registryRoot),
             hexToDec(publicInputs.challenge),
-            hexToDec(publicInputs.bbsFingerprint || '0'),
+            hexToDec(publicInputs.domainHash),
             hexToDec(publicInputs.sessionNonce || '0')
           ];
         } else {

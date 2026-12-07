@@ -694,8 +694,8 @@
         </div>
 
         <div class="form-group">
-          <label>▸ DOMAIN (Optional)</label>
-          <input type="text" id="challengeDomain" placeholder="example.com" value="halp.demo">
+          <label>▸ DOMAIN (Optional, must equal this verifier's VERIFIER_DOMAIN)</label>
+          <input type="text" id="challengeDomain" placeholder="leave empty: uses VERIFIER_DOMAIN" value="">
         </div>
 
         <button onclick="generateChallenge()">📨 Generate Challenge</button>
@@ -916,14 +916,14 @@
     // Generate challenge
     async function generateChallenge() {
       const display = document.getElementById('challengeDisplay');
-      const domain = document.getElementById('challengeDomain').value || 'default';
+      const domain = document.getElementById('challengeDomain').value; // empty → VERIFIER_DOMAIN (G-12)
       
       display.classList.remove('hidden');
       display.className = 'result-box info';
       display.innerHTML = '<span class="spinner"></span> Generating challenge...';
       
       try {
-        const response = await fetch(`/auth/challenge?domain=${encodeURIComponent(domain)}`);
+        const response = await fetch(domain ? `/auth/challenge?domain=${encodeURIComponent(domain)}` : '/auth/challenge');
         const data = await response.json();
         
         activeChallenge = data;
@@ -1156,7 +1156,7 @@ The credential signature could not be verified.`;
       document.getElementById('authProofJson').value = JSON.stringify({
         challengeId: challengeId,
         challenge: challenge,
-        domain: document.getElementById('challengeDomain').value || "halp.demo",
+        domain: (activeChallenge && activeChallenge.domain) || undefined,
         timestamp: timestamp,
         pseudonym: pseudonym,
         nullifier: nullifier,

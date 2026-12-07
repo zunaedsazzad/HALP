@@ -35,6 +35,7 @@ import * as bbs from './bbs-noble';
 import * as bounded from './crossgroup-bounded';
 import * as bits from './crossgroup-eq-bits';
 import { sha256 } from '@noble/hashes/sha2.js';
+import { FieldOperations } from './crypto-utils';
 
 const cL = bounded._internals.cL;
 
@@ -123,9 +124,29 @@ export interface SnarkLegBInputs {
   blindingFactor: string;
   pseudonym: string;
   nullifier: string;
+  /** PUBLIC circuit input (index 6) since G-11; the verifier pins it to its own domain. */
   domainHash: string;
   sessionNonce: string;
+  /** Value for the circuit's `challenge` input: snarkChallenge(pkg), hex. */
+  challenge: string;
 }
+
+/**
+ * Public-signal order of circuits/halp-auth.circom (HalpAuth(20,129)). Single source of
+ * truth: verifier-service re-exports it. Index 6 was `bbsFingerprint` before G-11.
+ */
+export const PUBLIC_SIGNAL_ORDER = [
+  'pseudonym',
+  'nullifier',
+  'commitmentX',
+  'commitmentY',
+  'registryRoot',
+  'challenge',
+  'domainHash',
+  'sessionNonce',
+] as const;
+export type PublicSignalName = (typeof PUBLIC_SIGNAL_ORDER)[number];
+const SIG = Object.fromEntries(PUBLIC_SIGNAL_ORDER.map((n, i) => [n, i])) as Record<PublicSignalName, number>;
 
 // ── Challenge ─────────────────────────────────────────────────────────────────
 
@@ -186,9 +207,27 @@ export function proveAuth(input: AuthProveInput): AuthPackage {
   };
 }
 
-/** Inputs to feed the existing Groth16 generator (Leg B). C_bj is per-session fresh. */
-export function snarkLegBInputs(pkg: AuthPackage): SnarkLegBInputs {
+/**
+ * The SNARK's `challenge` input: SHA256(Leg C transcript) mod p_BN254. It ties Leg B to this
+ * session's Leg C, and the verifier recomputes it from the proof alone. (G-5 will later add
+ * the verifier's own challenge.)
+ */
+export function snarkChallenge(pkg: AuthPackage, legCConfig: LegCConfig = LEGC_DEFAULT): bigint {
+  const bytes = legCBackend(legCConfig).transcriptFromProof(pkg.legC);
+  return BigInt('0x' + Buffer.from(sha256(bytes)).toString('hex')) % FieldOperations.FIELD_MODULUS;
+}
+
+/**
+ * Inputs to feed the existing Groth16 generator (Leg B). C_bj is per-session fresh.
+ * Prover side only: without `legCConfig` the Leg C backend is inferred from the proof's
+ * shape (bounded at PARAMS_DEFAULT, or bits at its own width). Pass the config when using
+ * non-default bounded parameters. A verifier never infers; verifyLogin uses its own policy.
+ */
+export function snarkLegBInputs(pkg: AuthPackage, legCConfig?: LegCConfig): SnarkLegBInputs {
+  const cfg: LegCConfig =
+    legCConfig ?? ('bits' in pkg.legC ? { kind: 'bits', nbits: pkg.legC.bits.length } : LEGC_DEFAULT);
   return {
+    challenge: snarkChallenge(pkg, cfg).toString(16).padStart(64, '0'),
     commitmentX: pkg.commitmentX,
     commitmentY: pkg.commitmentY,
     blindingFactor: pkg.blindingFactorHex,
@@ -254,4 +293,69 @@ export function verifyAuth(
   }
 
   return { ok: true, sMs: vh.sMs };
+}
+
+/**
+ * Everything a verifier checks for a login EXCEPT the Groth16 pairing (groth16.verify) and
+ * the registry lookup (root current, Nf not revoked), which stay with the caller:
+ *
+ *   1. domain (G-11): the transcript domainHash AND the circuit's public domainHash both
+ *      equal `expectedDomainHash`, which the verifier computes from its OWN domain with
+ *      PoseidonHash.domainHash. Without this a banned holder picks another domainHash and
+ *      gets a fresh nullifier.
+ *   2. the SNARK's public pseudonym, nullifier and sessionNonce equal the package fields that
+ *      went into the Fiat–Shamir transcript.
+ *   3. the SNARK's commitmentX/Y equal Leg C's C_bj, and `challenge` equals snarkChallenge.
+ *   4. verifyAuth: Legs A + C under the shared challenge, with the PINNED issuer key `pk`.
+ *
+ * `publicSignals` are the decimal strings snarkjs returns, in PUBLIC_SIGNAL_ORDER.
+ */
+export function verifyLogin(
+  pk: ReturnType<typeof bbs.ser.g2FromHex>,
+  pkg: AuthPackage,
+  publicSignals: string[],
+  expectedDomainHash: bigint,
+  legCConfig: LegCConfig = LEGC_DEFAULT,
+): AuthVerifyResult {
+  if (!Array.isArray(publicSignals) || publicSignals.length !== PUBLIC_SIGNAL_ORDER.length) {
+    return { ok: false, reason: 'publicSignals-shape' };
+  }
+  let ps: bigint[];
+  try {
+    ps = publicSignals.map((x) => {
+      if (typeof x !== 'string' || !/^[0-9]+$/.test(x)) throw new Error('bad signal');
+      return BigInt(x);
+    });
+  } catch {
+    return { ok: false, reason: 'publicSignals-shape' };
+  }
+  const fromHex = (h: string): bigint | undefined => {
+    if (typeof h !== 'string' || !/^[0-9a-fA-F]{1,64}$/.test(h)) return undefined;
+    return BigInt('0x' + h);
+  };
+
+  // 1. Domain: transcript and circuit both carry the verifier's own domainHash.
+  if (fromHex(pkg.domainHash) !== expectedDomainHash) return { ok: false, reason: 'domain-transcript' };
+  if (ps[SIG.domainHash] !== expectedDomainHash) return { ok: false, reason: 'domain-snark' };
+
+  // 2. SNARK publics == the values bound into the Fiat–Shamir transcript.
+  if (ps[SIG.pseudonym] !== fromHex(pkg.pseudonym)) return { ok: false, reason: 'pseudonym' };
+  if (ps[SIG.nullifier] !== fromHex(pkg.nullifier)) return { ok: false, reason: 'nullifier' };
+  if (ps[SIG.sessionNonce] !== fromHex(pkg.sessionNonce)) return { ok: false, reason: 'sessionNonce' };
+
+  // 3. SNARK commitment == Leg C's C_bj ; SNARK challenge == this session's Leg C transcript.
+  if (ps[SIG.commitmentX] !== pkg.legC.Cbj.x || ps[SIG.commitmentY] !== pkg.legC.Cbj.y) {
+    return { ok: false, reason: 'Cbj-snark' };
+  }
+  let ch: bigint;
+  try {
+    ch = snarkChallenge(pkg, legCConfig);
+  } catch {
+    return { ok: false, reason: 'legC' };
+  }
+  if (ps[SIG.challenge] !== ch) return { ok: false, reason: 'snark-challenge' };
+
+  // 4. Legs A + C (also re-checks the package's declared C_bj against Leg C).
+  const hex64 = (x: bigint) => x.toString(16).padStart(64, '0');
+  return verifyAuth(pk, pkg, { commitmentX: hex64(ps[SIG.commitmentX]), commitmentY: hex64(ps[SIG.commitmentY]) }, legCConfig);
 }

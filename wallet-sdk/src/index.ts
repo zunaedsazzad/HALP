@@ -25,4 +25,5 @@ export { PoseidonHash } from './poseidon-hash';          // circuit-matching Pos
 export { NullifierManager } from './nullifier-manager';
 export type { NullifierData } from './nullifier-manager';
 export { credentialToMessages, getMessageLabels } from './bbs-proof-utils';
-export * from './crypto-utils';                          // FieldOperations (MS_BITS = 128), G1Operations, …
+export * from './crypto-utils';
+export { canonicalizeDomain, domainFromOrigin, loginDomain, DomainError, DomainMismatchError } from './domain'; // G-12: one login-domain definition                          // FieldOperations (MS_BITS = 128), G1Operations, …

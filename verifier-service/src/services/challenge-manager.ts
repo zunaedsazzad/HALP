@@ -11,6 +11,7 @@
  */
 
 import { randomBytes } from 'crypto';
+import { canonicalizeDomain } from 'wallet-sdk';
 import { createHash } from 'crypto';
 
 // SHA-256 hash function
@@ -104,7 +105,8 @@ export class ChallengeManager {
     console.log('║       PHASE 1: CHALLENGE GENERATION                       ║');
     console.log('╚═══════════════════════════════════════════════════════════╝\n');
     
-    const { domain } = request;
+    // Stored in canonical form (G-12). Callers pass the verifier's configured domain.
+    const domain = canonicalizeDomain(request.domain);
     
     // Step 1: Generate challenge ID
     console.log('Step 1: Generate unique challenge ID');

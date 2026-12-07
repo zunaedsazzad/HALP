@@ -5,10 +5,21 @@ import path from 'path';
 import authRoutes from './routes/auth-challenge';
 import proofRoutes from './routes/proof-verification';
 import revocationRoutes from './routes/revocation';
+import { verifierDomain } from './services/verifier-domain';
 
 console.log('\n╔════════════════════════════════════════╗');
 console.log('║   HALP VERIFIER SERVICE STARTING...   ║');
 console.log('╚════════════════════════════════════════╝\n');
+
+// G-12: this verifier's login domain is configuration, never a client value. Refuse to
+// start without it (NODE_ENV=development falls back to "localhost" with a loud warning).
+let VERIFIER_DOMAIN: string;
+try {
+  VERIFIER_DOMAIN = verifierDomain();
+} catch (e) {
+  console.error(`\n✗ ${(e as Error).message}\n`);
+  process.exit(1);
+}
 
 const server = Fastify({ logger: false });
 
@@ -44,13 +55,12 @@ server.listen({ port, host: '0.0.0.0' })
     console.log('╚════════════════════════════════════════╝');
     console.log(`\n🚀 Server listening at http://localhost:${port}`);
     console.log(`\n🌐 Web UI: http://localhost:${port}`);
+    console.log(`\n🔒 Login domain (VERIFIER_DOMAIN): ${VERIFIER_DOMAIN}`);
     console.log('\nAuthentication Endpoints (HALP Protocol):');
-    console.log('  POST /auth/challenge       - Generate auth challenge (Phase 1)');
-    console.log('  GET  /auth/challenge       - Quick challenge (default domain)');
-    console.log('  POST /auth/verify          - Verify proof & issue token (Phase 4)');
-    console.log('\nCredential Verification Endpoints:');
-    console.log('  POST /proof/verify         - Verify W3C Verifiable Credential');
-    console.log('  POST /proof/verify/hybrid  - Verify hybrid SNARK+BBS+ proof');
+    console.log('  POST /auth/challenge       - Generate auth challenge for VERIFIER_DOMAIN');
+    console.log('  GET  /auth/challenge       - Same, legacy GET form');
+    console.log('\nProof Verification Endpoints:');
+    console.log('  POST /proof/verify/hybrid  - Stack N login verification (501 until Stage 6)');
     console.log('  GET  /proof/verify/hybrid/status - Get verifier status');
     console.log('\nRevocation Endpoints:');
     console.log('  POST /admin/revoke         - Revoke user manually');

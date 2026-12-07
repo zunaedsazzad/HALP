@@ -34,6 +34,7 @@ const bi = require('./dist/blind-issuance.js');
 const cgb = require('./dist/crossgroup-bounded.js');
 const cgBits = require('./dist/crossgroup-eq-bits.js');
 const bbs = require('./dist/bbs-noble.js');
+const { PoseidonHash } = require('./dist/poseidon-hash.js');
 
 const ROOT = resolve('..');
 const DATA = resolve(ROOT, 'eval_figures/data');
@@ -99,13 +100,7 @@ async function main() {
   for (let i = 0; i < LEVELS; i++) rootF = poseidon([rootF, F.e(0n)]);
   const registryRoot = F.toObject(rootF).toString();
 
-  const db = Buffer.from('relying-party.example.com', 'utf8');
-  const dparts = [];
-  for (let i = 0; i < db.length; i += 31) {
-    const p = Buffer.alloc(32); db.copy(p, 0, i, Math.min(i + 31, db.length));
-    dparts.push(BigInt('0x' + p.toString('hex')) % F_BN);
-  }
-  const domainHash = F.toObject(poseidon(dparts.map((e) => F.e(e))));
+  const domainHash = await PoseidonHash.domainHashAsync('relying-party.example.com');
 
   const zkey = { type: 'mem', data: new Uint8Array(readFileSync(ZKEY_P)) };
   const wasm = { type: 'mem', data: new Uint8Array(readFileSync(WASM_P)) };
@@ -129,7 +124,7 @@ async function main() {
       pseudonym: F.toObject(poseidon([F.e(ms), F.e(sn), F.e(domainHash)])).toString(),
       nullifier: (F.toObject(poseidon([F.e(ms), F.e(domainHash)])) & MASK).toString(),
       commitmentX: BF.toObject(C[0]).toString(), commitmentY: BF.toObject(C[1]).toString(),
-      registryRoot, challenge: '12345', bbsFingerprint: '0', sessionNonce: sn.toString(),
+      registryRoot, challenge: '12345', sessionNonce: sn.toString(),
       masterSecret: ms.toString(), domainHash: domainHash.toString(), blindingFactor: bf.toString(),
       lowNullifier: '0', lowNullifierNextValue: '0', lowNullifierNextIdx: '0',
       merkleSiblings: Array(LEVELS).fill('0'), merklePathIndices: Array(LEVELS).fill(0),
@@ -298,15 +293,14 @@ async function main() {
         sig: bi.deserializeSig(sigStored), ms, scalars: bi.fullScalars(ms, cred),
         revealedIdx: [1], pseudonym, nullifier, domainHash, sessionNonce: sn, legC: LEGC,
       });
-      const legB = ao.snarkLegBInputs(pkg);
+      const legB = ao.snarkLegBInputs(pkg, LEGC);
       const w = { type: 'mem' };
       await snarkjs.wtns.calculate({
         pseudonym: hexToDec(legB.pseudonym), nullifier: hexToDec(legB.nullifier),
         commitmentX: hexToDec(legB.commitmentX), commitmentY: hexToDec(legB.commitmentY),
         registryRoot,
-        challenge: (BigInt('0x' + Buffer.from(sha256(cgb.transcriptFromProof(pkg.legC, CG_PARAMS))).toString('hex')) % F_BN).toString(),
-        bbsFingerprint: '0', sessionNonce: hexToDec(legB.sessionNonce),
-        masterSecret: ms.toString(), domainHash: domainHash.toString(),
+        challenge: hexToDec(legB.challenge), domainHash: hexToDec(legB.domainHash),
+        sessionNonce: hexToDec(legB.sessionNonce), masterSecret: ms.toString(),
         blindingFactor: hexToDec(legB.blindingFactor),
         lowNullifier: '0', lowNullifierNextValue: '0', lowNullifierNextIdx: '0',
         merkleSiblings: Array(LEVELS).fill('0'), merklePathIndices: Array(LEVELS).fill(0),
@@ -317,9 +311,9 @@ async function main() {
 
       const pk = bbs.ser.g2FromHex(pkHex);
       const v0 = performance.now();
-      const vr = ao.verifyAuth(pk, pkg, { commitmentX: pkg.commitmentX, commitmentY: pkg.commitmentY }, LEGC);
+      const vr = ao.verifyLogin(pk, pkg, publicSignals, domainHash, LEGC); // A + C + G-11 checks
       verifierParts.authAC.push(performance.now() - v0);
-      if (!vr.ok) throw new Error('verifyAuth failed: ' + vr.reason);
+      if (!vr.ok) throw new Error('verifyLogin failed: ' + vr.reason);
       const g0 = performance.now();
       const gok = await snarkjs.groth16.verify(vKey, publicSignals, proof);
       verifierParts.groth16.push(performance.now() - g0);

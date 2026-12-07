@@ -23,13 +23,13 @@ import { resolve } from 'path';
 import { cpus, totalmem } from 'os';
 import * as snarkjs from 'snarkjs';
 import { buildPoseidon } from 'circomlibjs';
-import { sha256 } from '@noble/hashes/sha2.js';
 
 const require = createRequire(import.meta.url);
 const ao = require('./dist/auth-orchestrator.js');
 const bi = require('./dist/blind-issuance.js');
 const cgb = require('./dist/crossgroup-bounded.js');
 const bbs = require('./dist/bbs-noble.js');
+const { PoseidonHash } = require('./dist/poseidon-hash.js');
 
 const ROOT = resolve('..');
 const WASM = resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm');
@@ -68,14 +68,7 @@ async function main() {
   let rootF = poseidon([F.e(0n), F.e(0n), F.e(0n)]);
   for (let i = 0; i < MERKLE_LEVELS; i++) rootF = poseidon([rootF, F.e(0n)]);
 
-  const domainBytes = Buffer.from('relying-party.example.com', 'utf8');
-  const parts = [];
-  for (let i = 0; i < domainBytes.length; i += 31) {
-    const p = Buffer.alloc(32);
-    domainBytes.copy(p, 0, i, Math.min(i + 31, domainBytes.length));
-    parts.push(BigInt('0x' + p.toString('hex')) % F_BN);
-  }
-  const domainHash = F.toObject(poseidon(parts.map((e) => F.e(e))));
+  const domainHash = await PoseidonHash.domainHashAsync('relying-party.example.com');
 
   // ── produce ONE valid authentication, then verify it repeatedly ─────────────
   console.log('  building one valid Option-1 authentication (Legs A + B + C)...');
@@ -100,7 +93,7 @@ async function main() {
     revealedIdx: [1], pseudonym, nullifier, domainHash, sessionNonce, legC: LEGC,
   });
   const pk = bbs.ser.g2FromHex(pkHex);
-  const legB = ao.snarkLegBInputs(pkg);
+  const legB = ao.snarkLegBInputs(pkg, LEGC);
 
   const zkey = { type: 'mem', data: new Uint8Array(readFileSync(ZKEY)) };
   const wasm = { type: 'mem', data: new Uint8Array(readFileSync(WASM)) };
@@ -111,9 +104,8 @@ async function main() {
     pseudonym: hexToDec(legB.pseudonym), nullifier: hexToDec(legB.nullifier),
     commitmentX: hexToDec(legB.commitmentX), commitmentY: hexToDec(legB.commitmentY),
     registryRoot: F.toObject(rootF).toString(),
-    challenge: (BigInt('0x' + Buffer.from(sha256(cgb.transcriptFromProof(pkg.legC, CG_PARAMS))).toString('hex')) % F_BN).toString(),
-    bbsFingerprint: '0', sessionNonce: hexToDec(legB.sessionNonce),
-    masterSecret: ms.toString(), domainHash: domainHash.toString(),
+    challenge: hexToDec(legB.challenge), domainHash: hexToDec(legB.domainHash),
+    sessionNonce: hexToDec(legB.sessionNonce), masterSecret: ms.toString(),
     blindingFactor: hexToDec(legB.blindingFactor),
     lowNullifier: '0', lowNullifierNextValue: '0', lowNullifierNextIdx: '0',
     merkleSiblings: Array(MERKLE_LEVELS).fill('0'), merklePathIndices: Array(MERKLE_LEVELS).fill(0),
@@ -168,10 +160,25 @@ async function main() {
     results.commitmentConsistency = stats(t);
   }
 
+  // ── T3: verifyLogin — what a verifier now runs instead of verifyAuth (G-11): domain
+  //        check + publicSignals == package / C_bj / SNARK challenge + verifyAuth. ──────
+  {
+    const t = [];
+    for (let i = 0; i < RUNS_LEGC + 1; i++) {
+      const t0 = performance.now();
+      const vr = ao.verifyLogin(pk, pkg, publicSignals, domainHash, LEGC);
+      const d = performance.now() - t0;
+      if (!vr.ok) throw new Error(`verifyLogin failed: ${vr.reason}`);
+      if (i >= 1) t.push(d);
+    }
+    results.verifyLogin = stats(t);
+  }
+
   console.log(' VERIFIER COMPONENTS');
   show('Groth16 verify (Leg B)', results.groth16Verify);
   show('verifyAuth (Legs A + C)', results.verifyAuthLegsAC);
   show('C_bj vs SNARK public signals', results.commitmentConsistency);
+  show('verifyLogin (A + C + G-11 checks)', results.verifyLogin);
 
   const total = results.groth16Verify.mean + results.verifyAuthLegsAC.mean + results.commitmentConsistency.mean;
   console.log(`\n  ${'TOTAL cryptographic verification'.padEnd(38)}       mean=${total.toFixed(1).padStart(11)} ms`);

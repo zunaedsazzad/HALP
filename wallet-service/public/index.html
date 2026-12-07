@@ -1032,12 +1032,13 @@
       </div>
 
       <div class="form-group">
-        <label for="authDomain">▸ DOMAIN</label>
+        <label for="authDomain">▸ DOMAIN (derived from the verifier endpoint)</label>
         <input 
           type="text" 
           id="authDomain" 
-          placeholder="example.com"
-          value="halp.demo"
+          placeholder="set from the verifier URL"
+          value=""
+          readonly
         >
       </div>
 
@@ -1388,7 +1389,12 @@
     async function startAuthentication() {
       const verifierUrl = document.getElementById('verifierUrl').value;
       const credentialId = document.getElementById('authCredentialSelect').value;
-      const domain = document.getElementById('authDomain').value;
+      // G-12: the login domain is the verifier's host, never typed in. (Display only: the
+      // wallet SDK's loginDomain() is what Stage 6 /authenticate will enforce.)
+      let domain;
+      try { domain = new URL(verifierUrl).hostname.replace(/\.$/, '').toLowerCase(); }
+      catch { showStatus('Invalid verifier endpoint URL', 'error'); return; }
+      document.getElementById('authDomain').value = domain;
 
       if (!credentialId) {
         showStatus('Please select a credential first', 'error');
@@ -1404,7 +1410,7 @@
         updateAuthStepDetailed(1, 'active', 'Fetching...', `Connecting to ${verifierUrl}...`);
         showStatus('Step 1: Fetching challenge from verifier...', 'info');
 
-        const challengeRes = await fetch(`${verifierUrl}/auth/challenge?domain=${encodeURIComponent(domain)}`);
+        const challengeRes = await fetch(`${verifierUrl}/auth/challenge`);
         const challengeData = await challengeRes.json();
         
         if (!challengeData.challenge) {
