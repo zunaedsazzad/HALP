@@ -111,7 +111,9 @@ async function main() {
     rows.push({ label: `bounded/${name}`, P, V, size, params: { ...p } });
 
     console.log(`\n--- bounded, ${name}: t=${p.t} lc=${p.lc} ls=${p.ls} R=${p.R} ---`);
-    console.log(`  soundness 2^-${p.R * p.lc}  ·  statistical ZK 2^-${p.ls}/rep  ·  z_ms < 2^${cgb.zBits(p)}`);
+    // Not "soundness 2^-R·lc": Leg C alone is only 2^-R sound (rational-witness forgery);
+    // the system bound needs the circuit's Num2Bits(129) on the opening of C_bj (plan 1d).
+    console.log(`  challenge space 2^${p.R * p.lc}  ·  standalone soundness 2^-${p.R}, system soundness via circuit range check  ·  statistical ZK 2^-${p.ls}/rep  ·  z_ms < 2^${cgb.zBits(p)}`);
     console.log(`  prove  : mean=${P.mean.toFixed(2)} ms  std=${P.std.toFixed(2)}  p50=${P.p50.toFixed(2)}  p95=${P.p95.toFixed(2)}`);
     console.log(`  verify : mean=${V.mean.toFixed(2)} ms  std=${V.std.toFixed(2)}  p50=${V.p50.toFixed(2)}  p95=${V.p95.toFixed(2)}`);
     console.log(`  size   : ${size} B (${(size / 1024).toFixed(2)} KiB)  = 160 B header + ${p.R} x ${48 + 32 + cgb.zBytes(p) + 64} B`);

@@ -546,9 +546,19 @@ export function verifyAuth(
   pk: ReturnType<typeof bbs.ser.g2FromHex>,
   pkg: AuthPackage,
   ctx: LoginContext,
-  snarkCommitment?: { commitmentX: string; commitmentY: string },
+  snarkCommitment: { commitmentX: string; commitmentY: string },
   legCConfig: LegCConfig = LEGC_DEFAULT,
 ): AuthVerifyResult {
+  // Leg C is only 2^-8 sound on its own (rational-witness attack, G-7); its binding comes
+  // from Leg B's range-checked opening of the same C_bj. So the SNARK's public commitment is
+  // REQUIRED: without it this function would accept a standalone Leg C (plan Phase 1a).
+  if (
+    !snarkCommitment ||
+    typeof snarkCommitment.commitmentX !== 'string' ||
+    typeof snarkCommitment.commitmentY !== 'string'
+  ) {
+    return { ok: false, reason: 'Cbj-snark-missing' };
+  }
   const legC = legCBackend(legCConfig);
   let context: LoginContext;
   try {
@@ -582,7 +592,7 @@ export function verifyAuth(
   const cx = pkg.legC.Cbj.x.toString(16).padStart(64, '0');
   const cy = pkg.legC.Cbj.y.toString(16).padStart(64, '0');
   if (cx !== pkg.commitmentX || cy !== pkg.commitmentY) return { ok: false, reason: 'Cbj-package' };
-  if (snarkCommitment && (snarkCommitment.commitmentX !== cx || snarkCommitment.commitmentY !== cy)) {
+  if (snarkCommitment.commitmentX !== cx || snarkCommitment.commitmentY !== cy) {
     return { ok: false, reason: 'Cbj-snark' };
   }
 

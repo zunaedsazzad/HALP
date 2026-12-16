@@ -39,6 +39,7 @@ const cgBits = require('./dist/crossgroup-eq-bits.js');
 const bbs = require('./dist/bbs-noble.js');
 const { PoseidonHash } = require('./dist/poseidon-hash.js');
 const { loginDomain } = require('./dist/domain.js');
+const { assertZkeyPinned, assertVkPinned, assertZkeyWellFormed, readZkeyDeltas, VkPinError } = require('./dist/vk-pin.js');
 
 const ROOT = resolve('..');
 const WASM = resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm');
@@ -144,6 +145,14 @@ async function main() {
   const zkey = { type: 'mem', data: new Uint8Array(readFileSync(ZKEY)) };
   const wasm = { type: 'mem', data: new Uint8Array(readFileSync(WASM)) };
   const vKey = JSON.parse(readFileSync(VK, 'utf8'));
+  // R-3: refuse to prove or verify with keys that are not the pinned setup. The pin comes from
+  // VK_SHA256 if set, else from the published verification_key.sha256 (written by export-keys).
+  const VK_PIN = (process.env.VK_SHA256 || readFileSync(resolve(ROOT, 'circuits/build/verification_key.sha256'), 'utf8')).trim();
+  await assertZkeyPinned(zkey, VK_PIN);
+  assertVkPinned(vKey, VK_PIN);
+  // Phase 1b: privacy must not depend on who ran the setup — refuse a malformed δ1/δ2.
+  assertZkeyWellFormed(zkey);
+  console.log(` VK_SHA256 pinned: ${VK_PIN.slice(0, 16)}… (zkey and vk match); proving key well-formed (δ1, δ2)\n`);
 
   const sampleVC = () => ({
     '@context': ['https://www.w3.org/ns/credentials/v2'],
@@ -255,22 +264,29 @@ async function main() {
   }
 
   // ── negative tests: splicing must break the shared challenge ────────────────
+  // The package's own declared C_bj, standing in for the SNARK commitment when Legs A + C are
+  // checked alone (verifyAuth requires it since Phase 1a; verifyLogin passes the real one).
+  const own = (p) => ({ commitmentX: p.commitmentX, commitmentY: p.commitmentY });
+
   async function negatives() {
     const a = await session();
     const b = await session();
     const out = {};
 
     const spliceC = { ...a.pkg, legC: b.pkg.legC };
-    out.spliceLegC = ao.verifyAuth(a.pk, spliceC, a.ctx, undefined, LEGC).ok === false;
+    const rC = ao.verifyAuth(a.pk, spliceC, a.ctx, own(spliceC), LEGC);
+    out.spliceLegC = rC.ok === false && rC.reason !== 'Cbj-snark-missing';
 
     const spliceA = { ...a.pkg, legA: b.pkg.legA };
-    out.spliceLegA = ao.verifyAuth(a.pk, spliceA, a.ctx, undefined, LEGC).ok === false;
+    const rA = ao.verifyAuth(a.pk, spliceA, a.ctx, own(spliceA), LEGC);
+    out.spliceLegA = rA.ok === false && rA.reason !== 'Cbj-snark-missing';
 
     const wrongCbj = ao.verifyAuth(a.pk, a.pkg, a.ctx, { commitmentX: b.pkg.commitmentX, commitmentY: b.pkg.commitmentY }, LEGC);
     out.foreignCbjRejected = wrongCbj.ok === false && wrongCbj.reason === 'Cbj-snark';
 
     const tampered = { ...a.pkg, pseudonym: b.pkg.pseudonym };
-    out.publicValueTamper = ao.verifyAuth(a.pk, tampered, a.ctx, undefined, LEGC).ok === false;
+    const rT = ao.verifyAuth(a.pk, tampered, a.ctx, own(tampered), LEGC);
+    out.publicValueTamper = rT.ok === false && rT.reason !== 'Cbj-snark-missing';
 
     // Groth16 publics from another session must not ride along with this package.
     out.foreignPublicSignalsRejected = ao.verifyLogin(a.pk, a.pkg, b.publicSignals, { ...a.ctx, domainHash }, LEGC).ok === false;
@@ -324,6 +340,23 @@ async function main() {
     out.wrongRegistryRootRejected = ao.verifyLogin(a.pk, a.pkg, a.publicSignals, { ...exp, registryRoot: newContext().challenge }, LEGC).reason === 'registryRoot';
     out.purposeMismatchRejected = ao.verifyLogin(a.pk, a.pkg, a.publicSignals, { ...exp, purpose: 'self-revoke' }, LEGC).reason === 'purpose';
     out.wrongIssuerKeyRejected = ao.verifyLogin(b.pk, a.pkg, a.publicSignals, exp, LEGC).ok === false;
+
+    // R-3: a zkey / vk from any other setup is refused before proving or verifying.
+    const otherPin = 'f'.repeat(64);
+    let zkeyRefused = false, vkRefused = false;
+    try { await assertZkeyPinned(zkey, otherPin); } catch (e) { zkeyRefused = e instanceof VkPinError; }
+    try { assertVkPinned(vKey, otherPin); } catch (e) { vkRefused = e instanceof VkPinError; }
+    out.unpinnedKeysRefused = zkeyRefused && vkRefused;
+
+    // Phase 1b: a zkey whose δ1 is the identity keeps the pinned vk (δ1 is not in it) but would
+    // make A a deterministic function of the witness. The prover refuses it.
+    const { delta1: o1 } = readZkeyDeltas(zkey.data).offsets;
+    const badZkey = { type: 'mem', data: new Uint8Array(zkey.data) };
+    badZkey.data.fill(0, o1, o1 + 64);
+    let pinPasses = false, wellFormedRefused = false;
+    try { await assertZkeyPinned(badZkey, VK_PIN); pinPasses = true; } catch { /* pin should pass */ }
+    try { assertZkeyWellFormed(badZkey); } catch (e) { wellFormedRefused = e instanceof VkPinError; }
+    out.malformedZkeyRefused = pinPasses && wellFormedRefused;
 
     // The multi-nullifier alias -- modelled as the attacker would actually mount it.
     //

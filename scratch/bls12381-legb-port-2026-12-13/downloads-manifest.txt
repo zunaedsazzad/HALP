@@ -1,0 +1,26 @@
+Poseidon reference downloads for docs/leg-b-curve-migration.md (approved by the user on 2026-12-13).
+Each source sits in its own folder under downloads/. Nothing here was installed or run as a whole;
+reference-emulate.py runs the scripts' function definitions (see its header).
+
+Sources
+  downloads/hadeshash-208b5a16/<file> <- https://extgit.isec.tugraz.at/krypto/hadeshash/-/raw/208b5a164c6a252b137997694d90931b2bb851c5/code/<file>
+     (commit 208b5a16, 2023-05-02 'update Readme', latest on the default branch when fetched;
+      https://extgit.iaik.tugraz.at/krypto/hadeshash/... redirects to extgit.isec.tugraz.at)
+  downloads/eip-5988/test_vectors.txt <- https://eips.ethereum.org/assets/eip-5988/test/poseidon/test_vectors.txt
+
+Files (sha256, bytes, fetched at)
+  beeb045c494b6e5268826e1abfe8618d6dc81ff2e3e0e18fa42ba718bee25d5f     3290  2026-12-13T06:13:12Z  downloads/eip-5988/test_vectors.txt
+  000e0eedd6d49954ca6f41288ecb3e5052fa4391e1580cdc80b4e1d7a9ef65b2     6205  2026-12-13T06:12:59Z  downloads/hadeshash-208b5a16/calc_round_numbers.py
+  8d692787eee9dbd3ff8aab083a0ffc35c118d9ac70466d3feb179d2b0eaa1630    14681  2026-12-13T06:13:01Z  downloads/hadeshash-208b5a16/generate_parameters_grain.sage
+  a451c8b8d8f1ba051c6825ace499591c29635241ef0da8e40a5e3de634ba8577    20824  2026-12-13T06:13:03Z  downloads/hadeshash-208b5a16/generate_params_poseidon.sage
+  59b54f49795e53a27899fb6232001de1bf3edd26faf0860d6bd5851a8db5153b    16985  2026-12-13T06:13:05Z  downloads/hadeshash-208b5a16/poseidonperm_x5_254_3.sage
+  d31030e78ab4df777eac1cbb170f835e4ea06292309655c4bc2eb9ee4b9d74de    28258  2026-12-13T06:13:07Z  downloads/hadeshash-208b5a16/poseidonperm_x5_254_5.sage
+  a1d6378253fd87a2b7dc5c40a870723462fb7f624487cd62acd96d6d49e33ea1    16985  2026-12-13T06:13:09Z  downloads/hadeshash-208b5a16/poseidonperm_x5_255_3.sage
+  ec15930158c8b1c678687ce82081f56d934215c289f5c1c4e4dfacd219223b38    28258  2026-12-13T06:13:11Z  downloads/hadeshash-208b5a16/poseidonperm_x5_255_5.sage
+  beeb045c494b6e5268826e1abfe8618d6dc81ff2e3e0e18fa42ba718bee25d5f     3290  2026-12-13T06:12:57Z  downloads/hadeshash-208b5a16/test_vectors.txt
+  total bytes: 138776
+
+Environment when the reference checks ran (2026-12-13T06:27:35Z)
+  command -v sage: not found
+  df -h /: /dev/nvme0n1p7 103G 96G 2.2G 98% /
+  Python 3.12.3

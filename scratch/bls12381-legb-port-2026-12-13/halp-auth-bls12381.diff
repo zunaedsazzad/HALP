@@ -1,0 +1,83 @@
+--- circuits/halp-auth.circom	2026-12-07 15:52:18.478373725 +0600
++++ scratch/bls12381-legb-port-2026-12-13/halp-auth-bls12381.circom	2026-12-13 04:25:33.926169939 +0600
+@@ -1,5 +1,11 @@
+ pragma circom 2.1.6;
+ 
++// HALP BLS12-381 PORT — scratch prototype (2026-12-13), NOT the shipped circuit.
++// Diff against circuits/halp-auth.circom: Jubjub generators (BASE_G, BASE_H), a 252-bit blinding
++// factor, and comments. Compile with --prime bls12381 and -l circomlib-bls12381 (the patched
++// circomlib copy: Jubjub (a, d) in BabyAdd/MontgomeryAdd/MontgomeryDouble, 255-bit
++// Num2Bits_strict/AliasCheck/CompConstant, Poseidon constants for the BLS12-381 scalar field).
++
+ /**
+  * HALP Authentication Circuit
+  * 
+@@ -219,22 +225,21 @@
+     signal input Cx;          // expected commitment x-coordinate (public)
+     signal input Cy;          // expected commitment y-coordinate (public)
+ 
+-    // Standard Baby JubJub base point (BASE8 from circomlib babyjub.circom)
++    // Jubjub generators, both NUMS: jubjub_findGroupHash("G" / "H", "HALP_PC_") — Zcash Sapling's
++    // GroupHash^J as implemented in @noble/curves misc.js (scratch/.../jubjub-gens.mjs).
+     var BASE_G[2] = [
+-        5299619240641551281634865583518297030282874472190772894086521144482721001553,
+-        16950150798460657717958625567821834550301663161624707787222815936182638968203
++        47129452321676890884166195660743329439780233072997490236376334856986402939257,
++        46239393566321487931055422701610930696119456803447433319924633562518545994245
+     ];
+ 
+-    // Independent "nothing up my sleeve" generator H for blinding factor
+-    // Derived from: hash_to_babyjub("HALP_BABYJUBJUB_H_GENERATOR_V1")
+     var BASE_H[2] = [
+-        17777552123799933955779906779655732241715742912184938656739573121738514868268,
+-        2626589144620713026669568689430873010625803728049924121243784502389097019475
++        48052028316928163968109215887614270754739935414577109764863589940357097897253,
++        22351311275035544006326775039188608171252957369252987169831005288575734201532
+     ];
+ 
+     // Step 1: Compute ms·G_jub
+     //
+-    // msBitWidth MUST stay below log2(ell_jub) ~= 250.60. G_jub and H_jub both have
++    // msBitWidth MUST stay below log2(ell_J) ~= 251.86 (Jubjub; was 250.60 for Baby JubJub). Both generators have
+     // order ell_jub, so ms and ms + k*ell_jub yield the IDENTICAL commitment while
+     // Poseidon (which is not periodic mod ell_jub) yields different pseudonyms and
+     // nullifiers. At the previous width of 253, 2^253 / ell_jub ~= 5.3, so a malicious
+@@ -250,13 +255,13 @@
+         mulG.e[i] <== msBits.out[i];
+     }
+ 
+-    // Step 2: Compute r·H_jub
+-    // The blinding factor genuinely spans [0, ell_jub), so it keeps the full width.
+-    component rBits = Num2Bits(253);
++    // Step 2: Compute r·H_J
++    // The blinding factor spans [0, ell_J) and ell_J < 2^252, so 252 bits (was 253 for Baby JubJub).
++    component rBits = Num2Bits(252);
+     rBits.in <== r;
+ 
+-    component mulH = EscalarMulFix(253, BASE_H);
+-    for (var i = 0; i < 253; i++) {
++    component mulH = EscalarMulFix(252, BASE_H);
++    for (var i = 0; i < 252; i++) {
+         mulH.e[i] <== rBits.out[i];
+     }
+ 
+@@ -322,8 +327,8 @@
+     nullifierHasher.in[0] <== masterSecret;
+     nullifierHasher.in[1] <== domainHash;
+ 
+-    // Num2Bits_strict is the 254-bit decomposition WITH an AliasCheck, so the bits are the
+-    // unique representation of the field element rather than one of two aliases.
++    // Num2Bits_strict is the 255-bit decomposition WITH an AliasCheck (BLS12-381 port of
++    // circomlib's 254-bit one), so the bits are the unique representation of the field element.
+     component nfBits = Num2Bits_strict();
+     nfBits.in <== nullifierHasher.out;
+ 
+@@ -382,7 +387,7 @@
+ // Instantiate with 20 levels (supports ~1M nullifiers) and a 129-bit master secret.
+ //
+ // 129 = FieldOperations.MS_BITS (128) + 1 bit of headroom. It must stay strictly below
+-// log2(ell_jub) ~= 250.60 or the commitment aliases mod ell_jub — see the comment on
++// log2(ell_J) ~= 251.86 or the commitment aliases mod ell_J — see the comment on
+ // BabyJubJubPedersenCommitment. Changing it invalidates the proving/verification keys.
+ //
+ // 8 public inputs: pseudonym, nullifier, commitmentX, commitmentY, registryRoot, challenge, domainHash, sessionNonce

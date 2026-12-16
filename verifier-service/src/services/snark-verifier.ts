@@ -13,11 +13,17 @@
  * 7. domainHash is a public input; the caller must compare it with its own domain (G-11)
  * 
  * Fails closed: without a verification key every proof is rejected (no demo mode).
+ *
+ * R-3: the key must match the PINNED fingerprint VK_SHA256 from configuration (canonical-JSON
+ * SHA-256, wallet-sdk vk-pin). Missing pin, unreadable key or a mismatch → not ready, every proof
+ * rejected, and app.ts refuses to start. Only NODE_ENV=development may run without a pin: it then
+ * trusts the key on disk and prints the hash to pin.
  */
 
 import * as snarkjs from 'snarkjs';
 import * as fs from 'fs';
 import * as path from 'path';
+import { vkHash, parseVkPin } from 'wallet-sdk';
 
 // Circuit file paths
 // verifier-service/circuits/ from both src/services/ (ts-node) and dist/services/ (built).
@@ -63,14 +69,33 @@ export interface VerificationKey {
 /**
  * SNARK Verifier Service
  */
+export interface VkStatus {
+  ready: boolean;
+  /** VK_SHA256 of the key on disk (when it could be read) */
+  vkHash?: string;
+  /** the configured pin, if any */
+  pinned?: string;
+  error?: string;
+}
+
 export class SnarkVerifier {
   private verificationKey: VerificationKey | null = null;
   private circuitId: string = 'halp-auth-v1';
   private circuitReady: boolean = false;
+  private vkStatus: VkStatus = { ready: false };
+  private readonly vkPath: string;
+  private readonly env: NodeJS.ProcessEnv;
   
-  constructor() {
-    // Load verification key from file
+  constructor(opts: { vkPath?: string; env?: NodeJS.ProcessEnv } = {}) {
+    this.vkPath = opts.vkPath ?? VERIFICATION_KEY_PATH;
+    this.env = opts.env ?? process.env;
+    // Load verification key from file and check it against the pin (R-3)
     this.loadVerificationKey();
+  }
+
+  /** Why the verifier is (not) ready: app.ts refuses to start unless ready. */
+  status(): VkStatus {
+    return { ...this.vkStatus };
   }
   
   /**
@@ -235,33 +260,66 @@ export class SnarkVerifier {
   }
   
   /**
-   * Load verification key from configuration
+   * Load the verification key and check it against VK_SHA256 (R-3). Never throws: the result is
+   * in status(); anything but a pinned match leaves the verifier not ready (every proof rejected).
    */
   private loadVerificationKey(): void {
-    console.log('[SnarkVerifier] Loading verification key...');
-    
-    if (fs.existsSync(VERIFICATION_KEY_PATH)) {
-      try {
-        const vkJson = fs.readFileSync(VERIFICATION_KEY_PATH, 'utf-8');
-        this.verificationKey = JSON.parse(vkJson);
-        this.circuitReady = true;
-        console.log('[SnarkVerifier] ✓ Verification key loaded from:', VERIFICATION_KEY_PATH);
-      } catch (error) {
-        console.error('[SnarkVerifier] Failed to parse verification key:', error);
-        this.circuitReady = false;
-      }
-    } else {
-      console.log('[SnarkVerifier] Verification key not found — all proofs will be rejected');
-      console.log(`  Expected: ${VERIFICATION_KEY_PATH}`);
+    const fail = (error: string, extra: Partial<VkStatus> = {}) => {
+      this.verificationKey = null;
       this.circuitReady = false;
+      this.vkStatus = { ready: false, error, ...extra };
+      console.error(`[SnarkVerifier] ✗ ${error} — every proof will be rejected`);
+    };
+    let vk: VerificationKey;
+    let hash: string;
+    try {
+      vk = JSON.parse(fs.readFileSync(this.vkPath, 'utf-8'));
+      hash = vkHash(vk);
+    } catch (e) {
+      return fail(`cannot load a Groth16 verification key from ${this.vkPath}: ${(e as Error).message}`);
     }
+    const raw = this.env.VK_SHA256;
+    if (raw === undefined || raw === '') {
+      if (this.env.NODE_ENV !== 'development') {
+        return fail(`VK_SHA256 is required (the published fingerprint of the trusted verification key; this key is ${hash})`, { vkHash: hash });
+      }
+      console.warn(
+        `!! [SnarkVerifier] VK_SHA256 is not set (NODE_ENV=development): trusting the key on disk.\n` +
+          `!! Pin it with VK_SHA256=${hash}`,
+      );
+      this.verificationKey = vk;
+      this.circuitReady = true;
+      this.vkStatus = { ready: true, vkHash: hash };
+      return;
+    }
+    let pin: string;
+    try {
+      pin = parseVkPin(raw);
+    } catch (e) {
+      return fail((e as Error).message, { vkHash: hash });
+    }
+    if (pin !== hash) {
+      return fail(`verification key ${hash.slice(0, 16)}… does not match the pinned VK_SHA256 ${pin.slice(0, 16)}…`, { vkHash: hash, pinned: pin });
+    }
+    this.verificationKey = vk;
+    this.circuitReady = true;
+    this.vkStatus = { ready: true, vkHash: hash, pinned: pin };
+    console.log(`[SnarkVerifier] ✓ Verification key pinned (VK_SHA256 ${hash.slice(0, 16)}…)`);
   }
   
   /**
    * Set verification key (for testing or dynamic loading)
    */
   setVerificationKey(vk: VerificationKey): void {
+    // R-3: a replacement key must match the pin too (or the dev trust-on-first-use rule).
+    const pin = this.env.VK_SHA256 ? parseVkPin(this.env.VK_SHA256) : undefined;
+    const hash = vkHash(vk);
+    if (pin ? pin !== hash : this.env.NODE_ENV !== 'development') {
+      throw new Error(`setVerificationKey: key ${hash.slice(0, 16)}… is not the pinned verification key`);
+    }
     this.verificationKey = vk;
+    this.circuitReady = true;
+    this.vkStatus = { ready: true, vkHash: hash, ...(pin ? { pinned: pin } : {}) };
   }
 }
 

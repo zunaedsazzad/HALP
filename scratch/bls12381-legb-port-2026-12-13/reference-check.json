@@ -1,0 +1,259 @@
+{
+  "generated": "2026-12-13T06:25:54.325Z",
+  "downloads": {
+    "hadeshash@208b5a164c6a252b137997694d90931b2bb851c5/code/test_vectors.txt": "beeb045c494b6e5268826e1abfe8618d6dc81ff2e3e0e18fa42ba718bee25d5f",
+    "eips.ethereum.org/assets/eip-5988/test/poseidon/test_vectors.txt": "beeb045c494b6e5268826e1abfe8618d6dc81ff2e3e0e18fa42ba718bee25d5f",
+    "byteIdentical": true
+  },
+  "testVectors": {
+    "x5_254_3": {
+      "outputs": 3,
+      "nowEqual": true,
+      "katJsonEqual": true
+    },
+    "x5_254_5": {
+      "outputs": 5,
+      "nowEqual": true,
+      "katJsonEqual": true
+    },
+    "x5_255_3": {
+      "outputs": 3,
+      "nowEqual": true,
+      "katJsonEqual": true
+    },
+    "x5_255_5": {
+      "outputs": 5,
+      "nowEqual": true,
+      "katJsonEqual": true
+    }
+  },
+  "publishedInstances": {
+    "x5_254_3": {
+      "R_P": 57,
+      "constants": 195,
+      "constantsEqual": true,
+      "mdsEqual": true,
+      "digestEqual": true
+    },
+    "x5_254_5": {
+      "R_P": 60,
+      "constants": 340,
+      "constantsEqual": true,
+      "mdsEqual": true,
+      "digestEqual": true
+    },
+    "x5_255_3": {
+      "R_P": 57,
+      "constants": 195,
+      "constantsEqual": true,
+      "mdsEqual": true,
+      "digestEqual": true
+    },
+    "x5_255_5": {
+      "R_P": 60,
+      "constants": 340,
+      "constantsEqual": true,
+      "mdsEqual": true,
+      "digestEqual": true
+    }
+  },
+  "everyWidthMatchesReferenceScript": {
+    "bls12381": {
+      "2": {
+        "R_P": 56,
+        "referenceRP": 56,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "3": {
+        "R_P": 57,
+        "referenceRP": 57,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "4": {
+        "R_P": 56,
+        "referenceRP": 56,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "5": {
+        "R_P": 60,
+        "referenceRP": 60,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "6": {
+        "R_P": 60,
+        "referenceRP": 60,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "7": {
+        "R_P": 63,
+        "referenceRP": 63,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "8": {
+        "R_P": 64,
+        "referenceRP": 64,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "9": {
+        "R_P": 63,
+        "referenceRP": 63,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "10": {
+        "R_P": 60,
+        "referenceRP": 60,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "11": {
+        "R_P": 66,
+        "referenceRP": 66,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "12": {
+        "R_P": 60,
+        "referenceRP": 60,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "13": {
+        "R_P": 65,
+        "referenceRP": 65,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "14": {
+        "R_P": 70,
+        "referenceRP": 70,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "15": {
+        "R_P": 60,
+        "referenceRP": 60,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "16": {
+        "R_P": 64,
+        "referenceRP": 64,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "17": {
+        "R_P": 68,
+        "referenceRP": 68,
+        "digestEqual": true,
+        "matricesSampled": 1
+      }
+    },
+    "bn254": {
+      "2": {
+        "R_P": 56,
+        "referenceRP": 56,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "3": {
+        "R_P": 57,
+        "referenceRP": 57,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "4": {
+        "R_P": 56,
+        "referenceRP": 56,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "5": {
+        "R_P": 60,
+        "referenceRP": 60,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "6": {
+        "R_P": 60,
+        "referenceRP": 60,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "7": {
+        "R_P": 63,
+        "referenceRP": 63,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "8": {
+        "R_P": 64,
+        "referenceRP": 64,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "9": {
+        "R_P": 63,
+        "referenceRP": 63,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "10": {
+        "R_P": 60,
+        "referenceRP": 60,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "11": {
+        "R_P": 66,
+        "referenceRP": 66,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "12": {
+        "R_P": 60,
+        "referenceRP": 60,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "13": {
+        "R_P": 65,
+        "referenceRP": 65,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "14": {
+        "R_P": 70,
+        "referenceRP": 70,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "15": {
+        "R_P": 60,
+        "referenceRP": 60,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "16": {
+        "R_P": 64,
+        "referenceRP": 64,
+        "digestEqual": true,
+        "matricesSampled": 1
+      },
+      "17": {
+        "R_P": 68,
+        "referenceRP": 68,
+        "digestEqual": true,
+        "matricesSampled": 1
+      }
+    }
+  },
+  "allMatch": true
+}

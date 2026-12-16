@@ -10,6 +10,7 @@ import { adminApiKey } from './services/secrets';
 import jwtManager from './services/jwt-manager';
 import { configureStores } from './services/stores';
 import { registrySigningKey } from './services/registry-key';
+import snarkVerifier from './services/snark-verifier';
 
 console.log('\n╔════════════════════════════════════════╗');
 console.log('║   HALP VERIFIER SERVICE STARTING...   ║');
@@ -19,6 +20,7 @@ console.log('╚═════════════════════�
 // (NODE_ENV=development: localhost / random per-process secrets, with loud warnings).
 //   VERIFIER_DOMAIN (G-12) · JWT_SECRET ≥ 32 bytes (G-9) · ADMIN_API_KEY ≥ 32 bytes (G-2)
 //   VERIFIER_REGISTRY_KEY (G-1b) · HALP_DATA_DIR (G-4: challenges, nonces, sessions, revocations)
+//   VK_SHA256 (R-3: the pinned fingerprint of the Groth16 verification key)
 let VERIFIER_DOMAIN: string;
 try {
   VERIFIER_DOMAIN = verifierDomain();
@@ -26,6 +28,9 @@ try {
   adminApiKey();
   registrySigningKey();
   configureStores();
+  // R-3: refuse to start unless the verification key matches the pinned VK_SHA256.
+  const vk = snarkVerifier.status();
+  if (!vk.ready) throw new Error(vk.error ?? 'verification key not ready');
 } catch (e) {
   console.error(`\n✗ ${(e as Error).message}\n`);
   process.exit(1);

@@ -1,0 +1,91 @@
+{
+  "repository": "https://github.com/cfrg/draft-irtf-cfrg-bbs-blind-signatures",
+  "commit": "56e54ddd1385346b1405422106720b5ebf03ec66",
+  "commitDate": "2026-12-04T19:50:44Z",
+  "path": "fixtures/fixture_data/bls12-381-sha-256",
+  "lastChangedBy": [
+    "02ab4628075f8a715977f577847e4a0da73e78bc 2026-11-02 \"Update proof fixtures to fix error in challenge for N = 0 case and to add more trace information for N > 0 cases.\"",
+    "a77dba6dc5fdeccb05e6b689802aefabb0838ee5 2026-11-03 \"Update committed disclosure test vectors to hopefully fix my bugs.\"",
+    "24154822d1c98f3bcbd643ae001245bfb3160408 2026-11-05 \"Update case names in test vectors.\""
+  ],
+  "fetched": "2026-12-09, with the user's OK, from raw.githubusercontent.com at the commit above. Files are byte-for-byte as upstream.",
+  "why": "The proof vectors printed in draft -05 (30 Oct 2026) have wrong challenges (docs/pq-claim.md §5.1). These fixtures were regenerated after -05. Generators, commitments and signatures are identical to -05.",
+  "files": {
+    "bls12-381-sha-256/commit/commit001.json": {
+      "gitBlob": "32ab7be00ab8f72733b04b0ffdac21293cd2335c",
+      "sha256": "f22ec55c57c98cee19c086ccd33d38877d9cb707968e5a898376ee1b66bbac19"
+    },
+    "bls12-381-sha-256/commit/commit002.json": {
+      "gitBlob": "a149266ade5a7d42086240bad44e13af4678c70b",
+      "sha256": "8941158f55b367266f87a9e72233d2e3844f59f58613b982723b75dc6abbec4c"
+    },
+    "bls12-381-sha-256/generators.json": {
+      "gitBlob": "c6eb44198a9d1a4edd147a16614c2785e9b35c99",
+      "sha256": "5e914f21a9af4be3123be31502160e242d0d75138f5fba5c8aaa7e652173c671"
+    },
+    "bls12-381-sha-256/proof/proof001.json": {
+      "gitBlob": "6be384d690f78bd6b477c209a21fa98bc5f1bece",
+      "sha256": "1d235bae7e8818ecd9971de47dd40e2b27d5163208e18ad15a3c3174308dd7cc"
+    },
+    "bls12-381-sha-256/proof/proof002.json": {
+      "gitBlob": "6a8ca19818e41eecdaed73aee360229f7f015cab",
+      "sha256": "ed158ca96517dd95cac95cfd867587976999417958d58dfd964b9b326b70740f"
+    },
+    "bls12-381-sha-256/proof/proof003.json": {
+      "gitBlob": "5e4a020965507d6d83d53962443eaad61c46d960",
+      "sha256": "35319890570bfa687bd207bbee2af8be4fdf40c2d4d19c187c468ebca06c0739"
+    },
+    "bls12-381-sha-256/proof/proof004.json": {
+      "gitBlob": "8002c5ab74e180c574867a0aa67360eed2654c41",
+      "sha256": "c6570c57f4ceecd7264c1162329851a24be27236f2aada9b2b36808e236f9905"
+    },
+    "bls12-381-sha-256/proof/proof005.json": {
+      "gitBlob": "18edf8a3f50c0f68396d9697f2d8416ade5ef16e",
+      "sha256": "50d88277e12e97b935e49fb7d6229e207de8804ef1e46664d56dd36fc377b901"
+    },
+    "bls12-381-sha-256/proof/proof006.json": {
+      "gitBlob": "72770a73e2a95c332c2594e7bbece7485894bc94",
+      "sha256": "4fda7be17316bc54c0b5d342240a209b050e5bdceab1ec92b3da6273b8f31274"
+    },
+    "bls12-381-sha-256/proof/proof007.json": {
+      "gitBlob": "1e3f248915940e049a1fdcc1d624834d56f8b586",
+      "sha256": "8aa53108acaeea743647ac0ac68cba565709a6bfa1e74fabf13ef26e17a3e98d"
+    },
+    "bls12-381-sha-256/proof/proof008.json": {
+      "gitBlob": "0414bb698bac2164db5f9bffe48f67b39e310728",
+      "sha256": "684115e2f70107bfcc0ca424fd85f33b148d97c69e3e5ff6ecda9f9d17d4f987"
+    },
+    "bls12-381-sha-256/proof/proof009.json": {
+      "gitBlob": "ccacddc70fe7905fbaa873ade7ca5c007c236cee",
+      "sha256": "1f7e4baaf4f1b103f1220aada2eef7ae92d643b7b9a6a0a9b0937457266b0e9b"
+    },
+    "bls12-381-sha-256/proof/proof010.json": {
+      "gitBlob": "2561b3428ab387a29438e249e67e31f915e03744",
+      "sha256": "927cf5069f1706e3e611dbf5cb1303f221507015ad959963a4d2935b0db0795b"
+    },
+    "bls12-381-sha-256/proof/proof011.json": {
+      "gitBlob": "e60bd16975fcace7753ecb71495ef927fd7533a2",
+      "sha256": "cb45f642d8f9903c5b0b18e27da1f6be3a909a9368e78156b90d19abca2bfa75"
+    },
+    "bls12-381-sha-256/signature/signature001.json": {
+      "gitBlob": "8393bbd2b5df16b8c74b21e44770427c579bd9b4",
+      "sha256": "845df58c51aa851b6b3c4f648f24dc823f4e118663b105c08f225e168b4d5589"
+    },
+    "bls12-381-sha-256/signature/signature002.json": {
+      "gitBlob": "b645df6afadb56c284aa81edfda5cd810928e30d",
+      "sha256": "6de421e99ff56843d4cd1c73d0d2fd55ccd52a481ae5e44795f6cbd959987d01"
+    },
+    "bls12-381-sha-256/signature/signature003.json": {
+      "gitBlob": "168c073dfe1772a0358353005b48ca275f4560c2",
+      "sha256": "79eb1825a23b34edbf2db1cd3c89016a7fa9f29e59d85228315a01ec466e01ae"
+    },
+    "bls12-381-sha-256/signature/signature004.json": {
+      "gitBlob": "ab8cc6ef14ce67f8810869ffc676a846d6a8e204",
+      "sha256": "26156c82abe20fb4f881f151bef7e7671642c23d947577075e93ab08a4c455fb"
+    },
+    "bls12-381-sha-256/signature/signature005.json": {
+      "gitBlob": "87644fb32f415f77d50251315c1fdbf8c1a4e275",
+      "sha256": "acab6a89bd53218804416d163ef982fbfdefae067b3cb6496a7be153eb9b8259"
+    }
+  }
+}

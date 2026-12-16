@@ -200,7 +200,7 @@ console.log('\n=== Positive controls: the extractor must catch injected nonce re
   const { input, pk } = buildInput([]);
   const shared = cg._internals.randBits(PARAMS.t + PARAMS.lc + PARAMS.ls);
   const pkg = proveAuthHooked(input, (st, rhoMs) => { st.reps[0].kMs = rhoMs; }, shared);
-  assert.equal(ao.verifyAuth(pk, pkg, CTX).ok, true, 'PC1 package still verifies (the bug is invisible to the verifier)');
+  assert.equal(ao.verifyAuth(pk, pkg, CTX, { commitmentX: pkg.commitmentX, commitmentY: pkg.commitmentY }).ok, true, 'PC1 package still verifies (the bug is invisible to the verifier)');
   const h = hits(attack(serializePublic(pkg), pk), input.ms);
   assert.ok(h.some((s) => s.startsWith('ms via (sMs−z0)')), `PC1 should recover ms, got ${h}`);
   ok(`ρ_ms = k_ms,0 → proof still verifies, ms recovered (${h.filter((s) => s.startsWith('ms')).length} relation(s))`);
@@ -208,7 +208,7 @@ console.log('\n=== Positive controls: the extractor must catch injected nonce re
   // PC2: rep 1 reuses rep 0's k_ms.
   const { input: in2, pk: pk2 } = buildInput([]);
   const pkg2 = proveAuthHooked(in2, (st) => { st.reps[1].kMs = st.reps[0].kMs; });
-  assert.equal(ao.verifyAuth(pk2, pkg2, CTX).ok, true, 'PC2 package still verifies');
+  assert.equal(ao.verifyAuth(pk2, pkg2, CTX, { commitmentX: pkg2.commitmentX, commitmentY: pkg2.commitmentY }).ok, true, 'PC2 package still verifies');
   const h2 = hits(attack(serializePublic(pkg2), pk2), in2.ms);
   assert.ok(h2.some((s) => s.startsWith('ms via (z0−z1)')), `PC2 should recover ms, got ${h2}`);
   ok('k_ms,1 = k_ms,0 → ms recovered from (z0−z1)/(c0−c1)');
@@ -229,7 +229,7 @@ console.log(`\n=== Real prover: ${N} logins, every relation, must recover nothin
   for (let n = 0; n < N; n++) {
     const { input, pk } = buildInput(n % 2 ? [1] : []);
     const pkg = ao.proveAuth(input);
-    assert.equal(ao.verifyAuth(pk, pkg, CTX).ok, true, 'real package verifies');
+    assert.equal(ao.verifyAuth(pk, pkg, CTX, { commitmentX: pkg.commitmentX, commitmentY: pkg.commitmentY }).ok, true, 'real package verifies');
     const wire = serializePublic(pkg);
     assert.ok(!wire.includes(ao.snarkLegBInputs(pkg).blindingFactor), 'r is not on the wire');
     const cand = attack(wire, pk);

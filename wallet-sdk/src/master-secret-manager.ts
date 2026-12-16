@@ -1,10 +1,10 @@
 /**
  * Master Secret Manager
- * Manages generation, storage, and retrieval of master secrets
- * Provides pseudonym derivation for privacy-preserving credential issuance
+ * Manages generation, storage, and retrieval of master secrets.
+ * (Plan Phase 1c: the legacy G1 "base pseudonym" is no longer derived or stored.)
  */
 
-import { FieldOperations, G1Operations, HashOperations, CryptoUtils } from './crypto-utils';
+import { FieldOperations } from './crypto-utils';
 
 import { createCipheriv, createDecipheriv, randomBytes, createHash, scrypt as scryptCb } from 'crypto';
 
@@ -76,7 +76,9 @@ function defaultKeyStore(env: NodeJS.ProcessEnv): KeyStore | null {
 }
 
 export interface MasterSecretMetadata {
-  pseudonym: string; // Hex-encoded public pseudonym
+  // Plan Phase 1c: the `pseudonym` field (a G1 point H(ms)·G1) is gone. Blobs written before
+  // keep it inside their authenticated metadata; it is ignored on read and dropped on re-wrap,
+  // import and export (see withoutLegacy).
   /**
    * Bit bound of the stored secret. Secrets minted before the 128-bit bound have no
    * `msBits` and are rejected on retrieval: they are out of range for Leg C, and their
@@ -87,9 +89,11 @@ export interface MasterSecretMetadata {
   version: number;
 }
 
-export interface PseudonymData {
-  pseudonym: Uint8Array;
-  context: string;
+/** Drop fields older builds stored in the metadata (the G1 `pseudonym`). */
+function withoutLegacy<T extends object | null | undefined>(m: T): T {
+  if (!m || typeof m !== 'object' || !('pseudonym' in m)) return m;
+  const { pseudonym: _legacy, ...rest } = m as Record<string, unknown>;
+  return rest as T;
 }
 
 const aad = (did: string, metadataJson: string) => Buffer.from(`halp-ms-v2|${did}|${metadataJson}`, 'utf8');
@@ -186,7 +190,7 @@ class SecureStorage {
     FieldOperations.assertMasterSecret(ms, 'SecureStorage.getMasterSecret');
     if (data.version === 1) {
       console.warn(`[MasterSecretManager] migrated the master secret of ${holderDid} from the v1 (constant-key) format`);
-      await this.storeMasterSecret(holderDid, ms, { ...metadata, version: STORAGE_VERSION });
+      await this.storeMasterSecret(holderDid, ms, { ...withoutLegacy(metadata), version: STORAGE_VERSION });
     }
     return ms;
   }
@@ -195,7 +199,7 @@ class SecureStorage {
     const stored = await this.keys().getPassword(SERVICE_NAME, `ms:${holderDid}`);
     if (!stored) return null;
     const data = JSON.parse(stored);
-    return typeof data.metadata === 'string' ? JSON.parse(data.metadata) : data.metadata;
+    return withoutLegacy(typeof data.metadata === 'string' ? JSON.parse(data.metadata) : data.metadata);
   }
 
   async deleteMasterSecret(holderDid: string): Promise<boolean> {
@@ -268,7 +272,7 @@ export class MasterSecretManager {
     if (!opts.overwrite && (await this.storage.getMetadata(e.did))) {
       throw new MasterSecretStorageError('a master secret already exists for this DID (pass { overwrite: true } to replace it)');
     }
-    const metadata: MasterSecretMetadata = { ...e.metadata, msBits: FieldOperations.MS_BITS, version: STORAGE_VERSION };
+    const metadata: MasterSecretMetadata = { ...withoutLegacy(e.metadata), msBits: FieldOperations.MS_BITS, version: STORAGE_VERSION };
     await this.storage.storeMasterSecret(e.did, ms, metadata);
     return metadata;
   }
@@ -299,27 +303,13 @@ export class MasterSecretManager {
     console.log('  ✓ Master secret generated (never exposed)');
     console.log(`  Bit length: ${masterSecret.toString(2).length} bits (bound: 2^${FieldOperations.MS_BITS})\n`);
 
-    console.log('Step 2: Deriving base pseudonym using elliptic curve');
-    console.log('  Formula: Nym = G1^k,  k = H("HALP_NYM_KEY_V1" ‖ ms) mod r');
-    console.log('  Purpose: Public commitment to secret, enables unlinkable pseudonyms');
-    // NOT G1^ms. `ms` is only 128 bits, and a published ms·G would fall to Pollard
-    // kangaroo in ~2^64 operations; the hashed key is uniform over the full scalar
-    // field. See G1Operations.deriveNymKey.
-    const pseudonymPoint = G1Operations.derivePseudonym(masterSecret, '');
-    const pseudonymBytes = G1Operations.serialize(pseudonymPoint);
-    const pseudonymHex = CryptoUtils.bytesToHex(pseudonymBytes);
-    console.log(`  ✓ Base pseudonym computed`);
-    console.log(`  Pseudonym (hex): ${pseudonymHex.substring(0, 32)}...`);
-    console.log(`  Length: ${pseudonymBytes.length} bytes\n`);
-
     const metadata: MasterSecretMetadata = {
-      pseudonym: pseudonymHex,
       msBits: FieldOperations.MS_BITS,
       createdAt: Date.now(),
       version: STORAGE_VERSION
     };
     
-    console.log('Step 3: Encrypting and storing in OS keychain');
+    console.log('Step 2: Encrypting and storing in OS keychain');
     console.log('  Encryption: AES-256-GCM');
     console.log('  Storage: System keychain (keytar)');
     console.log(`  Account: ${holderDid}`);
@@ -330,80 +320,10 @@ export class MasterSecretManager {
     console.log('═══════════════════════════════════════════════════════════');
     console.log('✅ MASTER SECRET GENERATION COMPLETE');
     console.log(`   Holder DID: ${holderDid}`);
-    console.log(`   Base Pseudonym: ${metadata.pseudonym.substring(0, 16)}...`);
     console.log(`   Created: ${new Date(metadata.createdAt).toISOString()}`);
     console.log('═══════════════════════════════════════════════════════════\n');
     
     return metadata;
-  }
-
-  /**
-   * Derive context-specific pseudonym for unlinkability
-   * Different contexts produce unlinkable pseudonyms
-   * 
-   * @param holderDid - Holder's DID
-   * @param context - Context string (e.g., "credential:UniversityDegree")
-   * @returns Context-specific pseudonym
-   */
-  async deriveContextPseudonym(holderDid: string, context: string): Promise<PseudonymData> {
-    console.log('\n╔═══════════════════════════════════════════════════════════╗');
-    console.log('║     CONTEXT-SPECIFIC PSEUDONYM DERIVATION (Demo)        ║');
-    console.log('╚═══════════════════════════════════════════════════════════╝');
-    console.log('\n[Teacher Demo] Unlinkable Pseudonym Generation\n');
-    
-    console.log('Step 1: Retrieving master secret from secure storage');
-    console.log(`  Holder DID: ${holderDid}`);
-    const masterSecret = await this.storage.getMasterSecret(holderDid);
-    
-    if (!masterSecret) {
-      throw new Error('Master secret not found for this DID. Generate one first.');
-    }
-    console.log('  ✓ Master secret retrieved (encrypted in keychain)\n');
-
-    console.log('Step 2: Generating context-specific curve generator');
-    console.log(`  Context: "${context}"`);
-    console.log('  Algorithm: Hash-to-Curve (BLS12-381 G1)');
-    console.log(`  Hash input: "BBS_PSEUDONYM_${context}"`);
-    console.log('  ✓ Context generator computed\n');
-
-    console.log('Step 3: Computing context-specific pseudonym');
-    console.log('  Formula: Nym_context = G_context^k_context');
-    console.log('           k_context = H("HALP_NYM_KEY_V1" ‖ ms ‖ context) mod r');
-    console.log('  Property: Different contexts yield unlinkable pseudonyms');
-    // A PER-CONTEXT exponent, not the shared `ms`. Sharing one exponent across contexts
-    // is not directly linkable on BLS12-381 (that is co-DDH, and hard here), but it
-    // makes unlinkability depend on that assumption and lets one leaked G2 witness of
-    // the exponent confirm every context at once. Independent keys remove both.
-    const pseudonymPoint = G1Operations.derivePseudonym(masterSecret, context);
-    const pseudonym = G1Operations.serialize(pseudonymPoint);
-    const pseudonymHex = CryptoUtils.bytesToHex(pseudonym);
-    console.log('  ✓ Pseudonym computed\n');
-    
-    console.log('═══════════════════════════════════════════════════════════');
-    console.log('✅ CONTEXT PSEUDONYM DERIVED');
-    console.log(`   Context: ${context}`);
-    console.log(`   Pseudonym (hex): ${pseudonymHex.substring(0, 32)}...`);
-    console.log(`   Full length: ${pseudonym.length} bytes`);
-    console.log('   Unlinkability: ✓ (cannot link to other contexts)');
-    console.log('═══════════════════════════════════════════════════════════\n');
-    
-    return {
-      pseudonym,
-      context
-    };
-  }
-
-  /**
-   * Get base pseudonym (derived from master secret)
-   */
-  async getBasePseudonym(holderDid: string): Promise<Uint8Array> {
-    const metadata = await this.storage.getMetadata(holderDid);
-    
-    if (!metadata) {
-      throw new Error('Master secret not found for this DID');
-    }
-    
-    return CryptoUtils.hexToBytes(metadata.pseudonym);
   }
 
   /**

@@ -1,0 +1,1159 @@
+{
+  "_source": {
+    "draft": "draft-irtf-cfrg-bbs-per-verifier-linkability-05 (16 Nov 2026)",
+    "ciphersuite": "BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_ with api_id = ciphersuite_id || \"H2G_HM2S_PSEUDONYM_\"",
+    "copiedFrom": "the draft text, https://www.ietf.org/archive/id/draft-irtf-cfrg-bbs-per-verifier-linkability-05.txt (no fixture files were downloaded)",
+    "sections": "13.1.1 (generators), 13.1.2 (blind generators), 13.1.3 (committed disclosure generators), 13.1.4 (commitments with nym), 13.1.5 (signatures with nym), 13.1.6 (proofs with pseudonym)",
+    "encoding": "All values are hex strings, as printed (scalars are big-endian, no 0x). Values the draft wraps over several lines are joined. Some scalars are printed with leading zeros dropped (63 hex digits); read every scalar as an integer. Messages are [flag, hex] pairs with flag HASH or RAW. Disclosure lists are in index order. L is the number of signer messages, as printed.",
+    "labels": "The draft labels the generators H_0..H_9 and J_0..J_5; in its algorithms they are H_1..H_L and J_1..J_M. The blind-generator section prints the blind Q as \"Q1\"; it is stored as blindGenerators.Q2 (Q_2 in the Blind draft). Signature cases name their commitment case with commitment, except 13.1.5.7, which carries its own commitment inputs inline. Proof cases name their signature case with basedOn (the draft's \"Based on signature: nymSignatureNNN.json\"); their signerPublicKey and header equal that signature's and are left out.",
+    "randomness": "Commitments use the mocked random scalars of BBS -15 section 8.1 with commitment.mock (seed as ASCII bytes), count M + N + 2 = (proverBlind, s_tilde, m_tildes). Proofs use proof.mock, count 5 + U + 2 * (committed disclosures). Both mock DSTs carry the BBS api_id (H2G_HM2S_), not the PSEUDONYM one, as printed. The proof traces' random scalars, Abar, Bbar, D, challenge, C_i and C~_i are left out (they are the mocked output or bytes inside the proof); T1, T2, Ut and domain are kept.",
+    "transfer": "Copied in four parts, each checked against a SHA-256 taken from the draft text in the browser; whole-object SHA-256 before adding this block: bb8a68fb9097e70975e807d73afca1af6d3e97a6d96b165d067f85b7bdab4a98",
+    "compactSha256": "a7d409775cfce971cb47891f49eaccf46dbdeb022cfa561c33bfeb2ab0156a12 (JSON.stringify of every field except _source)"
+  },
+  "generators": {
+    "api_id": "BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_H2G_HM2S_PSEUDONYM_",
+    "P1": "a8ce256102840821a3e94ea9025e4662b205762f9776b3a766c872b948f1fd225e7c59698588e70d11406d161b4e28c9",
+    "Q1": "a87fa55cfc29d0d0ef43b7816018c6162b9c4a5ddd5239ed24d9799f8e105c267d81ccb22f6379853c4070c28c71f13c",
+    "H": [
+      "8c6de69580b83b7c6d773857ae64b4495955eb06e67ebc5855af89c72cd8d9bea9fd7f71eca20c6a3388dfa67b1e7ccf",
+      "aed1785c1c00d00893413e5011ecdc98706958a2ccf175be8a42afa56ef19c86ca6c14afe7e74a72596704fe34b6611d",
+      "b5b5142c6314a918882439b634adb926cf42a55da2962865bcf09fe746554851ae075d9a4a03add64a0bec997eb708a8",
+      "b54f25df3ba79539da4ceb375522625518590eebd52211d40cf1083f8a9e8c1bb19212f1f31711fd333678002a362830",
+      "8fcb548cd1e5cddba514a7f90e3b0ebd00bd82bd66158f70cc7fffdb09f14ac8fc56ef9587cc41a82614533444494e75",
+      "94a1d50478150c469711ccd09fa4544a590a1903f16445a4a5bc0ab639f1a408580f2464972198d128f1bb4a4fa41b0b",
+      "b36ceb6c0cc0850fd3a2e64fa534a1c15566f99688ec6134c5223a33de83ce5534d43c0973a2769ce887d5bac8481519",
+      "a4e6dff6038ab2e8265d9c177d110c742bc97f3a32bd70123ecd67176181b2068a0ae8323db6e061e4d8e62db6f283ad",
+      "90977c482711c97318d1e4c4205308847727ca7dbf3ca7d1c55f1906aeca21aae22b7f43e73feae41c9a9be75319015d",
+      "a435ee46442dd320426a1eb163176154bb144a7f829900d0e14ec7c28d882572acc1b4f670ef7cf5b41a4bea2efae6c6"
+    ]
+  },
+  "blindGenerators": {
+    "api_id": "BLIND_BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_H2G_HM2S_PSEUDONYM_",
+    "Q2": "a264ef107598f1caaeb323b65164bcea80e88814810efc61ea27412e879c7cb9344b1b513118d3cf5c79bfa81268ef36",
+    "J": [
+      "8af923aaeaad46bf889049b2e5de19ff17778343114e589d716cde6eaa553c9e54fd6805afb244e445be2939ac789b35",
+      "aa6c94da21fafb4cd604029cf599df139aa88ca1cf3676fb7da1e12ec6a8dc83c3d7fdbf33a79e760d810c4fbac37f6a",
+      "8f65ebef29b60b81447821ea2d5a201d339b0c092021bd71eeee2d1f39d4972d3688c98c21831490583285c12f6da579",
+      "b94e4549a9ecbec9b83c004d86649f0aa6510ba292a2e68d982e79ad4de0e5bd2972313a95170f4c5881d7a5b790c205",
+      "a1d1d4460ee7475aa66fcd4c803b11cef74a75b9d4bfe9924de20434e01f35707855299c9d4ead6af5b93f57d9392d56",
+      "8852ab63577b0a382df12320c5fc900bce57680d47e371ced873399bd9c5adc793ee890a919fb9c293e55acb4ab0312b"
+    ]
+  },
+  "comDisGenerators": {
+    "api_id": "COM_DIS_BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_H2G_HM2S_PSEUDONYM_",
+    "Y0": "8766fa9730e51e687c3490b728ac3907ef35f30341cf023f343aef296bac41a79e89ce6600e7e2cb405a4a498acbe772",
+    "Y1": "8ba2574a981c885efb0561afc35c5b065550c2f39b57ed269d37aecc5ccf54a8a9e71af538f3bc3e090af497b3be62dd"
+  },
+  "commitment": {
+    "mock": {
+      "seed": "3.141592653589793238462643383279",
+      "dst": "BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_H2G_HM2S_COMMIT_MOCK_RANDOM_SCALARS_DST_"
+    },
+    "cases": [
+      {
+        "case": "13.1.4.1",
+        "title": "Valid Zero Blind Messages, One Prover Nym Commitment with Proof",
+        "blindMessages": [],
+        "proverNyms": [
+          "6830ea571e9fca0194d9ebd5c571369d8b81655afe0bbb9c6f5efe934f699418"
+        ],
+        "proverBlind": "3ba0a2583bc7229fa9f2ae3a6697091032947c3a48f302b7fd2b08ca9d193041",
+        "s_tilde": "3a3b481c984f4396a13b1f65368aa393d08455fbfd351ab80f593aa5de8b4b1d",
+        "m_tildes": [
+          "5e82a40ae25e65fb04d7722f36ecd62fa4f07c8815e74f0a14a7e0a6547a36ce"
+        ],
+        "commitmentWithProof": "b989fc492e2047f602504eb3e236c0acb04224c77ad0d4cbd31c887b9eb05a1f27d7acfb266fe0ae062914bfa060984c5c2ac3247080eb71fefc7e9622ffae372425a699a298ba991a0bc5c6a3d9211347d0ce98d5c0550667269df1fb81f8fa30c07d4917c7c0786411ee5c05b00b9d501d3f8e244b860b7b11140cddc9787a3ab54ec7fd0a8950dae339f396f2641b"
+      },
+      {
+        "case": "13.1.4.2",
+        "title": "Valid Multiple Blind Messages, One Prover Nym Commitment with Proof",
+        "blindMessages": [
+          [
+            "HASH",
+            "5982967821da3c5983496214df36aa5e58de6fa25314af4cf4c00400779f08c3"
+          ],
+          [
+            "HASH",
+            "a75d8b634891af92282cc81a675972d1929d3149863c1fc0"
+          ],
+          [
+            "HASH",
+            "835889a40744813a892eff9deb1edaeb"
+          ],
+          [
+            "HASH",
+            "e1ca9729410dc6ba"
+          ],
+          [
+            "HASH",
+            ""
+          ]
+        ],
+        "proverNyms": [
+          "6830ea571e9fca0194d9ebd5c571369d8b81655afe0bbb9c6f5efe934f699418"
+        ],
+        "proverBlind": "15494ae70742a6a4f420106c79ee405c138557385f3f6f7256449d147ebf22b8",
+        "s_tilde": "691b0c56dff95cd15fc221a7d66ec71742fa8161a435ac51ffaa0f593b05989a",
+        "m_tildes": [
+          "2df678f035e3b5c2628d40645c3b53d30b77b992b4d1663aa313892d08a78e85",
+          "2c0add8de9779bf9e3ba6ef2a863cec5e0375b66c44d326f301914eb73cabb46",
+          "57ea3273104c990cba7c65f88c766b013c326857be408a55fefea46c71f51a48",
+          "4ffdcbebe564f0aeac3e40c58cc42964b1948b581671070f85bf003ba61caafe",
+          "19fbc9539129d0fe065c6a19d2df1588207232d163e098f127b270c3ad25fa08",
+          "682afdc2c093d95b88e5e145514744d9a254cace1ecd92f20cde388da9adc20f"
+        ],
+        "commitmentWithProof": "99efccc0ccd91efabb8821ee33edacb823b1dd999682aaa54f38a9c4585e7e7aa746357b2842d38c008f6d732dd501c70eed41caf3eafdd4bb6151ce2c0289401c7d13381e7db90137d7aa2a64224aa2499a4548b2654481a2f0dd16d799116fe41db7b7a5c3ae8b1c64bef6a89a46f5040a5178d2e1126f7f35189f0f6cea3803e679ce92eff73856b164425ac4ff8405a934f65ada8ccbe21558ab66db113662ea17ce0c9aa0280db20dcf79301c61269ddfdbdcc22025b85f7089c4ebebc224a938b745daae833ac4698d9d32bfa8382b4bbb2679ae232d2f6e8e19239e6ea919665ea736b45a61bbd0e4f4d7431f3038c3db25833b9a0cc1a7709419ac241fb6f02ee13e51101743f1983d3fa69b5d344b984c48a265ee6a7b0df8450004ceec7c1997b859be16af624e3da2cf44"
+      },
+      {
+        "case": "13.1.4.3",
+        "title": "Valid Zero Blind Messages, Ten Prover Nyms Commitment with Proof",
+        "blindMessages": [],
+        "proverNyms": [
+          "359a3ff97fe4554a128ccca9e4940d72776324148625064ed7f8c9e076267872",
+          "31a3eef9c4f64660fd3cf4b5415c5664b0428fbb1a67e55a15fb64f679052dce",
+          "27e4799055e7fb866ebf33d0015d969595893b8a32f697cd3ad8fb4eae2789b3",
+          "4fdf6edd605a5739ab0f3c3c270c1cf3966a3dd4612a3938e65df46a943684b9",
+          "49b977366fa3dfa3bb3b69b9339c72e07696d9d82542c040c839cf981cea751",
+          "fda4e24ef0b8710c6a1d05ee860e78d46acc906fecc88e5e8e51ca70add646b",
+          "3802c1b3aa27dbe7961c0da5556979e7237bd140b697bc0e61e8a016a3d3c781",
+          "3aaf0f90d978d84e92ba9fd32e4997f30ae489417af921f2d21550f4dbacf1ca",
+          "667c5e1643f0f5df65bdb35fa401f1c3bed45fe91f1e26f430dd44b8bbef6a4b",
+          "2c66ff30503ed03a9571dedb5e5a301aeb0d9f02294fb875554f7f4af04397c8"
+        ],
+        "proverBlind": "34f0399aad9d70410e368a37d7d1c8e70b9a788d0d6093191f5a266ea75c5645",
+        "s_tilde": "3b97f8882a6b1d811df04acba4df3bc51afec85b753a0d2fcc0a6ae40d37b07d",
+        "m_tildes": [
+          "2fce76c7fdc66ccfbdb5284994067edac8d304fcb8fd96bbaff7d5ec0684a9d5",
+          "6f1ba4854341795a1b5fa472a0584e78685f917a2efa35e6c6ac32c9aef3ad83",
+          "22a6a7e4dc34c47452534c0425814d24ef960a56f10402adae14307b03623f20",
+          "2d57bc30f8bc310060f6f568abb0fea3b137fadebe8060a6cc66777d5f0dd096",
+          "05273b40cfb0b20f50ce81a9fd178dfcd6d60ca5d24f1b3bb1b7b70c49658baa",
+          "2f99b52bd9996b2e785601265fa206b507ceadb9ca13a8dfdcca5e2cb69e1eda",
+          "41429428e3f7b74dec71d4f28099c8ae70f102b7198e7dd592140553d5d0bef1",
+          "67eed19ba551c01b3656c814a6ea27e1af3ea62808b28159d1e30139501b5aad",
+          "086935deae886e2416da7573f25022d7f5992b74542b697b9e55c8fe3fdc5fc7",
+          "729c06b84e0adc38ab1cb1bac54b93a8bbb32f3674834b1124e0ca67eb164456"
+        ],
+        "commitmentWithProof": "83d5f3f2f5367a48ebe534215bf9b76a632b3ac271556c172e0dc02c6171f263ecc9fc2b88254d130138214f22341cb11e4b1fef3a435cc3c8670bdde2f6be330c8ca1d055fd438b186294cbd933ea984f89bb721ba94eaab2079300606f0bd247e572e2e7d17651776a126490e9899f5e18410f24a1fb3e30676ecd93a1a9be221501b46154e8dd69e41cceacbd835f5a8ee3a663ef7f54bbd7256329cd7b120b1c8b79b535e3056cc423a78ddc68d048fde63c101d395ad7cfb1f1fdf2a9784e9ceafaae3f4a494b34429454b5801122a3cfec42cca7a257da0522167cd2bfb8c0fff3648a464b823ecd5ccc121c8f3e2d327d4302770dc7b51b23073595fc12a14255816566e0d86b0411d517459110dca39dd3829f662cafaff2b84acda030925c6cb5b628740813d6128578274553170651b33bb6b3a008e9f05bc5c240d6acd55b7bd8149157e9b48257230ae53530cd27bda98884fe767696cd9718d213e3f227993af64a1c4a8d2f80d6e2de66462aedc2b9a861413f311a1a8c620b21af703d9beb2ee5ecce75d4fbe56c85728dce09b1f3a16bc1093e2b81235bcc9cc3b4464eb8c60b644657f98b2d73bf"
+      },
+      {
+        "case": "13.1.4.4",
+        "title": "Valid Multiple Blind Messages, Ten Prover Nyms Commitment with Proof",
+        "blindMessages": [
+          [
+            "HASH",
+            "5982967821da3c5983496214df36aa5e58de6fa25314af4cf4c00400779f08c3"
+          ],
+          [
+            "HASH",
+            "a75d8b634891af92282cc81a675972d1929d3149863c1fc0"
+          ],
+          [
+            "HASH",
+            "835889a40744813a892eff9deb1edaeb"
+          ],
+          [
+            "HASH",
+            "e1ca9729410dc6ba"
+          ],
+          [
+            "HASH",
+            ""
+          ]
+        ],
+        "proverNyms": [
+          "359a3ff97fe4554a128ccca9e4940d72776324148625064ed7f8c9e076267872",
+          "31a3eef9c4f64660fd3cf4b5415c5664b0428fbb1a67e55a15fb64f679052dce",
+          "27e4799055e7fb866ebf33d0015d969595893b8a32f697cd3ad8fb4eae2789b3",
+          "4fdf6edd605a5739ab0f3c3c270c1cf3966a3dd4612a3938e65df46a943684b9",
+          "49b977366fa3dfa3bb3b69b9339c72e07696d9d82542c040c839cf981cea751",
+          "fda4e24ef0b8710c6a1d05ee860e78d46acc906fecc88e5e8e51ca70add646b",
+          "3802c1b3aa27dbe7961c0da5556979e7237bd140b697bc0e61e8a016a3d3c781",
+          "3aaf0f90d978d84e92ba9fd32e4997f30ae489417af921f2d21550f4dbacf1ca",
+          "667c5e1643f0f5df65bdb35fa401f1c3bed45fe91f1e26f430dd44b8bbef6a4b",
+          "2c66ff30503ed03a9571dedb5e5a301aeb0d9f02294fb875554f7f4af04397c8"
+        ],
+        "proverBlind": "4068c9f3e1b9e0f64be76b454501f7c63ac206e8c71fe1dc5b9e14e50a718b07",
+        "s_tilde": "70ddf5f833ea8c451ab0575c25f18fa016264f3a2f8110332e9090033d1af3d1",
+        "m_tildes": [
+          "3dacd6ad54ae507a70a95982dfc5a5d9881152eff78d997066a3b1aadc26fee7",
+          "2034d9eba3bec2f0fb37cf6b099316d3b62604bf6131b7af586f683a171fb931",
+          "5231035aa8c033c8558217ae4d06910eeafe2c598e6b2caf0454e4cc6a9e0c16",
+          "52ce67adfe12ddf40cd5aa9568b1a972131821186662a3fe103e64251340a804",
+          "6f01f109415afbd96fc398a11af5cbb6c3bd83fb3f7fbd260f7d943e0e655b27",
+          "2e44e1fe789834d2cd9c5a7e5c4232b6bf3a94418ae3f083432d1977cef671a1",
+          "29e4f94856181a3002dbe883d00b693a9626cbd047a7349fc0bfc8861664a994",
+          "325c5381feafcc5e3321f86df84f48c8ed16e56e7f6c0979c8c87f63001ca985",
+          "5334aec4e6377906a891cffc765dab05732e98b878ed0588d880ce07de1e28de",
+          "4bf070e709788d6781987d171eb39b656f3c83cfc0e392cbd61870a35f3ab688",
+          "18733256ef13b6fa0782b5aed0763d0c4fe51711573779cf2c72269947b57022",
+          "3e63d948c67a16e756d26f4b345db09f9efa2199470d26757b0894dfd8270e86",
+          "468225d50f50d5f47a1e563a579dc4095d515bf7cbd864e82ac673daf68bf31f",
+          "2cfb81c8b053f6ad64e24337abe9355604dbec8fdf81f729125ae3da90fdece5",
+          "2f7134a410f5c05b1ea6ef8705ab24c39ecf5d6e899abcf5aa6c408f51c76f33"
+        ],
+        "commitmentWithProof": "b795ef403f8144708b55eddec82463846f7682027e151375fd5186a71d07fdf9356d9681308b07e4633e942f3e1a83375b1e134319b0827669153ea4f6fcac3e2bf16c60ced2c8d253712533871bdca73d5b0054d9d2a7e71b2c9c7cb70cf051aed61c756f11858d23f8c31c77a97721623828e723c3aa302d62d5b6e440f7309f821fefc676ab79c6cb8b8c2294c54a0800a82bf4b7f0414f01f5e06c3aae9cd754c792736cf8b4fbf00e268d07ef4c40ecb02f29fa9192a613c9ec5e6863e6e6f4efe7d3c6019ac8f51783b0d7f52707931ac3545e1c9d78f323c3f6f0216f70bf5b64e55098192f35838d0b2d492c5da4b219bed0d31f84f313d77bfa118b3ead6fb458c85468c3e3a030e1ba7ac00173f2683eda92a11fbd0855510a10db27cf6aa004c04c72055dafe7b5c9eeaf4492ab8be1d50923fe76bc27cb58d6145adac19fb299f0ca8b57910839f9be224efa211b0eae0f8b72eceb94a567d1df79cdf6f8f9b9c926c9b169abcf2ec1dc661f9cafa1afc5c0fd9b961a9e8adae8f2ac2eeb4d2062fc652ecd1ab57f0a655b5c1ebe9066ef5e8d7acf51675a9e96c2d466b269a4c69f03d01a809c6f757a59846e9cdb0c4850fff6640471bc8057a2284629004af0401f240182b938f68527a15cb14768f5a15b38792b45f3540f03e7c0fdcc76e14a677977708e171e481870daf4dcbfdc08781032cf07fd729347f9949e4447e3625dec4903dfd701f43e662de6531d1f14c07b8cd9204216dd1d845c63ec94ceb83623047138261ffe4208dc90f182e27c4fc2cbb2e56b9e52d1548334df31f1bba1a724aacc3b9bfc"
+      }
+    ]
+  },
+  "signature": {
+    "cases": [
+      {
+        "case": "13.1.5.1",
+        "title": "Valid Zero Blind Messages, Zero Signer Messages Signature",
+        "label": "nymSignature001",
+        "secretKey": "60e55110f76883a13d030b2f6bd11883422d5abde717569fc0731f51237169fc",
+        "publicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "messages": [],
+        "signer_nym_entropy": "3d40961fce6c09eec24a371322732932503b458d7a4cf7891bdaa765b30027c5",
+        "B": "8b74e51a16d305b01d3ca60329e697a3cbc8f3272cd6d65d398b529656b5159f9589293b1ba4507d8e7eec9f2d4d1a79",
+        "domain": "01b0b85ea47afe36f772bbce626fb8064f85a3aa6233c33776194a170f45fa61",
+        "signature": "aabc3014c598f3cd8fcc162950ff9aa9ac93c0877d33d1cc0b71b31964e3b109715d5af307e580b498b0ec8c0b8f848028ba9d881be84bf405295f27f02131028498c50c4fa3f6bb93483bf676ef1f1c",
+        "nym_secrets": [
+          "3183d923c36e56a823ea4ae0de4287ca87ff06e5785a57268b39a5fa0269bbdc"
+        ],
+        "commitment": "13.1.4.1"
+      },
+      {
+        "case": "13.1.5.2",
+        "title": "Valid Multiple Blind Messages, Zero Signer Messages Signature",
+        "label": "nymSignature002",
+        "secretKey": "60e55110f76883a13d030b2f6bd11883422d5abde717569fc0731f51237169fc",
+        "publicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "messages": [],
+        "signer_nym_entropy": "3d40961fce6c09eec24a371322732932503b458d7a4cf7891bdaa765b30027c5",
+        "B": "8aa0835565a69418b9010e4e2cb82757a97c729d26ca8227863941659a9a37a14728461dd0a6f5338e2acdcb34498c84",
+        "domain": "3f7830ef29ea1742aa66c15c4b9748ea8b1bd40a83f2204d419c4baabdf8b31f",
+        "signature": "88b2a07b490f81f8be334fe30b4034f90bbf77d7ccacc488fa8bfd7d98996f95ca7a02bfa5fef4983240f80e5956e7836b4630d6bc54a0a28b246bed38f83b0c4bb378ef315e51b581abd6d8f3a6fded",
+        "nym_secrets": [
+          "3183d923c36e56a823ea4ae0de4287ca87ff06e5785a57268b39a5fa0269bbdc"
+        ],
+        "commitment": "13.1.4.2"
+      },
+      {
+        "case": "13.1.5.3",
+        "title": "Valid Zero Blind Messages, Multiple Signer Messages Signature",
+        "label": "nymSignature003",
+        "secretKey": "60e55110f76883a13d030b2f6bd11883422d5abde717569fc0731f51237169fc",
+        "publicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "messages": [
+          [
+            "HASH",
+            "9872ad089e452c7b6e283dfac2a80d58e8d0ff71cc4d5e310a1debdda4a45f02"
+          ],
+          [
+            "HASH",
+            "c344136d9ab02da4dd5908bbba913ae6f58c2cc844b802a6f811f5fb075f9b80"
+          ],
+          [
+            "HASH",
+            "7372e9daa5ed31e6cd5c825eac1b855e84476a1d94932aa348e07b73"
+          ],
+          [
+            "HASH",
+            "77fe97eb97a1ebe2e81e4e3597a3ee740a66e9ef2412472c"
+          ],
+          [
+            "HASH",
+            "496694774c5604ab1b2544eababcf0f53278ff50"
+          ],
+          [
+            "HASH",
+            "515ae153e22aae04ad16f759e07237b4"
+          ],
+          [
+            "HASH",
+            "d183ddc6e2665aa4e2f088af"
+          ],
+          [
+            "HASH",
+            "ac55fb33a75909ed"
+          ],
+          [
+            "HASH",
+            "96012096"
+          ],
+          [
+            "HASH",
+            ""
+          ]
+        ],
+        "signer_nym_entropy": "3d40961fce6c09eec24a371322732932503b458d7a4cf7891bdaa765b30027c5",
+        "B": "b6c39d33218bc3adaa6cd9d5539f51c66c75c30ee129d7f981e135c0ee5716d60cb5ee82f709224e0c8d9efefa778a38",
+        "domain": "55891afaaadc4df689ca0d112e8aef3ea38b4256db93226ede05546eb8f1daf2",
+        "signature": "9737d3d2ae17d170b3320329df8af1639b41ef2251e07437908786fd6421465ac46f98ff8091455d5bfd9394262a818631b7034648ef8a6c940a0b8232e7b160e4e71d8c676958b2d587da285bbf890a",
+        "nym_secrets": [
+          "3183d923c36e56a823ea4ae0de4287ca87ff06e5785a57268b39a5fa0269bbdc"
+        ],
+        "commitment": "13.1.4.1"
+      },
+      {
+        "case": "13.1.5.4",
+        "title": "Valid Multiple Blind Messages, Multiple Signer Messages Signature",
+        "label": "nymSignature004",
+        "secretKey": "60e55110f76883a13d030b2f6bd11883422d5abde717569fc0731f51237169fc",
+        "publicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "messages": [
+          [
+            "HASH",
+            "9872ad089e452c7b6e283dfac2a80d58e8d0ff71cc4d5e310a1debdda4a45f02"
+          ],
+          [
+            "HASH",
+            "c344136d9ab02da4dd5908bbba913ae6f58c2cc844b802a6f811f5fb075f9b80"
+          ],
+          [
+            "HASH",
+            "7372e9daa5ed31e6cd5c825eac1b855e84476a1d94932aa348e07b73"
+          ],
+          [
+            "HASH",
+            "77fe97eb97a1ebe2e81e4e3597a3ee740a66e9ef2412472c"
+          ],
+          [
+            "HASH",
+            "496694774c5604ab1b2544eababcf0f53278ff50"
+          ],
+          [
+            "HASH",
+            "515ae153e22aae04ad16f759e07237b4"
+          ],
+          [
+            "HASH",
+            "d183ddc6e2665aa4e2f088af"
+          ],
+          [
+            "HASH",
+            "ac55fb33a75909ed"
+          ],
+          [
+            "HASH",
+            "96012096"
+          ],
+          [
+            "HASH",
+            ""
+          ]
+        ],
+        "signer_nym_entropy": "3d40961fce6c09eec24a371322732932503b458d7a4cf7891bdaa765b30027c5",
+        "B": "b677b21f402d69919483418900e0647b1a73aada9e081808b313cf5f83c43f0522b8682857659aa7920bb511ef4a477f",
+        "domain": "18a554af90e12ae7a81bd511901abfe1cf882387033796cc47df19b244a15894",
+        "signature": "818f434f737d58ed13b7cbb53885b7a19fe9b4b7d7dc34d8fcc53ca1bfe376bd569053d8733a89b97fed23da4a04833c57ce2b42cfd0d60e1b862f7774431e80b0ed910a217f37837ab90a94dc1253bb",
+        "nym_secrets": [
+          "3183d923c36e56a823ea4ae0de4287ca87ff06e5785a57268b39a5fa0269bbdc"
+        ],
+        "commitment": "13.1.4.2"
+      },
+      {
+        "case": "13.1.5.5",
+        "title": "Valid Zero Blind Messages, Multiple Signer Messages, Ten Nym Secrets Signature",
+        "label": "nymSignature005",
+        "secretKey": "60e55110f76883a13d030b2f6bd11883422d5abde717569fc0731f51237169fc",
+        "publicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "messages": [
+          [
+            "HASH",
+            "9872ad089e452c7b6e283dfac2a80d58e8d0ff71cc4d5e310a1debdda4a45f02"
+          ],
+          [
+            "HASH",
+            "c344136d9ab02da4dd5908bbba913ae6f58c2cc844b802a6f811f5fb075f9b80"
+          ],
+          [
+            "HASH",
+            "7372e9daa5ed31e6cd5c825eac1b855e84476a1d94932aa348e07b73"
+          ],
+          [
+            "HASH",
+            "77fe97eb97a1ebe2e81e4e3597a3ee740a66e9ef2412472c"
+          ],
+          [
+            "HASH",
+            "496694774c5604ab1b2544eababcf0f53278ff50"
+          ],
+          [
+            "HASH",
+            "515ae153e22aae04ad16f759e07237b4"
+          ],
+          [
+            "HASH",
+            "d183ddc6e2665aa4e2f088af"
+          ],
+          [
+            "HASH",
+            "ac55fb33a75909ed"
+          ],
+          [
+            "HASH",
+            "96012096"
+          ],
+          [
+            "HASH",
+            ""
+          ]
+        ],
+        "signer_nym_entropy": "3d40961fce6c09eec24a371322732932503b458d7a4cf7891bdaa765b30027c5",
+        "B": "983e6635cabf2d7565b31bd50f9a73891aeff2c9a7f2234277accc9b46716811fafbbc05a699b7e4544bd2c27a65bb57",
+        "domain": "2b847b9ee94b8cf3fce5efa877f668d3be61f0d8499e44ae31fdeaf56f3f6510",
+        "signature": "aa0286075cea84b31710a5543bc4bdc0f070262be278afdd990740a06fadd5f492db53247cbb7e50244bb32034d6d23d22f18aeacfb28f2d620854c0021b8a882014ee9ae870db923b787757e746f468",
+        "nym_secrets": [
+          "359a3ff97fe4554a128ccca9e4940d72776324148625064ed7f8c9e076267872",
+          "31a3eef9c4f64660fd3cf4b5415c5664b0428fbb1a67e55a15fb64f679052dce",
+          "27e4799055e7fb866ebf33d0015d969595893b8a32f697cd3ad8fb4eae2789b3",
+          "4fdf6edd605a5739ab0f3c3c270c1cf3966a3dd4612a3938e65df46a943684b9",
+          "049b977366fa3dfa3bb3b69b9339c72e07696d9d82542c040c839cf981cea751",
+          "0fda4e24ef0b8710c6a1d05ee860e78d46acc906fecc88e5e8e51ca70add646b",
+          "3802c1b3aa27dbe7961c0da5556979e7237bd140b697bc0e61e8a016a3d3c781",
+          "3aaf0f90d978d84e92ba9fd32e4997f30ae489417af921f2d21550f4dbacf1ca",
+          "667c5e1643f0f5df65bdb35fa401f1c3bed45fe91f1e26f430dd44b8bbef6a4b",
+          "69a795501eaada2957bc15ee80cd594d3b48e48fa39caffe712a26b0a343bf8d"
+        ],
+        "commitment": "13.1.4.3"
+      },
+      {
+        "case": "13.1.5.6",
+        "title": "Valid Multiple Blind Messages, Multiple Signer Messages, Ten Nym Secrets Signature",
+        "label": "nymSignature006",
+        "secretKey": "60e55110f76883a13d030b2f6bd11883422d5abde717569fc0731f51237169fc",
+        "publicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "messages": [
+          [
+            "HASH",
+            "9872ad089e452c7b6e283dfac2a80d58e8d0ff71cc4d5e310a1debdda4a45f02"
+          ],
+          [
+            "HASH",
+            "c344136d9ab02da4dd5908bbba913ae6f58c2cc844b802a6f811f5fb075f9b80"
+          ],
+          [
+            "HASH",
+            "7372e9daa5ed31e6cd5c825eac1b855e84476a1d94932aa348e07b73"
+          ],
+          [
+            "HASH",
+            "77fe97eb97a1ebe2e81e4e3597a3ee740a66e9ef2412472c"
+          ],
+          [
+            "HASH",
+            "496694774c5604ab1b2544eababcf0f53278ff50"
+          ],
+          [
+            "HASH",
+            "515ae153e22aae04ad16f759e07237b4"
+          ],
+          [
+            "HASH",
+            "d183ddc6e2665aa4e2f088af"
+          ],
+          [
+            "HASH",
+            "ac55fb33a75909ed"
+          ],
+          [
+            "HASH",
+            "96012096"
+          ],
+          [
+            "HASH",
+            ""
+          ]
+        ],
+        "signer_nym_entropy": "3d40961fce6c09eec24a371322732932503b458d7a4cf7891bdaa765b30027c5",
+        "B": "a03f66dede924340bc5b307c77ef226426584a04c8f1a5dd80e07a3cc7af8794973d4ac8d2d0977a8c9af8ce170b6708",
+        "domain": "2bd2649820a8c5f9dabd701f2d597d77eb84d45fa960e691813fc2b360e5ac19",
+        "signature": "aea52bed705d0d7580df393b2fae4cf29e17ea578778d49ec3f688eb4ae9d49cd492f8703be3b08ec00afa23cf8bfa97239ff1f4238cbb129da36f620d84f4b1d19491b91af4e51fff8f2d2914872829",
+        "nym_secrets": [
+          "359a3ff97fe4554a128ccca9e4940d72776324148625064ed7f8c9e076267872",
+          "31a3eef9c4f64660fd3cf4b5415c5664b0428fbb1a67e55a15fb64f679052dce",
+          "27e4799055e7fb866ebf33d0015d969595893b8a32f697cd3ad8fb4eae2789b3",
+          "4fdf6edd605a5739ab0f3c3c270c1cf3966a3dd4612a3938e65df46a943684b9",
+          "049b977366fa3dfa3bb3b69b9339c72e07696d9d82542c040c839cf981cea751",
+          "0fda4e24ef0b8710c6a1d05ee860e78d46acc906fecc88e5e8e51ca70add646b",
+          "3802c1b3aa27dbe7961c0da5556979e7237bd140b697bc0e61e8a016a3d3c781",
+          "3aaf0f90d978d84e92ba9fd32e4997f30ae489417af921f2d21550f4dbacf1ca",
+          "667c5e1643f0f5df65bdb35fa401f1c3bed45fe91f1e26f430dd44b8bbef6a4b",
+          "69a795501eaada2957bc15ee80cd594d3b48e48fa39caffe712a26b0a343bf8d"
+        ],
+        "commitment": "13.1.4.4"
+      },
+      {
+        "case": "13.1.5.7",
+        "title": "Valid Multiple Blind Messages, Mixed RAW and HASH Signer Messages Signature",
+        "label": "nymSignature007",
+        "secretKey": "60e55110f76883a13d030b2f6bd11883422d5abde717569fc0731f51237169fc",
+        "publicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "messages": [
+          [
+            "HASH",
+            "9872ad089e452c7b6e283dfac2a80d58e8d0ff71cc4d5e310a1debdda4a45f02"
+          ],
+          [
+            "HASH",
+            "c344136d9ab02da4dd5908bbba913ae6f58c2cc844b802a6f811f5fb075f9b80"
+          ],
+          [
+            "RAW",
+            "7372e9daa5ed31e6cd5c825eac1b855e84476a1d94932aa348e07b73"
+          ],
+          [
+            "RAW",
+            "77fe97eb97a1ebe2e81e4e3597a3ee740a66e9ef2412472c"
+          ],
+          [
+            "HASH",
+            "496694774c5604ab1b2544eababcf0f53278ff50"
+          ],
+          [
+            "HASH",
+            "515ae153e22aae04ad16f759e07237b4"
+          ],
+          [
+            "RAW",
+            "d183ddc6e2665aa4e2f088af"
+          ],
+          [
+            "RAW",
+            "ac55fb33a75909ed"
+          ],
+          [
+            "HASH",
+            "96012096"
+          ],
+          [
+            "HASH",
+            ""
+          ]
+        ],
+        "signer_nym_entropy": "3d40961fce6c09eec24a371322732932503b458d7a4cf7891bdaa765b30027c5",
+        "B": "8870a9df101abb0a831262b70de558ef66bdd38a51616d6693f76d5bd6c190ace23700ea31d02ebfa6a6d1370a87216b",
+        "domain": "18a554af90e12ae7a81bd511901abfe1cf882387033796cc47df19b244a15894",
+        "signature": "b0cd5f336b28a29b9b0027b346ba8d807b538292f94d4626b67e007437006ee0ae1db1ecc52297b5739ee990ee8e5987544ebba866e3d240b4a3cfbd12b1b6defec12dbbf3cfa5dc65df26acaadef257",
+        "nym_secrets": [
+          "3183d923c36e56a823ea4ae0de4287ca87ff06e5785a57268b39a5fa0269bbdc"
+        ],
+        "blindMessages": [
+          [
+            "HASH",
+            "5982967821da3c5983496214df36aa5e58de6fa25314af4cf4c00400779f08c3"
+          ],
+          [
+            "RAW",
+            "a75d8b634891af92282cc81a675972d1929d3149863c1fc0"
+          ],
+          [
+            "HASH",
+            "835889a40744813a892eff9deb1edaeb"
+          ],
+          [
+            "RAW",
+            "e1ca9729410dc6ba"
+          ],
+          [
+            "HASH",
+            ""
+          ]
+        ],
+        "proverNyms": [
+          "6830ea571e9fca0194d9ebd5c571369d8b81655afe0bbb9c6f5efe934f699418"
+        ],
+        "proverBlind": "15494ae70742a6a4f420106c79ee405c138557385f3f6f7256449d147ebf22b8",
+        "commitmentWithProof": "b7346c9ad2e046f4101d8640581ae7844ebcb33ae81e06d5df6dc74f0c016c2263e464e9f112b8bddded8f1ea027ec886cdb2263221b6054e6d92ecd5975dcd13f77f34b5e2a759ef83651afd066ddd03526d9c988b0b720e003d2bde6b30c5742506fae76459539ed19187ca0bc230636aa47d133f61f1a2be44b61aeed6868af66f2624d856b1e16c1b2cc12f8adc230577d4ad9519655896026d9b78fe6e84735fa86d6f95e352e11395ce61a567951f2bbb70773bc6f5efc56ee423e8bc951dc4248f519282dec834aea375499b72a46b59f30151bb2d74dcf79b1f71510a3ba318b22f9c22ecae8f42a57d9154f51a0d3a6c2b61869b8020cd1212d19a8e6b994bda34781af6da357c6a9ecc78851ce8986ac1947fd88fb112d759fc0faa2ef224b3fedef66771c14408ce05093"
+      }
+    ]
+  },
+  "proof": {
+    "mock": {
+      "seed": "3.141592653589793238462643383279",
+      "dst": "BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_H2G_HM2S_PROOF_MOCK_RANDOM_SCALARS_DST_"
+    },
+    "cases": [
+      {
+        "case": "13.1.6.1",
+        "title": "Valid All Blind Messages and All Signer Messages Revealed Proof",
+        "basedOn": "nymSignature004.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE"
+        ],
+        "T1": "8cfe5878510ab8f2ea6d70290af52d72c17ce68df2a710b50d72ddcb2e40e507e87d18139993c0c62159259288d10c13",
+        "T2": "837f71d00dc87d1cda035faab27d6fcc02e8349fa82c4a60d3d4761faafe82359b7942fd2c74f2e96bcb5d87082f0b22",
+        "Ut": "abc19d6f260398e8dfe5d146848fa7e2f2589ea90c905ff0af705ae186a6df70be5197633477993afc3de8ccf308584e",
+        "domain": "18a554af90e12ae7a81bd511901abfe1cf882387033796cc47df19b244a15894",
+        "L": "10",
+        "pseudonym": "b04bd002c85e31d2735ee2e6b36aea85147cbf197934f99ae26a7da73b98ebc34561848426aded0967e07fb333f79487",
+        "proof": "00000000000001508b461b6d894ca153a2e1c05ac10c1bf21778b4ba08e9ca80949525afd86d533bf4b4f53ae3f7db67b9dcf55b5c4d3816b80b033b140c3bab14da11a54bb7afeb32c357cf6a1b73f100cbf1cb4e1c3fa1376a57d3be7e2f0395ec59b9e2c39c6ba744a214e5cec73752d3aa6ca1461cc38b4f69397282e8c9552b8f2add6e878f4edb8370003e141bacca3c3131bdbe014be3cba44745f133d399281e0f10119edc477db747b55856b956f588093b49a32d385faa2525e45dec10810e92a037419cf4253eaa93cb5ad5ea019aab4cecf80b1f90d3d082100f481c3f4c3484ebd213f4a16fa1c273150358d92d252f020a5507280e1bbd89daba5237cca0600f0cb1891319d9e7e2ba6fd439bf439e06536509e9e864ed8666a8946130a6498b62c1150441fa8ed9fa8e1402fc2a36a2473c0b79271ca420cc9693ec1d7ee116c9cbf28995d2a2750240c1be9279dd3f79"
+      },
+      {
+        "case": "13.1.6.2",
+        "title": "Valid Half Blind Messages and All Signer Messages Revealed Proof",
+        "basedOn": "nymSignature004.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE"
+        ],
+        "T1": "b34604ecd3bc9011e03b9c453733cd803da92c8514398a6a7cb2d1631163ee842d352c97328fdc5336e92464c80003a9",
+        "T2": "ad3f5f203abc2b2be56fd9577d91077e6c33e06810844267b22d8ec3ed808b2123ffdce09b24d33b67f387cbea61c00d",
+        "Ut": "a315013d4b93da38f15acadcf923614a0ea0b0d1d8a6b17827fec2ebc57b98b95b102ddbb8b9dc1117eefdec6c31a4b0",
+        "domain": "18a554af90e12ae7a81bd511901abfe1cf882387033796cc47df19b244a15894",
+        "L": "10",
+        "pseudonym": "b04bd002c85e31d2735ee2e6b36aea85147cbf197934f99ae26a7da73b98ebc34561848426aded0967e07fb333f79487",
+        "proof": "0000000000000190a9067eac3cb7bafbb54e639890583ecef49e646aeec069a8928a04cdc68ddb06236678db77c07f400fb6882ab5aae6bf93f1919bfece83649f9717f5976e75a4d35a168ec81cd09a890fbb0ab83625b2bf5cb37e707bc7b1867ddb42538de5cda84e99d1a905304d8e94455054fe91f90bbf4387a65328b370336fdb75b6f274f0096d61363c58a07a2764254cf0f7d206e816a1abaa0bc17cce515f434d47c46fe46c2363f409907dda76d8a238f2931e60eb3bdaccf4983608d453982c5e36cc73302df7a2acc90acf714cf61e4d716b1f7ea5b31a44b4cafb15969420ef8abe53c72f670da952e5026dddd835b5030f8d61d3f09392c3f5a3a284e3cfbfc6e9a358ab466659e741c1dd16af33af7439b0b2a7d01d7c139aa0d77649e066893bd39ca350eeef3c1c0292b2bd9c9b050eebad3d3d8fa1668b8a202242b8a2e002ddae6d17e6e896be358cee782cf9cf074adb9dfbc977f9533a1b636a38da5b0e8d45f9303cca315209c0d9cb0cf32434856a634406e375e187ba89d0c9d4fc61d04e83938e0574543500982a48569f"
+      },
+      {
+        "case": "13.1.6.3",
+        "title": "Valid All Blind Messages and Half Signer Messages Revealed Proof",
+        "basedOn": "nymSignature004.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE"
+        ],
+        "T1": "a00e5b8480d287b34e8f01b4669a1952bedd5d824262712b34a860e66cd57fbb422d18a879be9b797165bb17b52b178c",
+        "T2": "a87f7d1cde463bc45d8c1dcd4a38a321cadb1e62bf6d1dc3f9d96413f57b0a9aa3efbce4dfdadf5f69de8349d4b667be",
+        "Ut": "ac5ec459d32ae9fea34f5ec9fa3ae06df7862228b5e48fb1b653ff5248f6d2f60d04975f9ae05faffafb91471f0c6f5a",
+        "domain": "18a554af90e12ae7a81bd511901abfe1cf882387033796cc47df19b244a15894",
+        "L": "10",
+        "pseudonym": "b04bd002c85e31d2735ee2e6b36aea85147cbf197934f99ae26a7da73b98ebc34561848426aded0967e07fb333f79487",
+        "proof": "00000000000001f091bc88e3ca7d2f784c0e9a049a2c28edae23a9b23f8cfbfd04a61bf615f39fadd079cca6b00eb864775f579042cbc52a8431670805c77cae96b9b859c7360d2aec6f177dc2a7156738904f82497c043dd87ce896b9513290e346a46b8d2f30f983e4d3ae58965da888bac7e9a43bb54c8e8082eda0fea4f8158dcc9adccc209d8531414f9da9afaa50887f79c4de772e0666881382db6f70c520f6188e60e16a3fa52e16ef8252fce7a73cce74d830b243c311a9642667e68bbc9405c99983430dc2056fcdd2277016d550e11e7afe8639b7ba7e2902bac286e78e5bf5c2316e4a781f884ab7c1125ece23f73a16080806d7d86bc63d53ff8d957d24db0507270e84c6d84b71a01950d5dbaeed7d19c10d8273d9d444d7497d9cd6c8659d9d1dffa4f4584ad76c91d9ec15fa683fde2831b19a79689d0a35abf3f45be26419546f04103f66ab350ef6629ea232346aa6095053046c7f19533e324ce5f919b8076bb9f2cc23420a9e184679b298e1e7061d005e65e25995d4d5da10324596b3066a886e11636e1a9c57daf0c58f8ca84357d1b3098d2d4f9b78a84e9fd7591ab57c425ab0b5f6716b487bcbe883b3da1b577b608fa4feb5789e255a5452635940aa43fc7c72e77a637758c17715e98688405241adfcba1f2c674651492e7a0835fd37c088f24c92a9d45688c682482dbe"
+      },
+      {
+        "case": "13.1.6.4",
+        "title": "Valid Half Blind Messages and Half Signer Messages Revealed Proof",
+        "basedOn": "nymSignature004.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE"
+        ],
+        "T1": "ab548df17855a8c0571b39837eb79e342b4967924ac7320373b248f3f7354934173bc8792099bd20d6e4d94d6b76337b",
+        "T2": "afbf3f025ab9a1b1b23cc7218dc6d1dc2cf9c94478d42d8421cce017e103971c5e5cb5117140d047d114568f5cca0edf",
+        "Ut": "b00fa7850d877db0c7932a4d9b5441b160532a21a9a3d31ccae5c59988ca2624cb95d2c757531731c45a8e2d02a672cd",
+        "domain": "18a554af90e12ae7a81bd511901abfe1cf882387033796cc47df19b244a15894",
+        "L": "10",
+        "pseudonym": "b04bd002c85e31d2735ee2e6b36aea85147cbf197934f99ae26a7da73b98ebc34561848426aded0967e07fb333f79487",
+        "proof": "000000000000023090b73086a74ee38b517bf6ebecadcfc2b2ea15b92dbb8debe6eb1417dd525db380f824e9b91377ff0af9bcd939d835b0accaaa10d0348bae5c05e14ee1a46bcfa62678d8927ff3ba52c2a5fca2fc8dac36eb44c657d9112b48931dc46a1a7deea3f82bce989c2c49bfbd8c8a3eda5a5302e606bc59da89ae9e2d9a56f2f6ab682a8ac453c9563f62fdd9cff3924f8a240c8626fafc4e7c9cb63e36bc6d730ec0d9b81182b1574e8485801243be5542d35cf229ec4e8649961b2e30145ee310bb4948da961ee963029607175ffbc63920193ec522204fcb1219adf73fc6fa98c4860c9b0074b9bdff73242bc9a57056e64ef0cafd3c4bcdff7998c2d9f27a9782c2140bc9e38bb774d26d3866842842e95a7952631607ed791f17d737809961e74e4d3afb461fad2f4ac6b9d1a0a49f583a62ebf8ca3726e82794367accbdccfab9f4102e5756b9d5a507156732a30dd672b9ccfe6b88e2d47960a492f080ddf834ac0da545c0ecc9522e72669dfc8cdc27a792311bbf68ceffd5f3ad2acdb8d21c7435c95c5f616647e0e604a25f520d5299f67571135c5fda91c22b6781a1d2210f7d8e365f02e00dcd5bb2f4eeb0b23b8eb3c5d7fec35555cd7f4415f29302be5123fa862e2f95f1c16223e971ced501d8ea008b9f10655adc02d255093465fade06633ffdd1624994454e760fb8ec31abe1b7c9e6c6bfee0b6add750219ff1a71dc5753d3ee9b6e873b4b44cecb831f59539759a42f3dbfb535950d70b27c4051c6f502e6d08eff54df875339e468"
+      },
+      {
+        "case": "13.1.6.5",
+        "title": "Valid Zero Blind Messages and Half Signer Messages Revealed Proof",
+        "basedOn": "nymSignature004.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE"
+        ],
+        "T1": "8edd9d7ddff5383cf8d316756c23ab8585cbedb7fb64306df7512f5b209c8b6e9fa5ed8747fef7b912957c80b16843ee",
+        "T2": "873a4e1acf97338970b6dfcb8b9994d0c8b4ff708802deac8ba75fa216007aa268a899fa9a7566b22d7bc8b37c853ced",
+        "Ut": "a0fb7d80197b8106a1e49e0db49841e6242500290cc61896c9916554a343e1d8f55d6fb26b6889371a9a8d032065b413",
+        "domain": "18a554af90e12ae7a81bd511901abfe1cf882387033796cc47df19b244a15894",
+        "L": "10",
+        "pseudonym": "b04bd002c85e31d2735ee2e6b36aea85147cbf197934f99ae26a7da73b98ebc34561848426aded0967e07fb333f79487",
+        "proof": "0000000000000290817a20f821e7d168b47a21814beefafe5d782fea324653d21b1a61f32d46cd64e25a36be1ccd8e7efe9c1242eb3c3f2aa799d99c59225f5f3bd1d8311ee0b3aae7bc4995eedcd38f48f91aecd310a4a21455220dbd703af459111b96b521a24595d59bacbe43a2b93cb90a4ac6d67da6fb5e121d1fa7ddc9dfbba670b8911e6a2888bd82dbfa48a2db892764467072f6175f65d50b87afd184aea7c237600c73f8654c4751febd86f3485e54e3f9d10334b4bd7faab28c4d13bec3869ba81aa9cec55414adda9ea7ae79ea2a7182272a157bca416d231f489cb767f58299d4cd03a28590029487f338ed4d6c7c15324b24877f4e83c30377324c86fbbf7a11b5cabaf8c3db649fb8c2b01a6c2047fa4e219956c39443739180c34bf7fe4fed86393431d13421cfce5b9a5a6b6b0e438d223198f8685e854ab021eaf755cde389250694e59af62e5b5a0ca69312e00a0c07e425f3af091fe5562ac7a3333eb2ef7247ea0a990458ae60031de3426683223a160cab2c3236e479ca752130f1c64dd26cd3409929d8594c49da2a33394eba1dca147ab95b1c91fb4811e4352ad00d9a54395f0f5658db2f10d0e1d7c346cc17905f9a049b8734d6cb379cc50bcb0c91c141118ce20558494c2e44abd688176eae77eaa4c91d01cc9181dbc9b8041d8f8b314b3a4aae98b37c7cd559a63904340eac634a017531a4e593c143c82d4f90c12291446eb8f0c0f8c27a3cf8c11858acb44667a24db9d6ea48ec7d1be04adf37e6cf028183693832ecbbee6873013aa1ad422936cd1e4b5395898ca235e4ec34188e28801e874a518af5d3486a0505c7117ca4bf4fc2f53bffdcddb3173ed506b96d5aaecce17253b369a45df7803c5cf09c47980d34ad0b127c70b863b2aaa2ae7ab9eaaec6ce5fec3d9063f486"
+      },
+      {
+        "case": "13.1.6.6",
+        "title": "Valid Half Blind Messages and Zero Signer Messages Revealed Proof",
+        "basedOn": "nymSignature004.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE"
+        ],
+        "T1": "8ae31419ecfa654823804db04a1e1894a4aa3eb501318e32759bd3b885e9bba05b30e8fda7891bd279f4733309f92119",
+        "T2": "8bd7366e5a8e820696446db4b9d1238b5e35174c4033b3add031498175fbb528b88c0071e7c066267940858f0d3dcee4",
+        "Ut": "8c00dd609aa45b37a844516aa0f1771319009062f61fb1b7620d0f8022251d1ab6de3226bf7b017c46d3671066ac1298",
+        "domain": "18a554af90e12ae7a81bd511901abfe1cf882387033796cc47df19b244a15894",
+        "L": "10",
+        "pseudonym": "b04bd002c85e31d2735ee2e6b36aea85147cbf197934f99ae26a7da73b98ebc34561848426aded0967e07fb333f79487",
+        "proof": "00000000000002d0aa1d03daf3d029fe663162065bf6c56a71261409c0ddf3934e7c2e1969a5ab710f106bd66503dcd453e6f05e2774d4288b6efd014709a1f1f0f4e2b365c663fba2683df462a57eb28d46344200b836e7519a7efaa8e8fb88ff47bd75d806401494914bc998341c1bd56721e0626bd0dcdaddbe4b4f84d4798143905b81dac1d5c0b2c12d949cb6992c1fc24260b43a541da958817b06973e35a9498e354af65518a68047c920091270a45efa31307b94138d3046a7c64a7a470dfb37de2def79c66042f50e7251f387735fdd8d64f15b1853dd6dac07463f0f595056e6ce46571264f6ad7fdedf4c7ed32b4b99aca03c4b14e71e6f5a514ed362c8468424d5b06611ffdd48d0833504c22980acab4eb96fdf1e024c0915e3d30af6287c716440f50e650b13d791840aeab63d1ab593e22a7d00b76fda73f978cc75b475a0e2c92a9e67bc20079ffc15666ac35272b50829e6ea0cf6da71ab1cb0c1e4e3f5c077b54f0e9013235f9e32de3ebeaa26e71906bcf0decdad4e080a74747e4b0477fd7add1e11bc2d5a9dfcbaf6d23a7b96316506e14edafa85a61e7a55a248c687ecab4cfe9dba0a3d22bcb8562ae90e36343dae12c76f16f1f246f84ddd88fe985e419d0d598edd8d900f39eb1058d9b13d6c08beb6010bb9830b4f66940b9b5080dfb893c76f5d7b26b5bc601206dd86352afd470bc9509eed134377dfffe4401d7580817313bc5b95b53a4f8e02f4577744320b564cf16a6585ae47232c133c2f58efad2abcc694410148afea5eba897c2a5188794c08c54dfdc39ee080cdf57599fc7fccad8bd808dff99d4b2438fb4f4f035c6d1537cbdb8e0ef7d8e56b0823d977916a1255b47558ada4873405d2724081c106327887effaa779a8276f7ba5da9247f0d8fe0b72fe5e8f503929fa5e4b4344cc857aae8ea69247041809ac61f7b92377b2a0f966aa1bf17daa9277873f6c20f564709e6c02104d4c4e9ac5b0e9bcc3b5320349d2f3b33859b9c884f8"
+      },
+      {
+        "case": "13.1.6.7",
+        "title": "Valid Zero Blind Messages and Zero Signer Messages Revealed Proof",
+        "basedOn": "nymSignature004.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE"
+        ],
+        "T1": "ac60e0dfbef525093cdcdc55c1db8c20bb52223be6750e77476e05196ae318ea85fb6254b7522b2d7af99ff717d22dc2",
+        "T2": "99486f04e8007df3503976946343f5affafb92c4f4c7f43968bf20501fb0aa7e284e0f0dbccd2b8b7f0b7fe3db68b520",
+        "Ut": "b58ba65d3ace143d167293d90c723eb87857d06509bade0cce34f1124e7007f259ff3050599b2ec5255a403d6ee1a9df",
+        "domain": "18a554af90e12ae7a81bd511901abfe1cf882387033796cc47df19b244a15894",
+        "L": "10",
+        "pseudonym": "b04bd002c85e31d2735ee2e6b36aea85147cbf197934f99ae26a7da73b98ebc34561848426aded0967e07fb333f79487",
+        "proof": "000000000000033087162841fd4ce826997d4fb3a416f8522e5200df18c580c5282efab161b500ba9d0a132a2b8659633757834c9e7b848baebe49b81da59ee628b8a0be8a89aabffbe245eddbbb7248ed0d5491ef9e2707a19754233fd4de25cff255aa7b896ca48cbacbc148a96779b3c38ae79469ca7ecb6fafabfc48e00d3091357e5e7b09ae3e3a25d594ff25081cbe472faf1ce0374ad0c573669cf3d015f9594df117964f6f4d0036c29cb29ea0cdbef38f2c375500a8697d1eb512ae82f7513a37ef9e25c488ada2de95d5cd40ea535740e3f48a0cfedd8db661e6397ab01d975984a34bb5adaebe05e6eed3495f07995a470709499232ad7173e6dd541ee0768f295ab029e14bead95498629c690c8092aa456f0ddc936792eef6c167f65afd9cdd14ddfdcf7321d29f40caea2a575d8b9097ce0eb850a77690c43e4841f78f2f2a6b1aa7e690933e06441c860cfe1b573b12117382d41bc0a53e733a482eb716dcf1cd1d83ca4f52b6d00cd814b14346a811d82cdfd927106b332de869551f8e7f723981d37d522f739c4b138c8849c02cde9e5a62f73b0ab3b529808e67609007f978e8e12b3dff3d64cd9d09c57c49c2d13b1224b2befb048adac7daabca975ecc3876cd25bb75a147f68b2d0d5719b1ecad676a1996a090238617cb452c1cc5dc149afdb69783b2336123eac3052df0c840158f76427f540865c3d72ba49631e12b13e88c5bcafb9783c779891ecd9a80b32a77cbbdd26d1fcd64a637285d88086e9600b224ae2c9bb73cb7b977310de1475071e9bd51bc931e9c81d4ed2e08a608ddeae0bd4da3e89cd9c61dfcf0f6e8d22d575afd389d3c7c93ee231c7f0f9294d9fab3d3f4d9c80e2263f9cfe088ae3c4d0778aea121168a5da5f44b71d27cb2232862af34d6069fd91ede727f3d0c271fb2c0b0e21e3bed18b603b6d0289b27eb51da7c74cda71e4ce8ee8c4f8f92f04a19369c8ac97037f970bbf725972573b4d7d2a56042896b67efd84574237e755e30ecdda42a86c53a8a8169e08f37d6b88a313b3b942737de66b004e3d8a0551d5cc013157df3556d1d144c6e8e39a9cb23b557a0cd743efba04c1908c30ae425957e66f5f8b4888add55ed02672d99464096358c6bb4d2c4c24baad2cac558"
+      },
+      {
+        "case": "13.1.6.8",
+        "title": "Valid Half Blind Messages Revealed, Signer Messages Revealed and Committed Proof",
+        "basedOn": "nymSignature004.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE"
+        ],
+        "T1": "8c720d37e7a88b338cee3bfad93b842435f778d26134f97007be30112824d8be038fa4c0b0a42de59203920ecf9d5b94",
+        "T2": "8f846752fc0a123b3d685d7a03c6ceeddeeb6fa22b989940b78aa8f64879045dbb8f554847fd023a9c92e8897b8aae07",
+        "Ut": "8cb6df52c396255553dfcfad46403f8e5c106315d65a9e8b743ad658cb62cba3817ce86fcf70be4db89ee88e82a4535b",
+        "domain": "18a554af90e12ae7a81bd511901abfe1cf882387033796cc47df19b244a15894",
+        "L": "10",
+        "pseudonym": "b04bd002c85e31d2735ee2e6b36aea85147cbf197934f99ae26a7da73b98ebc34561848426aded0967e07fb333f79487",
+        "proof": "0000000000000270ab818dbbd84b6199bc60550a813f523e5d59f67d67cb1bcf5d1ed9f41256f2e1c3818d25784d11ff1065c320ffa90286a6b823aeb5f5047bc5f1f92a1f47bbeb69c6e634220ce6f666f75bd24897f9ba6ba35048f851ba8f3de9c3c69a3a4555916b4086ebea1241d492074f62bac1a1e89f1f2062d30c14ee66b91468bb1273a9db7e709e761e50c14cad8420d4fe2d35a76035e20db30897d512ffe2bcb0b4728c96536b10616770c26268502d98244f4115ebac0f46f7cc46cdfd8ec8fed3c390c53b9ee6a56e33c33cb3b4e8e52f33ab1c3a5fc7d2f6cc9736b3bbb8cd0308a09f64ae9e681ea3ba7f71c1c3331f5575b8eb7ab71786ce115913c7420d0edd891408ff0a714eca80a6db6426e4ea70bc051e4292b6c20593afced557ef5afeab1fb73c2931d0ed636a8e42c381255a6105695c07afee2bafa54fdaae9149079a20d9b4925ee46b440e1d53c451c3656a7995bde195c807baa5d356fcf91604d00cc22b7f7f51706e94cc9b64a1dc3ef0f97e0400c6cc27bc35b8d6eb6c29c96e949318600bd3adde136d4947ea4407210a83a13f828e9c4054fca1bf444ea1eba230cf2eda170bee02a0b5f8dd443483f9d7f7e48532a103333f2b6dd87c27e126da756c6101105f578c977b9b00462e1e2d0a3e6fa7de61e5bb22ac54af3e3a7cae4739651ea61c03b900842db314c9ac058725d206e910c5ba8a1699a6d8d054212714c4c7eb360a52e937e3b135e434ad8bcb661122cf5148eeb1f597af60516927615452b53e042823168aaa6cb6bd9f152821e17f291de6cd9bea7500c811d1cbc3f0909c39f11533de006f2aa3275b1d4a8095c697beaf1cd678cc4fa8c230aa2f5cb1b770808887665b9ea3b06204ce16083fbd3110520acd62c7d46593ffa02157c0cf80f8e6141e9dff522d581d5cb8c85723f444279ddf9fa693c8c74b33e076318cc9ecf2238983c3c6f5df21c5cb6bf5ff766964a0f0dd79c328381438affe09bfc38c55b566fc7e0d587cba1307c9c52a380832503191541349c2fccd0a3be954d0c03c00f00b4e10844da8542ab961dcde458b3e81371bffa1f429de0a6fd3b2b667d0e91fa7eb",
+        "committed_message_scalars": [
+          "17f10087d712ed4bd2fdc8397c27b77ca3e2c5b149cfa09ba4b6a8ed1257490c",
+          "066f4f328a0b17199e984b49dc9349c2724e7f252db25e9f1d4c7deb74802996"
+        ],
+        "commitment_rands": [
+          "6da73466d1bd73b4a6d59cee3efea433dce5ad9e08bd6c57d5b4c5ff2aee158f",
+          "4bf3e57b5f5b6058da0a6ca5c78ba0e9aa23e9539ea7de1bd007c4c0ec36e30e"
+        ]
+      },
+      {
+        "case": "13.1.6.9",
+        "title": "Valid Blind Messages Revealed and Committed, Half Signer Messages Revealed Proof",
+        "basedOn": "nymSignature004.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT"
+        ],
+        "T1": "8c720d37e7a88b338cee3bfad93b842435f778d26134f97007be30112824d8be038fa4c0b0a42de59203920ecf9d5b94",
+        "T2": "a0ca40ab489c17d98f846c6d914723c5927bd0f97e4583ae649ae98e764f069c67206216c884851286e5ff4c5862a178",
+        "Ut": "8cb6df52c396255553dfcfad46403f8e5c106315d65a9e8b743ad658cb62cba3817ce86fcf70be4db89ee88e82a4535b",
+        "domain": "18a554af90e12ae7a81bd511901abfe1cf882387033796cc47df19b244a15894",
+        "L": "10",
+        "pseudonym": "b04bd002c85e31d2735ee2e6b36aea85147cbf197934f99ae26a7da73b98ebc34561848426aded0967e07fb333f79487",
+        "proof": "0000000000000270ab818dbbd84b6199bc60550a813f523e5d59f67d67cb1bcf5d1ed9f41256f2e1c3818d25784d11ff1065c320ffa90286a6b823aeb5f5047bc5f1f92a1f47bbeb69c6e634220ce6f666f75bd24897f9ba6ba35048f851ba8f3de9c3c69a3a4555916b4086ebea1241d492074f62bac1a1e89f1f2062d30c14ee66b91468bb1273a9db7e709e761e50c14cad8420d4fe2d1c772a5bfe6fd886335ff84f8478327be1f1ce20088e8b04f7bba3617e764ec24bf6a5614c0d61dbc7ce484627ebbb9c35b502da5c573135832b7b42b97906b06d0fac5faa070ccbc62f3254747e61b67cf279fd2123fbf814300d3723b32caa4bccf7168f5bf4b57e22bceefbaa5304e7fc8c4255d67fa5e13396f9023d362c35540a4f0961f0e816a0d41e745adb9a3a8d2e12fcdd3396985306fc6f3edec92d10d5593bcd5217c0765d7546638388eaa412ef6006f5580c6b363b12bf6f9e282aa414393b7f1b8e496be81686c7bfa55b3132ae24bea1d36d203c454332d0052b3ea77db7ef31b22d60c972805c548a13ce99e085cb95dce2ba8235bc4b2842cb6007f4dad81b9100e366b7f66f092b8780e5196c12109e21011458eb13640013b0787140b7f495a539e6b7415d4389ed7df26973c878a638deb2b0530067161e4fe80d5ab82216fee445b8eb2c36f8fd9042f2cd97aff04f424c80ce85285de6cf6ab53b2b702c35393ecf3b51f7567e2d9aca0d4844e67a7b00cbc499945f6ba65eeb75589e0a73c6f1cf36b3c614619df05394db8a39a2e5f35b3a4a826076039be64262c2a1df0f33282278cf52dd46c93e793d7b5a4dd8046964c85d43d780588928f6bb1ff0457676271f4e1d73627cd371aa8d788381ad4ae62a59b5d16db38db4c81bea9dd8adee60215560bad19fb648ea81afa2068bf9adb71320066918147a8de6b8e0546f4ef17e18a532af408d55385d28c0567134feabda16f87ad67a7a935c1bd381cb9a9b0f6ee4e507829e7fd83ba7776061a42c98703730c1318394683809ae49057fd5b231839b8744e988ee46a0ebd3ff352a08236090b90979037da2c6604e7006e58b03710b822bc79b41c58343c5c20efa3c4f",
+        "committed_message_scalars": [
+          "1528f12eea1fa4e5c41502be07e4dd22c9620be5704e5c62f17913793ad938ec",
+          "1c5479574c6e0b0f0909c55959287428a88a3964cdc502ed565f7316c3b4566d"
+        ],
+        "commitment_rands": [
+          "6da73466d1bd73b4a6d59cee3efea433dce5ad9e08bd6c57d5b4c5ff2aee158f",
+          "4bf3e57b5f5b6058da0a6ca5c78ba0e9aa23e9539ea7de1bd007c4c0ec36e30e"
+        ]
+      },
+      {
+        "case": "13.1.6.10",
+        "title": "Valid Blind and Signer Messages Revealed and Committed Proof",
+        "basedOn": "nymSignature004.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT"
+        ],
+        "T1": "adca67337c692dd807efe91f7cb632d001dd9120a662707748d2d7bb53bfc05da338a0571ef15af0519a1f13e9543afc",
+        "T2": "ac3cf562e2ee9c7bc5d7694eb52a04617ebe01f74d6d462b96392a5311d2b3f81ff07f235b61a203cbef2727e62e773a",
+        "Ut": "b684ec5546e0a38fada69a448935fa2c1b939902d4cbaf77af5fced1072f8650a30780d99b077a3e9653c06edda8d57d",
+        "domain": "18a554af90e12ae7a81bd511901abfe1cf882387033796cc47df19b244a15894",
+        "L": "10",
+        "pseudonym": "b04bd002c85e31d2735ee2e6b36aea85147cbf197934f99ae26a7da73b98ebc34561848426aded0967e07fb333f79487",
+        "proof": "00000000000002b0b8027d215a016e6b3aa41fd4d446a1a635a504acb91caf41e41495106148774186a3e28f1d6af432570534c558d2fbc5a92aa8f02ab4ef406a1772b1b99e70b26dffa13b7796352eb2f936c119df7ccea0eacc1768a1a7088042a82fdce0efff82b642b190db7aba2ec38b1fff1b536252398cb8de67dcb94cf74ca8ccba4fda3f091e05bcca28ba7e8ec82cb3e91b7917d01363215fe5446ea3248c10d8658ed9d7c32a90727269e9c90c159068031a17b0c6e3de2ab275bd03e2279ca6e27b45894b8026a016fdf76ebe16777aeb6538c5a726d0268c59110cdf1de2c6af5fadfbeee181e830e7cce672d111a8c3b50b0a12664927dd591fb9352fb6e01d9e564b21e3f2cf0c1d436240e82dcbc3f766faa0139b944579ff2876b8365b4d9997f7693afc8abff590235110af831ebc48c9b1ed313adf423ac04b4aca1843d07c5b1d03ba5a9d991b9ea1889feacc156557f37f474c46030783164c2b1939b3bb65fd7d8cf9fcb170b6f32bd4f1712d2cbcd27a0b4c7da0d14f695013d7fadc83f1f4b3ab56575334bd8372c2acb5ce5140e1a98af7be78a139ab97b884a7ba4fe22f323fac9f6ef3104d02c5c8c3696b38d42a58c32261257642a18ac4f28eea78acea03eb2db960cfc65addefd8e92e70e5fea6849674db2c6fa199145ffe7878d5f5195a5902e8df07568ebeeae30339aeb927258821ccb4489c41efb6aa37b2db153347f9bc442635da4c28fb0354c434ac0e905280033e533774f93a53229e42dbed54a6df119a9940ddc48a342598b503ac0a2465ac0c9f4181f114400b62e12fa86fa6cff38f44e11bbb2aa52820ea3c1f6f65ab852399aeb926f091dd62acedbb1b82f393b2a7d903452e565e9c4b3052ff7fc6691f1de9c4ac9e7d2b6208c1988361a475185c0068ca64c017fb9aa6b95c1a2693054532b04a662139076ce314a7993e41ac3a4ee8aac2abb23c99eb714342dcae590be5827de0dfd5d954e0c74af36a522992bfdaf9ccaee56024a8d4e8f118570880066a988e2f898b9cf35c9386f31c6224ee24038edc7748c5e7d3ddebe73f99eed760599aed156fce101e55283790071bc4fdf7180992f5c0a91da60691a9ff1acbb96658b3471eaa09a9e6e03956c6387e485332621d1b4041d8dd52e4f4241d61805a1e68aa846e0b7fb3bd79fe304b290394a782edb83e06f47fab1bcea61255688b4898a5007c950c8178f7eaac1a3eec11f1af3474c002aed7b08ee5be9b9ce6c60a3d87cebce88f933adefc6f40f0c1a923aa0313cc5853cfd49c6b48a16833a37176b6579b47e92219c9b18a4538f88125975512291dfdf466ae2c828575b9082c33ace592f27e18b7d82238deee4af571c61d0f867c8887e85d9532a37ca7f55c53292adfc86fca740a1e98596d4e2c963c",
+        "committed_message_scalars": [
+          "17f10087d712ed4bd2fdc8397c27b77ca3e2c5b149cfa09ba4b6a8ed1257490c",
+          "066f4f328a0b17199e984b49dc9349c2724e7f252db25e9f1d4c7deb74802996",
+          "1528f12eea1fa4e5c41502be07e4dd22c9620be5704e5c62f17913793ad938ec",
+          "1c5479574c6e0b0f0909c55959287428a88a3964cdc502ed565f7316c3b4566d"
+        ],
+        "commitment_rands": [
+          "330fbcf0cb1188a5fe8c6b73a9b2842711cff883c903b130ec427b7aae19a2a1",
+          "2afa59524bb4e7a3b29d39c0542ba32b8d8335f07d96cdd4f14d3251568acc1a",
+          "6b3cd66e190167a8c51bc2784f4fb2af1f0e165b93ccdec954cd1a10fc78f71f",
+          "4f9d424eb93fef6a60d053a7ff251ecf1447ec4e53eec02209bbc1c784a4ad5c"
+        ]
+      },
+      {
+        "case": "13.1.6.11",
+        "title": "Valid Blind and Signer Messages Revealed and Committed, Mixed RAW and HASH Proof",
+        "basedOn": "nymSignature007.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT"
+        ],
+        "T1": "986dcbfa6e6339c463f31f6dc1126668a16af858bf413498a982e7578711af5a868770b2bc1334e18ccc27700f8229bd",
+        "T2": "a69ea812a2b51507e504751fb56d057730680f783147e43af7f2299522c5abb901fc190e1ad721ceef92e944db92d8c4",
+        "Ut": "b684ec5546e0a38fada69a448935fa2c1b939902d4cbaf77af5fced1072f8650a30780d99b077a3e9653c06edda8d57d",
+        "domain": "18a554af90e12ae7a81bd511901abfe1cf882387033796cc47df19b244a15894",
+        "L": "10",
+        "pseudonym": "b04bd002c85e31d2735ee2e6b36aea85147cbf197934f99ae26a7da73b98ebc34561848426aded0967e07fb333f79487",
+        "proof": "00000000000002b08ba267ec99ad7e559fafe3fc27d3beac1a2f64acd45fe8b4de64f302d973e6c29ec384e99394fd208c247e23e64fa1cf86bd4315f50d5bcb538d1e870d413e0d928f301223acbffa96e2a18b7e405a3dd06b965d17447c8b075ecd09eeaedd90a588ba665e5fd819b742e9d47ab90390af97c68aff57cf4b409298ec9547260b20ead9fe16a7b277cf5bf2d9927fe00e12df1bb4af6a256a842ef0aa6d05a1ca4f518065662642c18b5f06348578de530ed021640e020cdef7f986f3f261a1b4c0eed582759bb8f059e8a5d9f96fde1952dff638c2548e84354f3bf6bc893d7d0a59101e3957937da611c009fb61759b59110561726b55651a0166e22b3b9e0964b30ae6a37c0d54bea00fab2ecf5c7f25d3d4c0040b7cbfd3a3ff64773359eb6e8dfc5bdab3e8cda8afaf26fd30ede258a378bc2e4afc1a8b77b29178c73930a423f9daca7d253225bee200ea3d483344b2d341eb173070a922f08f1dee4a24422d2757ad90d3710d63a0cf54f1a76c33deb66e3e6b77033d2c27e8fecbbc6ca1b6077d9aa53baf614b6e541fed84f939c6393d43c2e6df6bd01df51fd607f61cccdab9027eb4cfbe6006008d204bbe6c8da64bdbc53ea8f893f32f339d8cce3c66ece3ac9e886829689866ef65f91c3890cabb54dd9e987334662ab3af2e38d79622a06bca3b288ab354329648239d52147df3de8752ec02d83667bf954822004f7d048682b0d7bb1a877009026ace17bdc9547b38f0f8ecc55089df6f99c79996ab4a41c9240e9bbc13488c15ad1c1f6ca30e2bef72a0fe9e9a569ec3120adc68ff753a906bc83c7b30f3f248d2862975bc5da27181f358414a3c61ff8ad12f50ece763cedda25c4b79e514bb4e8959f325e18042fbcc6dea3e8e1d66370e39378d5ae42ce684c10d0522e70987a068b6ca5d8658cb5efdfea0af5381e85688b0a6b8f5b9cc97c94ab3adb54fb0398dee6e2e83e965164923c0bfe993d68bf36492fb5508ec1824d4b5b5740b35fe90cc2035ecf3721cb76fcc6304f3566982330a5f078815ecaff9f6e303e092c38acd3108b5a9e53f69fa67ff4137dbfbc57e66a9be5f97cde345d9f0a626563792f5c0a91da60691a9ff1acbb96658b3471eaa09a9e6e03956c6387e485332621d1b4041d8dd52e4f4241d61805a1e68aa846e0b7fb3bd79fe304b290394a782edb83e06f47fab1bcea61255688b4898a5007c950c8178f7eaac1a3eec11f1af56058e49d727c59ffe073cfb1b0ab652baa1644a7cec2904bb7aaebb4866eb04713266c43144343265866573ae492fc2e1e174bb941e5fe39b07f36ac5cb326829c0136cd74bdf0c9ba65a85a8335421ad3577e073e78b6f537e159db20bae905db9adef4732cb96e3bdece5c8cb6a696165a39705cd9d830f64094a0e28cb2d",
+        "committed_message_scalars": [
+          "000000007372e9daa5ed31e6cd5c825eac1b855e84476a1d94932aa348e07b73",
+          "0000000000000000000000000000000000000000d183ddc6e2665aa4e2f088af",
+          "1528f12eea1fa4e5c41502be07e4dd22c9620be5704e5c62f17913793ad938ec",
+          "1c5479574c6e0b0f0909c55959287428a88a3964cdc502ed565f7316c3b4566d"
+        ],
+        "commitment_rands": [
+          "330fbcf0cb1188a5fe8c6b73a9b2842711cff883c903b130ec427b7aae19a2a1",
+          "2afa59524bb4e7a3b29d39c0542ba32b8d8335f07d96cdd4f14d3251568acc1a",
+          "6b3cd66e190167a8c51bc2784f4fb2af1f0e165b93ccdec954cd1a10fc78f71f",
+          "4f9d424eb93fef6a60d053a7ff251ecf1447ec4e53eec02209bbc1c784a4ad5c"
+        ]
+      },
+      {
+        "case": "13.1.6.12",
+        "title": "Valid All Blind Messages and All Signer Messages Revealed Proof, Ten Nym Secrets",
+        "basedOn": "nymSignature006.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE"
+        ],
+        "T1": "b77903892887962f261dfe9f44da389ef43a3167fd876a486b2c7bae269523bdfa2c6392813d8a0cdf296e3fb807301d",
+        "T2": "961da89ad8089d1473f8c2c9c96e4f5bceb5af20af2199d64a20f6542f680a53cfee31db79a4f3d7473915707ab2d449",
+        "Ut": "868134c5636ec27ef43013baae499400eb1b54d82dadc045af9146f1d32a82da93fad1016d6127e83b294fe5e5b82379",
+        "domain": "2bd2649820a8c5f9dabd701f2d597d77eb84d45fa960e691813fc2b360e5ac19",
+        "L": "10",
+        "pseudonym": "87ff975d2c107aa3b8c26c5e22b54fee0a25fcdfcfcc4f8c2b62c26f80269f7a52aff0cc3ac6a5f37b216ba2c70b1cd4",
+        "proof": "00000000000002708b985e629676309d2edad1070dcf899184f73839293abaa89da39453783d5064cf1a1913809c1394a2795380e91f7e85af412d63176d0ceef7e42eae5dc31adcf0672c09b9cc1d67ac15631b661d1942c2dad78aaa308871f8bf0d6cf661099aacee06d419215290905552adb90c536b5e1b65d6cae54cb6add4277e141c5323477d3916691708c63ff8e7de3486b55d737da6564d4f0e1538a9b56054a5ffac4eeedf26f1550fec6a9570ffa0e56eb045904ca41ee2f9e5e46bb97ef13eb21e91fac21c2fef968425640b1ca3393b3563ddfac32bb83719a1b46e1b5c0b32ee2c2745985c0187ebfd65982a59b42b5409d236b40ac0150ede9d0fbfa70ac3e5fb4a353c178aa34774c7315051bf23283224cf54b34e4b59261043807ead68a431c0e24d6a0e095291c8f8e3da6a9059261abfdec409bc2c361ae8f0375f37f8f67df86f91edc5907e3dd22d337c923611d7231ac4682d19a11c6a2606899930e81eeb5309daa48d06d129a75dab87590def7d5e8958db8e1d5434e0d412daae0e3a2e3a5b6965f71eb891ea12834687538f7c58dd8effdb80b326f6a635c2a3ee5a2f0cacef80381eb8acbf7b3aade354dc99da621e3a907da43752d4e15a6d77801a7c581e6e2ad3e69fb25c445b1c297b3e734acee6cff1d69398738de7c8f7903fb525eacdf7c7a2e73de6b27c150e1ee0e5fbbf6a9134951378c566cdc8b09ef7f88c1242a2eff3c8f39f8ad16a0ab698fbf5b55e1cb8407a1e3c178aa2cae687ce283cca8140aec8c6c78e0be55ef5738261195612ce5f0665c60c453a5fc2b2afa009b79c4c2d8ee5616930fd07fbd524db3eb3f98f4f0aff4c87d0109e5134dbb745563223b6357fbcaff72d"
+      },
+      {
+        "case": "13.1.6.13",
+        "title": "Valid Half Blind Messages and All Signer Messages Revealed Proof, Ten Nym Secrets",
+        "basedOn": "nymSignature006.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE"
+        ],
+        "T1": "99ca8e8b6c50eb51b5cacbeeed6559a373dc2c234864a37ca511af7292be35ac2605190ee727d27603fe0a477a077584",
+        "T2": "b65d0e1c705c59d94d48986b9b59af18515241c931104992272f1850c88e81fc6cd303be434abeff9ac9211072682801",
+        "Ut": "b0ebf8c20c02f90cce163c05f46c59842df740ff410c52e5a4cd2f3b0e9f827f9dbd19963359dcf01a0421ea4c518218",
+        "domain": "2bd2649820a8c5f9dabd701f2d597d77eb84d45fa960e691813fc2b360e5ac19",
+        "L": "10",
+        "pseudonym": "87ff975d2c107aa3b8c26c5e22b54fee0a25fcdfcfcc4f8c2b62c26f80269f7a52aff0cc3ac6a5f37b216ba2c70b1cd4",
+        "proof": "00000000000002b08c501aa2dd099a29fb1bd6681f5a2dd88af54e087955f816bc52bbb287fbade3aefab06a13c7dfdd9706b235451cf563b74ba8a0d9879e4e807964ed323118439989e4ceb1b80238b61041d569686f400756a59edd6cda830dca5e04cfd385fe82e440b2535b3ac30e431e4d30789ad5b00217f20dc65a75ba6e3940b28172b9e70c18abe5d81ced11c4e2075c2680f953c202cd29a2796f7be1d541f47cf98f9305b85717812320bc93d5ed926537b63f91cc9fe7d0ea96ef525bc04e5c96227e0c333fe713615e38700adaf6a00ec50cde1cc1e67fecd6fe185083bebf9b62941ced415f89e52a7b51290cded748c4543f9d665192a939fa9c14543842bfcd75ce6865a2d7fa5caca2d27689ffa8904a9d4faaff04fbfb4445d637e55c788f6f4337f12e1fc0e12853de761dd5a1e40573848e811d3f10686858f53af9aaac5a3ec25de7ad25be5b96cc67bfed7ed53b7d2f87b00ff0daaf45a4c217824c33bf13d506d3f3c96f68529d30947fb5260c0cba36ee4e87dfa93d621d0e613bc0d6b4a6fe907ddbb74d47e109c2d0f86e52834b2f41f9d5710a6c3bb276ef3d06033f84fb382a4c08d3855df95ef11a261ae8765fa662de1729bfed9d89cef1ba3922f35cdb375f02cb7b2d45289e88701b6ce94809ad19d09d6ee3615a83c244b2f601d75216113f287e879df88044a01d52acefba21bb8bb80710396814fa8d5bb9eb780e6c93a2fc8f6493cecbf7eb4e6f24692c0d6b6f83c48782ecffa0173aac51d7c0908d3a15dcc6ce7385269d34245e728944603f6bcebb19d16a02f6f6df2452468907b218b94d886d92d8df66a3ac490fe81205a76263af8699f40ac6dc0b60e86002103732e1a346335b3a2a78c29db781f6c98fc24d2843b6465da0f90ca100a98bd4973ecf9fc81ae6fc17ad5ff8479dff54fcd8595e860d438c514350b89980853ff3d7fb8121251235"
+      },
+      {
+        "case": "13.1.6.14",
+        "title": "Valid All Blind Messages and Half Signer Messages Revealed Proof, Ten Nym Secrets",
+        "basedOn": "nymSignature006.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE"
+        ],
+        "T1": "8c1bd77e2f93d1d39897bc47d5d9e0d5aad97303446fb73b6a1ac44c0d139c6481f960660d375e0be5febcc9cec1df9e",
+        "T2": "b2d89eef9c182837b48c2ef4c32e2f66af5e3bf8ca849040819c2510e3b49224e14f4041b662eedc1e62e45d83223bbc",
+        "Ut": "b9b1e21fd8baefb62db6d56a21bafc84ec72dea9e5f2bf7a95565fd9602a45806894823d4a525b59927d645f5348e0ac",
+        "domain": "2bd2649820a8c5f9dabd701f2d597d77eb84d45fa960e691813fc2b360e5ac19",
+        "L": "10",
+        "pseudonym": "87ff975d2c107aa3b8c26c5e22b54fee0a25fcdfcfcc4f8c2b62c26f80269f7a52aff0cc3ac6a5f37b216ba2c70b1cd4",
+        "proof": "000000000000031099d3584a494c2b060f7b9d96721c204e1578c91a72bd65dc2cbffd1f0aa6ee4689ef7813743df2d85dddf3cd0abc75d1af87ddf9a41fca0c97eafca5f436f164da639206b0ca71a9f854be54b65530c0c30677db9fe3f08ffc18bc138d0a2bb4b8ee2cfa315e3d5e075a72010c54970007d889dca16d5949ee0aec926f064bdc4d872d3c688373886b2e35111f1c687a50d83df906bb0d8d2566647af8450c85563c2e979fd594a7ec1b99879e932b78322e5ea6ec79f7a2d7b206138766e06ee01509bc5d81b5e657712409e6a519361b6235709b3f36fbe71014e55e1cd20b5019752016dc513b369cdc7ba71366010c385f6aef733453805840422c63fc795cfb58eb31c7c41aa86925d2a925321252d5794ab0209de48451bae7dfef982f14eb486abe38d944a97dfc70c0d317385c155cc3a5d563a5ea32326983f06401a8f790a6910b7279b56f6245278b0e121a200b762fd2550cf26f2e6457d1084275f6693c6090b7587b25e22367378c18382542fd14095e3482a94a8bc176a97201502b10354d595872534f6f0020523b618ef2d2fb2ff7bb51e7c7bc698ed19fa7df1121daaf77b47496f8919aa39f4549c1284ca70ea2fe3eb4b0a24b45dee331669585e033440d0138221d8af128646c1bc78717646852847d34ab0e27cd52704a17494f86f471ef1cc5566f7958c324e60f40d66145243af0b1df209430b81e2597bed60e1d44c66f43c1d631113059e4fc1e5b2d9232f13ed09404a5faa32e4877642f3b4ae1d28f5381739e4fc2202dc707c37b594911db3a96d7b89634090cd2cf65a232811d1f094a8db10d342e859c6ecd14d251e4a0815f944a3e063ca7358435f9caff2b718642e59a0ecb1e51326889d65feea2a2fafeb4b88ef09231a98a970e74b268bb3edcaac2de9f216ac227b933d719af2f92054381023c3ce00bce861e43715dfe8b5d8a76576d2913345f7d0982801fc0bd99a4ef8a7b81d1a301b4c5c3b915fce8bb1852373c1b832c559d9aab0abec45ac07a1a31634b4afa616c25a4b97b120ca7ae5897ef1c8e5785e0a6ccc99af6ce13eee6e9714fff69d0ef9803f92c19c330ad759357"
+      },
+      {
+        "case": "13.1.6.15",
+        "title": "Valid Half Blind Messages and Half Signer Messages Revealed Proof, Ten Nym Secrets",
+        "basedOn": "nymSignature006.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE"
+        ],
+        "T1": "a5b2f6f6ce4a24102e2944fde54ce9e74faead04693ae386ae0620a4cd59f3f7a3d8778406aef97e3e94ee8f347257e4",
+        "T2": "8d470cc16607d838e925bd7ca70b3165db23feaa45153317cac8f364faa18e3272dc5ed073479675d4924fd60f7650e4",
+        "Ut": "906cb047dc9e5fd32231da7cdd5ee8a7de986932685d85a031486a48b63814b37432b5e6c19769e7c17a5dad6b3706b4",
+        "domain": "2bd2649820a8c5f9dabd701f2d597d77eb84d45fa960e691813fc2b360e5ac19",
+        "L": "10",
+        "pseudonym": "87ff975d2c107aa3b8c26c5e22b54fee0a25fcdfcfcc4f8c2b62c26f80269f7a52aff0cc3ac6a5f37b216ba2c70b1cd4",
+        "proof": "0000000000000350b11e9c133ad81259bbf460315af9a8a8096c3dba4c67d9ffb4506c0cc235ce458f04852a03cbc852566ca8c94caa93af93f21078a2cfad67c7253d26e28d969b37d90c021c25b01a88819d71eb4e116e4cd5b7e59ed2a2eeb143652547b4b7449115162740ba876807274484d987e9227814304e09eebd0ca6cd1260a491b6ea98acc21d62d2626b1accab411d7339ef3b99f282e72f144d754210d15aae59278f34be58a61bb9acd4d8b96c429d348c02676326d42de51fdcb531a1da42511e12247bbc29a5d5ebed00d676a41fdd9b291577567f4cd0c60e54936795f638ee9f40da3b6b2c40a2869c10a7ebd63fc13a9dcfa337674793a5b6cf78c227a89ff8c4f5de826b0beb293aeee57b4310967234cdf2bc24b117ea29688aa7eabde2513308bc026f732bdb031679e2dcd0a95b0963c130effbfe191340e63c7a53d5724b47201e9f8bedf4a943729eedf69b141da4cd09e5718cf997c153bd4992d9cad80efcac0b7b5868e25ab0b8b6ea96149b706be76aad98e00578c19376c9d30581af21a5b39c3b9b0eabab930b4cc50bf97ae2c72d1133fa65ad552d0bc02684c0b7580ad533053ba69aad12962c77428182dbd625e8274cb9066e3d91887df9d143dd68ce7768e3f207cab17b81f4175b1103edde219cc993ba31c3d200a5ee96b153fac762c93024e5efd035c13c03c55ee67ff5138b69318c81d86c674bcfddd0ab0f33bac4a85b0cbae85869534a882f0c23d40aca8ed364170da708a933b431fd70c501d5292d9e431e493e7603bfe518517cd8d710f66276db55f3c248bb032db9ed074b19209a089210b43d5c6f889f494e6a409229e2b92cf615dbb5b82a256191691e48d84b019faa5fc844a1f761ac6718765960f0133bd7874e1130303d7866281f13acb53c4342ba4e54356d74ce7530da9b86db4967fb0b2d0967c80bb040bb4842776cc6fd08838d0c5e247f2e162b4e2a6ab612b3572fdd8608de11c743504b9f7c0f39c652a63a4e4ad1c5eda11ddc334558ca2a562bf3ae3a6d356d0d06a5bae4fc9638e49e50071de504fc0c13884c1ff88ab491b283724c732601fcd320bc8bc0e4a556bc551247d680ccb64b5b565e94c0c3b9206e0f77cf00b6c8a59a548cae99bab1e18a0cc9a457b24564c95b6ec0c552c207c9cf5e712dd8489a3430ea56adc7157bb4"
+      },
+      {
+        "case": "13.1.6.16",
+        "title": "Valid Blind and Signer Messages Revealed and Committed Proof, Ten Nym Secrets",
+        "basedOn": "nymSignature006.json",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "context_id": "bbb4750cdce6d2122bb4c4f039b6ad5a79f028eb448013a38636a95d63af360a",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT"
+        ],
+        "T1": "af156e0646659ad5a05f4b903858cd5c6db3376234705a607cb82448caca6610b607f8b2a8f97535cf3529d7f5408881",
+        "T2": "b4194de7293842ff37dd6c99979682e4b24b1f531d634acee87b455ad0b2bec60937cc848122a9f631d80e06738fa165",
+        "Ut": "8082c42dac2f7f280ab6a9e59f3bc1038d2a593a14043b64166f7ab1a10d10cd335c365467457674d88c63a40eb99064",
+        "domain": "2bd2649820a8c5f9dabd701f2d597d77eb84d45fa960e691813fc2b360e5ac19",
+        "L": "10",
+        "pseudonym": "87ff975d2c107aa3b8c26c5e22b54fee0a25fcdfcfcc4f8c2b62c26f80269f7a52aff0cc3ac6a5f37b216ba2c70b1cd4",
+        "proof": "00000000000003d0808a0b31f6264e046ea3fb0be1894b6649ebe4c0e6ee6f158823469e0d52bd625a61e790f4bb58331c42e180e63e9fbfaf794a4eddcee332f74f2cb8639e5051e8f295f7f86f3c6fb61a410ccc0238b4e2dd2e2a3e48d51ef2e506221fd740d0a2e9647411ebcb1631d8aee182b3608a90024bd51e5660f3eeaf0294e17de6c7d6df855ce65ab0ac95a29e69aae37df41c664a6d222e11f6e0316cf3308ee047a5297eb43b6d823544025af9a134da23347686bb3aee436637ad6086f8bc5bbac394197ab223c3c2ce83fefeb369e04d4562d16c028a6210ed8ae8670cfce864037a6dd2a5591f8f5e6c1bcdb3f99de066982ac10bf2a1f29facee20af34ee18d83714ab8266eca01692eeb582a2e7843ad285c0b16bb1eb7bfc5154619c1de9921b2bafe366986f843b7e7572f55a03146e1b8683a876e56c80dd39d9f77315e41f2812b6dd2bcc9a55cad58e093cbd7301bd65e422ae209d151833b5f3b426e45a732881cd4d3f5aa1c0a2a1b413fc545b921db0f690598b49fb17e41a41b42822652544b4bf107d07731004a8343932e2dc32653a3b32256e19cef5beee35a1c7d9125b95c302c5217f444dbdd018431034aa98b985b1bed49a17ed311c4998f6f8fe01e56c1d04ccc5056012620464ebfc6f830b41f555cd5eb080c3b4fcf87fd9d215e51f0ae4de389c2d75948948d8ea73c00c9d21f36554e7ee63e327845bd60ef53d7c789d50225c63de092437fe325aa799e43b396b919e28a93b4bffc04d3643b56044f1d7e0ebf16666dc272ff7873c7cb10e084db35a5d282dde52121a07cccfac1acf218467a32559a10a21700760f878a15c9ffa8806f299262b63c12c8a1472a00357be30387b02d3648e6f2f2d153cb49f35874feec9138862320cc1ed1146f47d47d4099fda4bdc092e659bba5233432028df69ee9d19d5b862bfd6a7fb6db93eb91f86ef253dd92024388a2a272c11a3257a883bb4be45e5335b8b22ad6f49a22b80c63135aaa4521c817f4adc84975c099ada8032a0b2e91f18b0e7b2faa8710582e184895a33500c3b88eca9589c1fdc0b747d45f19c70a4329f138c69db1e7775576ea03d9c5760db8833f95b756471895cee4a4e22af876243f0f85dba112bdfa9cc97af274b438c35fbca3a095057aa89d9ff9e533631d68c103011289593ca5433a78c106ff273ba72cc691e00ade66ac617d3f1cdc13aa8838bc5860ddfbe4e5b5ae6ad0870b89fd9ebd5c80f108129c4f8696bf1f5d918b666d0f7f65fa4b40c93fb5b3206265563e7dc8a3f460fabe0742fdddae77ebaae1908f873044a2ac7aae3bb6f7c41fbd29dd8b66633a9f365875795ccdfa1ed874ac5381db65e5ac2a384fda8971c7aeb1abd3f2fac1a984936cdd493b07f34d997086fa18589bb349d46a7a6da803cebe2112f2c0f207e70d064db8263d8710637a70e2f3397110f13d4877f36ec12329317caffc72b42a9d025b20255dc6fa3b751869f28bb4133e44ab6b24090b0693cbb44a9e2ef0aed097d7eb3be631d727668cf42b6452650ea4897e4bca799d664e56cd9f664d39470cc0eaa98402f1f39ad6c99ad4ec6fc66781ae1fa932e2bd1e3095e9fd730c4fb073f07f7488a9989184e221dfdd195cc421e4c5981fe6576ef416bbb7e0e80070f33aa052250ccc4b2eb3705a2ea41ebe27c7361c1d08e089bafc67419b70787731653a70cb7d9f0b683ab596358734b79ec173199af2aa86586709f6f3868635878d39763d4b3f5f35cbf8289aed9e9f82c18d6f135cdd4834c481f55fd74aca34328ba14d200134b9fb5fab8b9ae1678dd",
+        "committed_message_scalars": [
+          "17f10087d712ed4bd2fdc8397c27b77ca3e2c5b149cfa09ba4b6a8ed1257490c",
+          "066f4f328a0b17199e984b49dc9349c2724e7f252db25e9f1d4c7deb74802996",
+          "1528f12eea1fa4e5c41502be07e4dd22c9620be5704e5c62f17913793ad938ec",
+          "1c5479574c6e0b0f0909c55959287428a88a3964cdc502ed565f7316c3b4566d"
+        ],
+        "commitment_rands": [
+          "271681a094f9d7fedd5650910e7c4a582c6ca291be8be1c1d9a56b7f0f62c55d",
+          "0243fbd36622fe0b191653a32d3af5a784510fe50e7b5de21d26a8e50519d71d",
+          "3a333ea3ea46437f5cd9bb293a16d853cbeba3a0bca05d735c30fa33f5810507",
+          "38c257aacb4febde5772d81a801a71369d2708a3cd974aba7cf7ac761bfaa2f5"
+        ]
+      }
+    ]
+  }
+}

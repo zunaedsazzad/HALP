@@ -1,0 +1,256 @@
+{
+  "generated": "2026-12-12T22:29:31.219Z",
+  "node": "v22.22.1",
+  "bn254Regeneration": {
+    "2": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "3": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "4": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "5": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "6": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "7": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "8": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "9": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "10": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "11": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "12": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "13": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "14": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "15": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "16": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    },
+    "17": {
+      "plainC": true,
+      "plainM": true,
+      "optC": true,
+      "optS": true,
+      "optM": true,
+      "optP": true
+    }
+  },
+  "bn254RegenerationAllMatch": true,
+  "bn254RegenerationMs": 2120,
+  "hashEquality": {
+    "bn254_circomlibjs_eq_plain_eq_opt": "125/125",
+    "bls12381_plain_eq_opt": "125/125",
+    "widths": [
+      2,
+      3,
+      4,
+      5,
+      17
+    ]
+  },
+  "mdsChecks": {
+    "2": {
+      "bls12381": {
+        "mds": true,
+        "noInvariantSubspace": {
+          "ok": true,
+          "checkedUpTo": 8
+        },
+        "irreducibleMinpoly": {
+          "ok": false,
+          "failsAt": 1
+        }
+      },
+      "bn254_circomlib_control": {
+        "mds": true,
+        "noInvariantSubspace": {
+          "ok": true,
+          "checkedUpTo": 8
+        },
+        "irreducibleMinpoly": {
+          "ok": true,
+          "checkedUpTo": 4
+        }
+      }
+    },
+    "3": {
+      "bls12381": {
+        "mds": true,
+        "noInvariantSubspace": {
+          "ok": true,
+          "checkedUpTo": 12
+        },
+        "irreducibleMinpoly": {
+          "ok": false,
+          "failsAt": 1
+        }
+      },
+      "bn254_circomlib_control": {
+        "mds": true,
+        "noInvariantSubspace": {
+          "ok": true,
+          "checkedUpTo": 12
+        },
+        "irreducibleMinpoly": {
+          "ok": true,
+          "checkedUpTo": 6
+        }
+      }
+    },
+    "4": {
+      "bls12381": {
+        "mds": true,
+        "noInvariantSubspace": {
+          "ok": true,
+          "checkedUpTo": 16
+        },
+        "irreducibleMinpoly": {
+          "ok": true,
+          "checkedUpTo": 8
+        }
+      },
+      "bn254_circomlib_control": {
+        "mds": true,
+        "noInvariantSubspace": {
+          "ok": true,
+          "checkedUpTo": 16
+        },
+        "irreducibleMinpoly": {
+          "ok": true,
+          "checkedUpTo": 8
+        }
+      }
+    },
+    "5": {
+      "bls12381": {
+        "mds": true,
+        "noInvariantSubspace": {
+          "ok": true,
+          "checkedUpTo": 20
+        },
+        "irreducibleMinpoly": {
+          "ok": false,
+          "failsAt": 1
+        }
+      },
+      "bn254_circomlib_control": {
+        "mds": true,
+        "noInvariantSubspace": {
+          "ok": true,
+          "checkedUpTo": 20
+        },
+        "irreducibleMinpoly": {
+          "ok": false,
+          "failsAt": 1
+        }
+      }
+    }
+  },
+  "mdsChecksMs": 648,
+  "katBLS12381": {
+    "note": "circomlib convention: state [0, ...inputs], output state[0]; R_F = 8, R_P from circomlib (prototype choice)",
+    "Poseidon([1,2])": "0x28ce19420fc246a05553ad1e8c98f5c9d67166be2c18e9e4cb4b4e317dd2a78a",
+    "Poseidon([1,2,3])": "0x5ad8bcfa9754b5bc043cc74dea65ae15e3fdb0c2295970aaacfc116c802d9895",
+    "Poseidon([0,0,0])": "0x609a34c838e1843f4f36babb91fb42f98460d7e62b430b9cd94b6e641809b0b"
+  },
+  "katBN254Control": {
+    "Poseidon([1,2]) circomlibjs": "0x115cc0f5e7d690413df64c6b9662e9cf2a3617f2743245519e19607a4417189a",
+    "Poseidon([1,2]) this generator": "0x115cc0f5e7d690413df64c6b9662e9cf2a3617f2743245519e19607a4417189a"
+  }
+}

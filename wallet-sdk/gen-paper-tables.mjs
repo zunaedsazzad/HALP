@@ -102,8 +102,13 @@ const OP = [
   ['bounded/balanced', cgb.PARAMS_BALANCED, ''],
   ['bounded/conservative', cgb.PARAMS_CONSERVATIVE, ''],
 ];
-/** Relaxed-extraction advantage (2 * 2^-lc)^R; the analysis does not apply at lc = 1. */
-const relaxedAdv = (p) => (p.lc === 1 ? null : p.R * (1 - p.lc));
+/**
+ * Leg C ALONE: the rational-witness forgery (commit to a/2, grind until every c_i is even) is
+ * accepted with probability 2^-R. The system's soundness (2^-R·lc) comes from the circuit's
+ * Num2Bits(129) on the opening of C_bj — see crossgroup-bounded.ts and
+ * test/legc-rational-witness.test.mjs. Exponent of the standalone bound, e.g. -8.
+ */
+const standaloneAdv = (p) => -p.R;
 
 const proverTotal = T.proveAC.mean + T.wtns.mean + T.snarkProve.mean;
 const verifierTotal = T.verifyAC.mean + T.verifySnark.mean;
@@ -205,20 +210,21 @@ ${shipProve ? `\\emph{Library effect} & $${x1(mean(shipProve), mean(bitsProve))}
 \\begin{table}[t]
 \\centering
 \\caption{Operating points of the bounded-response $\\pi_C$, measured over
-$n=${PIC.reps}$ samples each. All satisfy no-wrap, extraction and $2^{-128}$ soundness, and
-all set $\\lambda_s$ to its ceiling $248 - t - 2\\lambda_c$, since $\\lambda_s$ is paid for only
-in bits of $z_{ms}$. They trade prover cost against the strength of the extraction argument:
-$\\lambda_c = 1$ gives $\\Delta c = \\pm 1$ and hence textbook special soundness with no
-relaxed-opening caveat. The final row is the general bit-decomposition construction on the
-same arithmetic, for reference.}
+$n=${PIC.reps}$ samples each. All have a $2^{R\\lambda_c} = 2^{128}$ challenge space, satisfy
+no-wrap and the circuit-bound condition $2^{t+\\lambda_c+\\lambda_s+1} + 2^{129+\\lambda_c} <
+\\ell_{\\mathrm{bj}}$, and set $\\lambda_s$ to its ceiling $249 - t - \\lambda_c$, since $\\lambda_s$
+is paid for only in bits of $z_{ms}$. System soundness ($2^{-128}$) relies on the circuit's range
+check on the opening of $C_{\\mathrm{bj}}$; the \\emph{Alone} column is $\\pi_C$'s soundness
+without it ($2^{-R}$, rational-witness forgery). The final row is the general bit-decomposition
+construction on the same arithmetic, for reference.}
 \\label{tab:pic-operating-points}
 \\begin{tabular}{@{}lrrrrr@{}}
 \\toprule
-\\textbf{Parameters} & \\textbf{Prove (ms)} & \\textbf{Verify (ms)} & \\textbf{Size} & \\textbf{ZK} & \\textbf{Relaxed} \\\\
+\\textbf{Parameters} & \\textbf{Prove (ms)} & \\textbf{Verify (ms)} & \\textbf{Size} & \\textbf{ZK} & \\textbf{Alone} \\\\
 \\midrule
 ${OP.map(([lbl, p, tag]) =>
   `$\\lambda_c=${p.lc}$, $R=${p.R}$${tag} & ${plainMs(pt(lbl).proveMs)} & ${plainMs(pt(lbl).verifyMs)} & ` +
-  `${bytes(pt(lbl).sizeBytes)} & $2^{-${p.ls}}$ & ${relaxedAdv(p) === null ? '---' : `$2^{${relaxedAdv(p)}}$`} \\\\`
+  `${bytes(pt(lbl).sizeBytes)} & $2^{-${p.ls}}$ & $2^{${standaloneAdv(p)}}$ \\\\`
 ).join('\n')}
 \\midrule
 Bit decomposition, $\\ell_m=${BITS_NBITS}$ & ${plainMs(pt(BASE_LABEL).proveMs)} & ${plainMs(pt(BASE_LABEL).verifyMs)} & ${bytes(pt(BASE_LABEL).sizeBytes)} & --- & --- \\\\
@@ -308,35 +314,35 @@ Concretely, with $ms < 2^{t}$, $k_{ms} \\gets [0, 2^{t + \\lambda_c + \\lambda_s
 challenges of $\\lambda_c$ bits and $R$ repetitions, the verifier accepts iff
 $z_{ms} < 2^{t + \\lambda_c + \\lambda_s + 1}$ and the two group equations hold. Three conditions
 constrain the parameters. \\emph{No-wrap} requires $t + \\lambda_c + \\lambda_s + 1 \\le 250$ so
-that $z_{ms} < \\ell_{\\mathrm{bj}}$. \\emph{Soundness} requires $R \\lambda_c \\ge \\lambda$.
-\\emph{Extraction} is the subtle one: two accepting transcripts for one repetition give only
-$\\Delta c \\cdot ms \\equiv \\Delta z$ in each group, and integer equality of the two committed
-values additionally needs $\\Delta c \\mid \\Delta z$, which large challenges do not provide.
-Extracting across two repetitions does: $\\Delta z_i \\Delta c_j \\equiv \\Delta z_j \\Delta c_i
-\\pmod{\\ell_{\\mathrm{bj}}}$ becomes an identity over $\\mathbb{Z}$ once both sides are below
-$\\ell_{\\mathrm{bj}}/2$, i.e.\\ when $t + 2\\lambda_c + \\lambda_s + 1 \\le 249$, which forces the
-extracted rational into lowest terms $p/q$ with $q \\mid \\Delta c_i$ for every $i$; two coprime
-challenge differences then give $q = 1$. We ship
-$t = ${CG.t}$, $\\lambda_c = ${CG.lc}$, $\\lambda_s = ${CG.ls}$, $R = ${CG.R}$, satisfying all
-three. Note that extraction always binds before no-wrap, so for any $(t, \\lambda_c)$ the
-admissible $\\lambda_s$ has the closed form $\\lambda_s \\le 248 - t - 2\\lambda_c$; since
-$\\lambda_s$ costs only bits of $z_{ms}$ --- a byte or two per repetition --- there is no
-reason to set it below that ceiling, and every operating point we report sits on it.
+that $z_{ms} < \\ell_{\\mathrm{bj}}$. The \\emph{challenge space} requires $R \\lambda_c \\ge \\lambda$.
+\\emph{Binding} is the subtle one: two accepting transcripts for one repetition give only
+$\\Delta c \\cdot ms \\equiv \\Delta z$ in each group, and on its own that does not make the two
+committed values the same integer. $\\pi_C$ is therefore never accepted alone: the verifier also
+requires the SNARK's public commitment to equal $C_{\\mathrm{bj}}$, and the circuit range-checks
+its opening, $ms_{\\mathrm{bj}} < 2^{129}$. Given that opening, $\\Delta z \\equiv \\Delta c \\cdot
+ms_{\\mathrm{bj}} \\pmod{\\ell_{\\mathrm{bj}}}$ is an identity over $\\mathbb{Z}$ whenever
+$2^{t+\\lambda_c+\\lambda_s+1} + 2^{129+\\lambda_c} < \\ell_{\\mathrm{bj}}$, so the BLS12-381 side
+extracts the same integer $\\Delta z / \\Delta c = ms_{\\mathrm{bj}}$. This replaces the
+two-repetition extraction argument and its condition on $2\\lambda_c$, so the admissible
+$\\lambda_s$ has the closed form $\\lambda_s \\le 249 - t - \\lambda_c$. We ship
+$t = ${CG.t}$, $\\lambda_c = ${CG.lc}$, $\\lambda_s = ${CG.ls}$, $R = ${CG.R}$, on that ceiling;
+since $\\lambda_s$ costs only bits of $z_{ms}$, every operating point we report sits on it.
 Statistical zero-knowledge is therefore $2^{-${CG.ls}}$ per repetition.
 
-We state one residual caveat rather than eliding it. A prover that answers only challenges
-whose differences share a common factor leaves extraction \\emph{relaxed}: the extractor
-recovers a valid opening of $C_{\\mathrm{bj}}^{q}$ and $P_{\\mathrm{bls}}^{q}$ for a known
-$q < 2^{\\lambda_c}$ rather than of the commitments themselves. Such a prover has advantage
-$(2 \\cdot 2^{-\\lambda_c})^{R} = 2^{${relaxedAdv(CG)}}$ at our parameters. Binary challenges ($\\lambda_c = 1$, $\\Delta c = \\pm 1$) remove
-the caveat entirely under textbook special soundness, at
+We state what $\\pi_C$ does \\emph{not} give on its own rather than eliding it. A prover that
+commits to a rational $a/b$ --- different integers modulo $\\ell_{\\mathrm{bj}}$ and modulo $r$ ---
+and grinds its first message until $b$ divides every per-repetition challenge is accepted by
+$\\pi_C$ alone with probability $b^{-R}$, i.e.\\ $2^{${standaloneAdv(CG)}}$ at our parameters
+with $b = 2$. We implemented this forgery; the committed $C_{\\mathrm{bj}}$ then has no opening
+below $2^{129}$ (finding one is a discrete logarithm on Baby JubJub), so the circuit rejects
+it and no login results. More repetitions raise the standalone bound to $2^{-R}$: with
+$\\lambda_c = 1$, $R = 128$ it is $2^{-128}$ at
 $${x(pt('bounded/conservative').proveMs, pt('bounded/default').proveMs)}$ the prover cost and
 $${x(pt('bounded/conservative').sizeBytes, pt('bounded/default').sizeBytes)}$ the size
 (${plainMs(pt('bounded/conservative').proveMs)}\\,ms and ${bytes(pt('bounded/conservative').sizeBytes)});
-our implementation exposes that operating point as a configuration flag, alongside an
-intermediate one at ${plainMs(pt('bounded/balanced').proveMs)}\\,ms and
-${bytes(pt('bounded/balanced').sizeBytes)}. All three are measured in
-Table~\\ref{tab:pic-operating-points}.
+an intermediate point costs ${plainMs(pt('bounded/balanced').proveMs)}\\,ms and
+${bytes(pt('bounded/balanced').sizeBytes)}. Our implementation exposes both as configuration
+flags. All three are measured in Table~\\ref{tab:pic-operating-points}.
 
 \\paragraph{Why a ${CG.t}-bit secret is free.}
 BLS12-381 provides roughly 126-bit security, so a ${CG.t}-bit master secret costs nothing at
@@ -344,10 +350,8 @@ the level the system actually delivers --- provided $ms$ never appears as a raw 
 exponent in a published group element, since Pollard's kangaroo recovers an exponent known
 to lie in a $2^{t}$ interval in $\\approx 2^{t/2}$ operations. In HALP every use of $ms$ is
 either inside a perfectly hiding Pedersen commitment or under a hash: the pseudonym and
-nullifier are Poseidon images, and both commitments are freshly blinded per session.
-Pseudonyms published outside the authentication path are derived from a full-width key
-$k = H(ms \\Vert \\mathrm{ctx})$ rather than from $ms$ itself, which restores the full
-$2^{126}$ and additionally makes each context's exponent independent.
+nullifier are Poseidon images, and both commitments are freshly blinded per session. No
+other group element derived from $ms$ is published.
 
 \\paragraph{A soundness gap the bound also closes.}
 Bounding $ms$ repairs a defect that is independent of performance. Both Baby JubJub

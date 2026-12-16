@@ -13,6 +13,7 @@ import { PoseidonHash } from '../src/poseidon-hash';
 import { FieldOperations } from '../src/crypto-utils';
 
 let passed = 0;
+const own = (p: ao.AuthPackage) => ({ commitmentX: p.commitmentX, commitmentY: p.commitmentY });
 const ok = (n: string) => { console.log(`  ✓ ${n}`); passed++; };
 const P = FieldOperations.FIELD_MODULUS;
 const hex = (x: bigint) => x.toString(16).padStart(64, '0');
@@ -57,21 +58,21 @@ async function main() {
   const pkg = ao.proveAuth(input(ctx));
   assert.equal(pkg.challengeId, ctx.challengeId);
   assert.equal(pkg.purpose, 'login');
-  assert.equal(ao.verifyAuth(I.pk, pkg, ctx).ok, true);
+  assert.equal(ao.verifyAuth(I.pk, pkg, ctx, own(pkg)).ok, true);
   const cases: [string, ao.LoginContext, string][] = [
     ['another challenge value', { ...ctx, challenge: fieldHex() }, 'legA'],
     ['another registry root', { ...ctx, registryRoot: fieldHex() }, 'legA'],
     ['another challengeId', { ...ctx, challengeId: 'ch_other' }, 'context'],
     ['another purpose', { ...ctx, purpose: 'self-revoke' }, 'purpose'],
   ];
-  for (const [name, c, reason] of cases) assert.equal(ao.verifyAuth(I.pk, pkg, c).reason, reason, name);
-  assert.equal(ao.verifyAuth(I.pk, pkg, { ...ctx, challenge: 'zz' } as ao.LoginContext).reason, 'context');
-  assert.equal(ao.verifyAuth(other.pk, pkg, ctx).ok, false, 'another (unpinned) issuer key');
+  for (const [name, c, reason] of cases) assert.equal(ao.verifyAuth(I.pk, pkg, c, own(pkg)).reason, reason, name);
+  assert.equal(ao.verifyAuth(I.pk, pkg, { ...ctx, challenge: 'zz' } as ao.LoginContext, own(pkg)).reason, 'context');
+  assert.equal(ao.verifyAuth(other.pk, pkg, ctx, own(pkg)).ok, false, 'another (unpinned) issuer key');
   ok('challenge, registry root, challengeId, purpose and issuer key are all bound');
 
   // Changing what the package says about itself does not help: the verifier uses its own record.
-  assert.equal(ao.verifyAuth(I.pk, { ...pkg, challengeId: 'ch_other' }, { ...ctx, challengeId: 'ch_other' }).reason, 'legA');
-  assert.equal(ao.verifyAuth(I.pk, { ...pkg, purpose: 'self-revoke' }, { ...ctx, purpose: 'self-revoke' }).reason, 'legA');
+  assert.equal(ao.verifyAuth(I.pk, { ...pkg, challengeId: 'ch_other' }, { ...ctx, challengeId: 'ch_other' }, own(pkg)).reason, 'legA');
+  assert.equal(ao.verifyAuth(I.pk, { ...pkg, purpose: 'self-revoke' }, { ...ctx, purpose: 'self-revoke' }, own(pkg)).reason, 'legA');
   ok('relabelling a package (challengeId / purpose) breaks the transcript');
 
   console.log('\n=== Group 3: SNARK binding value ===');
@@ -97,9 +98,9 @@ async function main() {
   console.log('\n=== Group 4: revealed attributes are in the transcript ===');
   const c2 = newCtx();
   const p3 = ao.proveAuth(input(c2, [1, 2]));
-  assert.equal(ao.verifyAuth(I.pk, p3, c2).ok, true);
+  assert.equal(ao.verifyAuth(I.pk, p3, c2, own(p3)).ok, true);
   const dropped = { ...p3, revealedScalars: { 1: p3.revealedScalars[1] } };
-  assert.equal(ao.verifyAuth(I.pk, dropped, c2).ok, false, 'dropping a revealed attribute');
+  assert.equal(ao.verifyAuth(I.pk, dropped, c2, own(dropped)).ok, false, 'dropping a revealed attribute');
   ok('changing the revealed set breaks verification');
 
   console.log(`\n${passed} passed`);

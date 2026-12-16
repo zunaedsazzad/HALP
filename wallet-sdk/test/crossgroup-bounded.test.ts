@@ -47,32 +47,46 @@ function main(): void {
 
   // ── parameter validation ────────────────────────────────────────────────────
   {
+    const B = BigInt(cg.CIRCUIT_MS_BITS);
     for (const [name, p] of SETS) {
       cg.assertParams(p);
       assert.ok(p.t + p.lc + p.ls + 1 <= 250, `${name}: no-wrap`);
-      assert.ok(p.t + 2 * p.lc + p.ls + 1 <= 249, `${name}: extraction`);
-      assert.ok(p.R * p.lc >= 128, `${name}: soundness`);
+      // Binding with the circuit's range proof (Phase 1a): 2^zBits + 2^(B+λc) < ℓ_bj.
+      assert.ok((1n << BigInt(cg.zBits(p))) + (1n << (B + BigInt(p.lc))) < cg.L_BJ, `${name}: circuit-bound binding`);
+      assert.ok(p.t <= cg.CIRCUIT_MS_BITS, `${name}: an honest ms passes the circuit's range check`);
+      assert.ok(p.R * p.lc >= 128, `${name}: challenge space`);
       // λs is free up to the ceiling, so a shipped set below it is a defect, not a
       // trade-off. This is the assertion that would have caught λs=48.
       assert.equal(p.ls, cg.maxLambdaS(p.t, p.lc),
         `${name}: λs must sit at the ceiling maxLambdaS(${p.t},${p.lc})=${cg.maxLambdaS(p.t, p.lc)}`);
     }
-    ok('all three shipped parameter sets satisfy no-wrap, extraction and soundness');
+    ok('all three shipped parameter sets satisfy no-wrap, circuit-bound binding and challenge space');
     ok('every shipped set has λs at its ceiling (statistical ZK is maximal for its λc)');
+
+    // Phase 1a (D4): the old "extraction" condition t+2λc+λs+1 ≤ 249 is gone. It was an
+    // argument for a STANDALONE extractor, which never held (rational-witness attack, G-7).
+    // Binding rests on the circuit's Num2Bits(129), so λs goes up to 249 − t − λc.
+    assert.deepEqual(cg.PARAMS_DEFAULT, { t: 128, lc: 16, ls: 105, R: 8 }, 'default is λs = 105');
+    assert.equal(cg.maxLambdaS(128, 16), 105);
+    assert.equal(cg.proofSize(cg.PARAMS_DEFAULT), 1568, 'default proof is 1,568 B (z_ms 32 B per repetition)');
+    cg.assertParams({ t: 128, lc: 32, ls: 85, R: 4 }); // rejected before by the old extraction rule
+    ok('PARAMS_DEFAULT = {t:128, λc:16, λs:105, R:8}, 1,568 B; the old extraction rule no longer rejects');
 
     // λs=90 with λc=32 — the parameter set this design was first proposed with —
     // overruns ℓ_bj outright: 128+32+90+1 = 251 > 250.
     assert.throws(() => cg.assertParams({ t: 128, lc: 32, ls: 90, R: 4 }), /wrap ℓ_bj/,
       'λs=90 with λc=32 rejected (no-wrap)');
-    // λs=85 fits under ℓ_bj but still leaves the witness extractable only up to a
-    // rational factor: 128+64+85+1 = 278 > 249. This is the subtle one.
-    assert.throws(() => cg.assertParams({ t: 128, lc: 32, ls: 85, R: 4 }), /extraction condition fails/,
-      'λs=85 with λc=32 rejected (extraction)');
-    assert.throws(() => cg.assertParams({ t: 200, lc: 32, ls: 48, R: 4 }), /wrap ℓ_bj/,
-      't=200 with λc=32 wraps ℓ_bj and is rejected');
+    // A huge λc makes the circuit-bound condition fail even without wrapping:
+    // zBits = 1+121+127+1 = 250 and 2^(129+121) = 2^250, so 2^250 + 2^250 > ℓ_bj ≈ 2^250.6.
+    assert.throws(() => cg.assertParams({ t: 1, lc: 121, ls: 127, R: 2 }), /circuit-bound binding fails/,
+      'λc=121 rejected (circuit-bound binding)');
+    assert.throws(() => cg.assertParams({ t: 130, lc: 16, ls: 88, R: 8 }), /circuit's range check/,
+      't above the circuit bound rejected (honest provers would fail the circuit)');
+    assert.throws(() => cg.assertParams({ t: 200, lc: 32, ls: 48, R: 4 }), /wrap ℓ_bj|circuit's range check/,
+      't=200 rejected');
     assert.throws(() => cg.assertParams({ t: 128, lc: 8, ls: 40, R: 4 }), /challenge space is 2\^32/,
       'under-repeated parameters rejected');
-    ok('assertParams rejects wrapping, non-extractable and under-repeated parameters');
+    ok('assertParams rejects wrapping, circuit-bound violations, t > circuit bound and under-repeated parameters');
   }
 
   // ── honest prove/verify at every operating point ────────────────────────────

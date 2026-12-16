@@ -19,7 +19,7 @@ There is one implementation: the hidden-`ms` cross-group design ("Option 1"; des
 | HTTP services — registry, challenge, revocation, DID, request queue, credential storage | Running |
 | Verifier pipeline `verifyLoginRequest()` (§10 steps 2–6) | Implemented and tested; used by `/admin/self-revoke` (G-2). `/proof/verify/hybrid` will call it in Stage 6 |
 | Session tracker (pseudonym→nullifier), JWT issuance | Hardened (G-9) but **not called yet** — the login route (Stage 6) issues them. IDS counters are fed by the self-revoke route only |
-| Required configuration (all services refuse to start without it unless `NODE_ENV=development`, which uses random values / memory with loud warnings) | **all:** `HALP_DATA_DIR` (G-4). **verifier:** `VERIFIER_DOMAIN`, `JWT_SECRET` and `ADMIN_API_KEY` (≥ 32 bytes), `VERIFIER_REGISTRY_KEY` (Ed25519 seed, G-1b); `ISSUER_PUBLIC_KEYS` for any proof verification (503 otherwise). **registry:** `REGISTRY_VERIFIERS` (domain → Ed25519 public key). **issuer:** `ISSUER_POLICY_SECRET`, `ISSUER_IDENTITY_ATTRIBUTE` (R-2) |
+| Required configuration (all services refuse to start without it unless `NODE_ENV=development`, which uses random values / memory with loud warnings) | **all:** `HALP_DATA_DIR` (G-4). **verifier:** `VERIFIER_DOMAIN`, `JWT_SECRET` and `ADMIN_API_KEY` (≥ 32 bytes), `VERIFIER_REGISTRY_KEY` (Ed25519 seed, G-1b), `VK_SHA256` (pinned verification-key fingerprint, R-3); `ISSUER_PUBLIC_KEYS` for any proof verification (503 otherwise). **registry:** `REGISTRY_VERIFIERS` (domain → Ed25519 public key). **issuer:** `ISSUER_POLICY_SECRET`, `ISSUER_IDENTITY_ATTRIBUTE` (R-2) |
 | Persistence (G-4) | Append-only JSONL logs in `HALP_DATA_DIR` (fsync per record, files 0600), replayed at boot: registry audit log (hash-chained), verifier challenges / nonces / sessions / revocations, wallet credentials, issuer issuance policy |
 | HTTP issuance and login | **Not wired yet** — `/credentials/approve`, `/proof/verify/hybrid`, `/api/wallet/request-credential`, `/api/wallet/authenticate` answer **501** (§10) |
 
@@ -99,12 +99,13 @@ Range checks the system depends on, pinned by `test/circuit-bounds.test.mjs`: `N
 | Step | Who | What is generated | Where it ends up |
 |---|---|---|---|
 | Compile circuit + Groth16 setup | Developer: `circuits/build-circuit.sh`, or `cd circuits && npm run build` (compile, then `trusted-setup.js`, then `export-keys.js`; `npm run setup:skip-ptau` reuses an existing ptau) | `.r1cs`, `.wasm`, `_final.zkey`, `verification_key.json` (Hermez ptau 2^16) | `circuits/build/`; `export-keys.js` copies them to `wallet-sdk/circuits/` (all three) and `verifier-service/circuits/` (vk only). **The current zkey (2026-12-07, G-11) comes from a single-party dev phase-2 contribution**: whoever ran it could forge proofs. A deployment needs a multi-party phase 2 |
+| Pin the verification key (R-3) | `export-keys.js`, after `verifyBuild` passes: the zkey and vk belong together, δ1/δ2 are well-formed (PQ plan 1b), and `snarkjs.zKey.verifyFromR1cs` accepts the zkey for this r1cs and ptau. If any check fails, nothing is copied | `VK_SHA256` = SHA-256 of the vk's canonical JSON, written to `verification_key.sha256` next to every copy; current value `8ae640daebede663b4e082a10e59bd1b01c417bae4f5d92d96a488520f5ff3c3` | publish it; set `VK_SHA256` on every verifier (it refuses to start otherwise) and give it to provers (`assertZkeyPinned`, plus `assertZkeyWellFormed` so their privacy does not depend on who ran the setup). A new setup = a new pin |
 | Baby JubJub generators | fixed constants | `G_jub` = BASE8, `H_jub` | `babyjub-noble.ts` and the circuit's `BASE_H` (must match) |
 | Issuer DID | issuer `did-manager` + `key-manager` | `did:local:…` + key | in memory |
 | Issuer BBS+ keys | `BlindIssuance.issuerKeyGen()` | BLS12-381 `sk`, `pk ∈ G2` | to be held by the issuer service (Stage 5); verifiers must **pin** `pk` |
 | Registry trees | `registry-service` boot (`DomainRegistry.open`) | one tree per domain, rebuilt by replaying the audit log; every recorded root re-checked (refuse to start on mismatch) | `HALP_DATA_DIR/registry-audit.jsonl` |
 | Verifier ↔ registry key | `generateRegistryKeyPair()` (wallet-sdk) | Ed25519 seed + public key | seed → verifier `VERIFIER_REGISTRY_KEY`; public key → registry `REGISTRY_VERIFIERS` for the verifier's domain |
-| Holder master secret | wallet, first use | `ms` | OS keychain: AES-256-GCM under a random 32-byte KEK stored in the keychain, AAD = DID + metadata; v1 (constant-key) blobs re-wrapped on read; passphrase export with scrypt (G-3) |
+| Holder master secret | wallet, first use | `ms` | OS keychain: AES-256-GCM under a random 32-byte KEK stored in the keychain, AAD = DID + metadata; v1 (constant-key) blobs re-wrapped on read; passphrase export with scrypt (G-3). Metadata = `{msBits, createdAt, version}`. Since PQ plan 1c (2026-12-09), no G1 "base pseudonym" is derived or stored. Old blobs that hold one still load; the field is ignored and dropped on re-wrap, import and export |
 
 ---
 
@@ -151,7 +152,7 @@ End-to-end harness: `wallet-sdk/e2e-halp.mjs`. Over HTTP: `POST /auth/challenge`
 |---|---|---|---|---|
 | **A** — credential | BLS12-381 | `bbs-noble.proveHiddenCommit / proveHiddenFinish / verifyHidden` | "I hold an issuer signature `(A,e,s)` over `[ms, attrs…]`"; reveals chosen attributes, **never index 0 (`ms`)**; exposes the response `sMs = ρ_ms + c·ms` | 656 B |
 | **B** — identity & revocation | BN254 (Groth16) | `circuits/halp-auth.circom` via `snarkjs` | §2 circuit statement, against a **fresh** `C_bj` | 1,383 B (proof + publicSignals JSON) |
-| **C** — cross-group link | BLS12-381 G1 + Baby JubJub | `crossgroup-bounded.ts` (`PARAMS_DEFAULT = {t:128, λc:16, λs:88, R:8}`) | The `ms` in Leg A equals the `ms` committed in `C_bj`, via an un-reduced integer response `z = k + c_i·ms`, range-checked | 1,552 B |
+| **C** — cross-group link | BLS12-381 G1 + Baby JubJub | `crossgroup-bounded.ts` (`PARAMS_DEFAULT = {t:128, λc:16, λs:105, R:8}`, PQ plan 1a) | The `ms` in Leg A equals the `ms` committed in `C_bj`, via an un-reduced integer response `z = k + c_i·ms`, range-checked. Only together with Leg B (§5.4) | 1,568 B |
 
 ### 5.2 Flow
 
@@ -167,7 +168,7 @@ sequenceDiagram
   Note over W: loginDomain(verifierUrl, challenge): challenge.domain ≠ own domain → DomainMismatchError, no proof<br/>domainHash = PoseidonHash.domainHash(domain)
   W->>R: POST /merkle/proof {leaf: Nf, domainHash} — non-membership witness in THIS domain's tree  [e2e uses an empty tree]
   Note over W: sessionNonce ←$ ; P = Poseidon(ms,nonce,domainHash) ; Nf = Poseidon(ms,domainHash) mod 2^252
-  Note over W: proveAuth({context: {challengeId, challenge, registryRoot, purpose}, issuerPk, …}):<br/>1. Leg A round-1: Aprime, Abar, d, C1, C2 (ρ_ms = ms-nonce inside C2)<br/>2. Leg C round-1: fresh ρ, τ → C_bj, P_bls ; T_link = ρ_ms·G + ρ_t·H (only reuse of ρ_ms)<br/>   rep i = 1..8: fresh k_ms,i ←$ [0,2^232), k_ρ,i, k_τ,i → T_bls,i, T_bj,i<br/>3. c = SHA256(HALP_AUTH_V2 transcript: purpose ‖ challengeId ‖ challenge ‖ registryRoot ‖ issuer pk ‖ domainHash ‖ revealed ‖ LegA commits ‖ LegC bytes ‖ P ‖ Nf ‖ nonce) mod ℓ<br/>   c_i = SHA256("HALP_CG_V2" ‖ c ‖ params ‖ i) mod 2^16<br/>4. under c: Leg A responses (sMs = ρ_ms + c·ms mod r) ; link① reuses sMs, z_t = ρ_t + c·τ<br/>   under c_i: z_ms,i = k_ms,i + c_i·ms over ℤ, z_ρ,i, z_τ,i
+  Note over W: proveAuth({context: {challengeId, challenge, registryRoot, purpose}, issuerPk, …}):<br/>1. Leg A round-1: Aprime, Abar, d, C1, C2 (ρ_ms = ms-nonce inside C2)<br/>2. Leg C round-1: fresh ρ, τ → C_bj, P_bls ; T_link = ρ_ms·G + ρ_t·H (only reuse of ρ_ms)<br/>   rep i = 1..8: fresh k_ms,i ←$ [0,2^249), k_ρ,i, k_τ,i → T_bls,i, T_bj,i<br/>3. c = SHA256(HALP_AUTH_V2 transcript: purpose ‖ challengeId ‖ challenge ‖ registryRoot ‖ issuer pk ‖ domainHash ‖ revealed ‖ LegA commits ‖ LegC bytes ‖ P ‖ Nf ‖ nonce) mod ℓ<br/>   c_i = SHA256("HALP_CG_V2" ‖ c ‖ params ‖ i) mod 2^16<br/>4. under c: Leg A responses (sMs = ρ_ms + c·ms mod r) ; link① reuses sMs, z_t = ρ_t + c·τ<br/>   under c_i: z_ms,i = k_ms,i + c_i·ms over ℤ, z_ρ,i, z_τ,i
   Note over W: commit/finish states are single-use (G-10)<br/>snarkLegBInputs(pkg) → Groth16 prove with commitmentX/Y = C_bj, blindingFactor = r (private state, G-6),<br/>domainHash (PUBLIC), registryRoot = challenge's root, challenge = SHA256("HALP_SNARK_BIND_V1" ‖ transcript) mod p_BN254
   W->>V: {challengeId, package: toWire(pkg) — challengeId, purpose, legA, legC, C_bj, P, Nf, domainHash, nonce, revealed (no r) — Groth16 proof, publicSignals}
   Note over V: verifyLoginRequest():<br/>2. consume(challengeId) FIRST (single use) · record.domain == VERIFIER_DOMAIN<br/>3. parseAuthPackage (strict) · package answers this challengeId and purpose · nonce single-use<br/>4. verifyLogin(each PINNED ISSUER_PUBLIC_KEYS, pkg, publicSignals, {own challenge record, Poseidon(VERIFIER_DOMAIN)}):<br/>   transcript + public domainHash == own · P, Nf, nonce, C_bj, registryRoot, SNARK challenge == recomputed<br/>   then verifyAuth: recompute c from the OWN record, verifyHidden → sMs, verify Leg C<br/>5. groth16.verify(vk, publicSignals) · 6. registry: Nf (from the verified signals) not revoked, root current<br/>7. (Stage 6) JWT + session record
@@ -186,8 +187,8 @@ sequenceDiagram
 Every other nonce is used exactly once: `eT, r2T, r3T, sT`, one `mT[i]` per hidden attribute, `ρ_t`, and
 the per-repetition `k_ρ,i, k_τ,i`. Each `k_ms,i` is drawn fresh, uniform on `[0, 2^(t+λc+λs))`, and is
 independent of `ρ_ms` and of the other repetitions. So no public difference such as `sMs − z_ms,i` or
-`z_ms,i − z_ms,j` reveals `ms`. No abort path exists: `z_ms,i < 2^232 + 2^144 < 2^233` = the verifier
-bound for every parameter set `assertParams` accepts. The regression test is
+`z_ms,i − z_ms,j` reveals `ms`. No abort path exists: `z_ms,i < 2^249 + 2^144 < 2^250` = the verifier
+bound (`2^zBits`, zBits = t+λc+λs+1) for every parameter set `assertParams` accepts. The regression test is
 `wallet-sdk/test/nonce-reuse-extraction.test.ts`. It runs 50 logins and tries every cross-challenge
 relation, and it must recover nothing. Its positive controls inject the reuse and must recover `ms`.
 
@@ -216,6 +217,22 @@ contain it; a parsed or copied package cannot produce SNARK inputs.
   because the circuit's `Num2Bits(129)` on `masterSecret` is the range proof the bounded
   technique needs. Do not relax that constraint (G-7; the docstring now says so, and
   `test/circuit-bounds.test.mjs` pins it).
+* PQ plan 1a (2026-12-09) makes this structural. `verifyAuth` refuses to run Leg C without the
+  SNARK's public commitment (`Cbj-snark-missing`), so Leg C is never accepted alone. Binding is
+  now argued from the circuit's opening `ms_bj < 2^129`:
+  - The condition is `2^zBits + 2^(129+λc) < ℓ_bj`.
+  - It replaces the old extraction condition `t+2λc+λs+1 ≤ 249`.
+  - That lets `λs` rise from 88 to 105 (`maxLambdaS = 249 − t − λc`), at a cost of 16 B.
+
+  `test/legc-rational-witness.test.mjs` shows two things at the old and the new parameters:
+  - the forgery itself is accepted by `verifyCrossGroup` alone;
+  - the circuit rejects its only known opening of `C_bj`, failing `Num2Bits`.
+* Privacy of Leg B does not depend on who ran the Groth16 setup, provided the proving key is
+  well-formed. Provers check that with `assertZkeyWellFormed` (PQ plan 1b):
+  - δ1 ∈ G1 and δ2 ∈ G2 are valid, non-identity points;
+  - e(δ1, g2) = e(g1, δ2).
+
+  The `VK_SHA256` pin cannot catch a bad δ1, because δ1 is not in the vk.
 * `H_jub` comes from circomlib's test vectors, not a reproducible hash-to-curve.
 
 ---
@@ -299,7 +316,7 @@ Phase 1 reproductions (against commit `1d08511`): `wallet-sdk/test/investigation
 | ~~G-4~~ **fixed 2026-12-07** | all services | A registry restart lifted every ban (PoC); verifier, wallet state vanished. **Fix:** append-only JSONL logs in `HALP_DATA_DIR` (fsync, 0600, corrupt → refuse, torn tail cut, audit log hash-chained), replayed at boot: registry (roots re-checked), verifier challenges / nonces / sessions / revocations, wallet credentials, issuer policy; every service refuses to start without `HALP_DATA_DIR` outside development. Not persisted: the issuer request queue and BBS+ key (Stage 5). Tests: `test/restart-persistence.test.mjs`, `test/registry-domains.test.mjs` |
 | ~~G-5~~ **fixed 2026-12-07** | `auth-orchestrator.ts`, `challenge-manager.ts`, `auth-checks.ts` | A captured login replayed under a new challenge on another instance / after a restart (PoC); the challenge was sampled mod r_BLS. **Fix:** required `LoginContext` (challengeId, challenge, registryRoot, purpose) + issuer pk in the `HALP_AUTH_V2` transcript; SNARK `challenge` = SHA256("HALP_SNARK_BIND_V1" ‖ transcript) mod p; challenges rejection-sampled < p_BN254 and consumed before any check; `verifyLoginRequest()`. No circuit change. Tests: `test/login-context.test.ts`, `test/challenge-binding.test.mjs`, 4 e2e rejection cases |
 | ~~G-6~~ **fixed 2026-12-07** | `auth-orchestrator.ts` | `AuthPackage.blindingFactorHex` was serialized; with `r`, `C_bj − r·H = ms·G_bj` linked every login across domains (PoC). **Fix:** field removed, `r` in module-private prover state; `toWire()` / strict `parseAuthPackage()`. Test: `test/wire-format.test.ts` |
-| ~~G-7~~ **fixed 2026-12-07** (doc) | `crossgroup-bounded.ts` docstring | Claimed 2^-120; the rational-witness attack succeeds with ≈ 2^-8. **Fix:** docstring states the attack and that system soundness rests on the circuit's `Num2Bits(129)`. Test: `test/circuit-bounds.test.mjs` (ms = 2^129 and ℓ_bj + 5 rejected) |
+| ~~G-7~~ **fixed 2026-12-07** (doc) | `crossgroup-bounded.ts` docstring | Claimed 2^-120; the rational-witness attack succeeds with ≈ 2^-8. **Fix:** docstring states the attack and that system soundness rests on the circuit's `Num2Bits(129)`. Test: `test/circuit-bounds.test.mjs` (ms = 2^129 and ℓ_bj + 5 rejected). **PQ plan 1a (2026-12-09):** `verifyAuth` now fails closed without the SNARK commitment, and λs = 105 is justified by the circuit-bound condition (§5.4). Test: `test/legc-rational-witness.test.mjs` |
 | ~~G-8~~ **fixed 2026-12-07** | `challenge-manager.ts`, `auth-challenge.ts` | Registry down → a SHA256 placeholder root (not a Poseidon root, ≥ p) was issued; availability, not a bypass. **Fix:** no valid root (2 s timeout, 64 hex < p) → `RegistryUnavailableError` → **503 + Retry-After**. A cached signed root is a policy option (plan Q4). Test: `test/registry-root-failclosed.test.mjs` |
 | ~~G-9~~ **fixed 2026-12-07** | `jwt-manager.ts`, `secrets.ts` | `JWT_SECRET` defaulted to `dev-secret` (PoC forged a token). **Fix:** required ≥ 32 bytes (placeholders refused; dev → random per process), HS256 pinned, `iss`/`aud` = VERIFIER_DOMAIN, `jti`, 15-min `exp`. Test: `test/verifier-secrets.test.mjs` |
 | ~~G-10~~ **fixed 2026-12-07** | `bbs-noble.ts`, `crossgroup-bounded.ts`, `crossgroup-eq-bits.ts` | Finishing one commit state twice leaked `ms` (PoC, both legs). **Fix:** finish marks the state finished, drops the nonces, and a second finish throws. Test: `test/single-use-state.test.ts` |
@@ -307,8 +324,8 @@ Phase 1 reproductions (against commit `1d08511`): `wallet-sdk/test/investigation
 | ~~G-12~~ **fixed in code 2026-12-07; HTTP wiring pending (Stage 6)** | wallet UI/SDK, `auth-challenge.ts`, `challenge-manager.ts`, Stage 6 step list | The login domain was a free string chosen by the client: the wallet UI had a domain text box independent of the verifier URL, POST `/auth/challenge` copied `domain` from the body, legacy GET used `'default'` for everyone, and the Stage 6 steps took the expected domain from the stored (client) challenge. Nothing was canonicalized. A PoC with the real ChallengeManager and registry showed: (S1) `evil.example` naming `bank.example` harvested the user's bank nullifier (cross-site link); (S2) with G-1 it banned the user at the bank; (S3) a banned user got fresh nullifiers at the real bank with `BANK.example` / `bank.example.` / `bank.example:443`, reopening G-11. **Fix (option A):** one `canonicalizeDomain` (`wallet-sdk/src/domain.ts`) used by the wallet, the verifier and `PoseidonHash.domainHash`; the wallet takes the domain from the verifier's https origin (`domainFromOrigin` / `loginDomain`, http only for loopback) and refuses a mismatching challenge; the verifier requires `VERIFIER_DOMAIN` (refuses to start without it unless `NODE_ENV=development`, then warns), issues challenges only for it, rejects other client domains with 400, and `expectedDomainHash()` takes no argument. Regression: `test/domain-origin.test.mjs`, `test/domain.test.ts`. **Still open until Stage 6:** wallet-service `/authenticate` must call `loginDomain`; `/proof/verify/hybrid` must run the steps (both 501). No verifier-signed challenge (option B): cross-device flows where the wallet cannot see the TLS origin are not supported |
 | ~~G-13~~ **fixed 2026-12-07** | `verifier-service/src/services/snark-verifier.ts` | Found while fixing G-2: the vk path pointed at `src/circuits` / `dist/circuits`, which do not exist, so the verifier never loaded its key (every proof would have been rejected). Now `verifier-service/circuits/`. Covered by `test/self-revoke.test.mjs` |
 | ~~R-1~~ **already fixed; pinned 2026-12-07** | `circuits/halp-auth.circom:326` | Review asked for a strict decomposition of the 252-bit nullifier: it already uses `Num2Bits_strict` (AliasCheck); `LessThan(252)` inputs are all < 2^252. A witness claiming `low252(H + p)` is rejected. No circuit change. Test: `test/circuit-bounds.test.mjs` |
-| R-2 | issuance | **Option 1 done 2026-12-07; option 2 open (research).** A new credential means a fresh `ms` and fresh nullifiers. Now the issuer allows one pending request and one live credential per vetted identity (`ISSUER_IDENTITY_ATTRIBUTE`, stored only as an HMAC under `ISSUER_POLICY_SECRET`) and a cool-down after revocation (`ISSUER_REISSUE_COOLDOWN_DAYS`, default 30): 409 / 429. Bans are rate-limited, not permanent; the OPRF-derived `ms` (plan §4) is the lasting fix. Stage 5 must call `recordIssued` / `recordRevoked`. Test: `test/issuance-policy.test.mjs` |
-| R-3 | `circuits/scripts/trusted-setup.js`, `snark-verifier.ts` | **Open (documented).** The zkey comes from a single-party phase 2; the vk is not hash-pinned. Multi-party ceremony procedure and vk-hash pinning plan in the plan §5 |
+| R-2 | issuance | **Mitigated (option 1, 2026-12-07); permanent fix specified, not built (2026-12-08).** A new credential means a fresh `ms` and fresh nullifiers. In force: one pending request and one live credential per vetted identity (HMAC-keyed), cool-down after revocation (409 / 429) — bans are rate-limited, not permanent. Test: `test/issuance-policy.test.mjs`. Permanent fix: identity-bound `ms` from a **threshold** OPRF (a single-issuer OPRF does not work: the issuer knows the identity), a new issuance circuit and key-holder services — spec `docs/r2-identity-bound-ms.md`; its central trade (`ms` only as secret as identity proofing at `t` key holders) needs your decision before building |
+| R-3 | `snark-verifier.ts`, `export-keys.js`, `wallet-sdk/src/vk-pin.ts` | **Pinning fixed 2026-12-08; ceremony still to run.** The verifier loaded any vk on disk and the prover any zkey. Now `VK_SHA256` (canonical-JSON SHA-256) is required: the verifier refuses to start or verify on a missing or mismatched pin, `setVerificationKey` refuses unpinned keys, provers call `assertZkeyPinned` (e2e does; new rejection case `unpinnedKeysRefused`). Test: `test/vk-pin.test.mjs`. **Still open:** the zkey itself comes from a single-party phase 2 — run the multi-party ceremony (plan §5) with independent contributors, then publish and pin its new `VK_SHA256`. **PQ plan 1b (2026-12-09):** provers also call `assertZkeyWellFormed`, and `export-keys.js` verifies the build first (`verifyFromR1cs` included) and copies nothing on failure. New e2e case: `malformedZkeyRefused`. Tests: `test/vk-pin.test.mjs`, `test/export-keys-verify.test.mjs` |
 
 The Stack L defects (L-1 … L-7: broken anonymous requester, claims encrypted under a public key,
 lost blinding factor, fake "demo" proofs, static `C` revealed, issuer key taken from the proof,
@@ -324,8 +341,9 @@ npx tsc -p tsconfig.test.json && for t in _tbuild/test/*.test.js; do node $t; do
 for t in test/*.test.mjs; do node $t; done   # regression scripts (real circuit / services in-process):
 #   challenge-binding (G-5) · circuit-bounds (G-7, R-1) · domainhash-forgery (G-11) · domain-origin (G-12)
 #   registry-domains (G-1, G-4) · registry-root-failclosed (G-8) · self-revoke (G-2, G-13) · verifier-secrets (G-9, admin key)
-#   restart-persistence (G-4) · issuance-policy (R-2)
-node e2e-halp.mjs                 # complete Legs A+B+C + 15 rejection cases → bench-results.json
+#   restart-persistence (G-4) · issuance-policy (R-2) · vk-pin (R-3, PQ 1b) · export-keys-verify (PQ 1b)
+#   legc-rational-witness (G-7, PQ 1a)
+node e2e-halp.mjs                 # complete Legs A+B+C + 17 rejection cases → bench-results.json (refuses unpinned or malformed keys)
 node bench-pic.js                 # Leg C operating points → bench-pic.json (needed by the next two)
 node bench-verifier.mjs           # verifier-side cost → bench-verifier-results.json
 node bench-emit-csv.mjs           # eval_figures/data/*.csv (N_PIC_BITS=0 skips the slow bits baseline)
@@ -343,7 +361,8 @@ Services: `npm install && npm run dev` in each of `registry-service`, `verifier-
 Every service needs `HALP_DATA_DIR` (state survives restarts); the verifier `VERIFIER_REGISTRY_KEY` and
 the registry `REGISTRY_VERIFIERS` (generate the pair with
 `node -e "console.log(require('wallet-sdk').generateRegistryKeyPair())"`); the issuer
-`ISSUER_POLICY_SECRET` and `ISSUER_IDENTITY_ATTRIBUTE`.
+`ISSUER_POLICY_SECRET` and `ISSUER_IDENTITY_ATTRIBUTE`. Verifiers also need `VK_SHA256` (the value in
+`verifier-service/circuits/verification_key.sha256`).
 
 ---
 
@@ -373,4 +392,4 @@ REVOCATION
 2. Move the Groth16 glue out of `e2e-halp.mjs` into an SDK module; wire it into `wallet-service /authenticate`. The request must carry the **verifier URL**, not a domain: derive the domain with `loginDomain(verifierUrl, challenge)` and refuse on `DomainMismatchError` (G-12). The wallet-service makes the HTTPS call itself, so it sees the real host.
 3. Implement `/proof/verify/hybrid`: call `verifyLoginRequest(body, {purpose: 'login', …})` (it already consumes the challenge, checks the domain, the pinned issuer keys, Groth16 and the registry), feed the IDS on failure like `/admin/self-revoke`, then `sessionTracker.recordSession` + `jwtManager.sign`. Set `ISSUER_PUBLIC_KEYS`.
 4. Feed the registry's real tree into the wallet's non-membership witness; update the wallet and verifier UIs.
-5. Open: R-2 option 2 (OPRF-derived `ms`, research), R-3 (multi-party ceremony + vk pinning), and the UIs: the verifier UI's self-revoke form still sends the old `{nullifier, domain}` body, and the registry UI's register form is unsigned — both now refused.
+5. Open: R-2 permanent fix (decide on `docs/r2-identity-bound-ms.md`, then build), R-3 multi-party ceremony (pinning is done; a new setup means a new `VK_SHA256`); the Stage 6 SDK prover must call `assertZkeyPinned` and `assertZkeyWellFormed`; and the UIs: the verifier UI's self-revoke form still sends the old `{nullifier, domain}` body, and the registry UI's register form is unsigned — both now refused.

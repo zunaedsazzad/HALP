@@ -1,0 +1,26 @@
+{
+  "derivation": "jubjub_findGroupHash(tag, \"HALP_PC_\") with tag \"G\" / \"H\" (@noble/curves 2.0.1 misc.js)",
+  "curve": {
+    "p_equals_bls12381_Fr": true,
+    "a_is_minus_1": true,
+    "d_is_minus_10240_over_10241": true,
+    "n": "0xe7db4ea6533afa906673b0101343b00a6682093ccc81082d0970e5ed6f72cb7",
+    "log2_n": 251.857,
+    "cofactor": 8,
+    "montgomeryA": "40962",
+    "montgomeryB_is_minus_40964": true
+  },
+  "G": {
+    "x": "47129452321676890884166195660743329439780233072997490236376334856986402939257",
+    "y": "46239393566321487931055422701610930696119456803447433319924633562518545994245",
+    "inSubgroup": true,
+    "notSmall": true
+  },
+  "H": {
+    "x": "48052028316928163968109215887614270754739935414577109764863589940357097897253",
+    "y": "22351311275035544006326775039188608171252957369252987169831005288575734201532",
+    "inSubgroup": true,
+    "notSmall": true
+  },
+  "G_ne_H": true
+}

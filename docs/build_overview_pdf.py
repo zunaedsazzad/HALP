@@ -219,7 +219,7 @@ def fig_legs():
     leg(16, "legA", "Leg A · credential", "BLS12-381 · bbs-noble",
         ["“I hold an issuer signature", "(A, e, s) over [ms, attrs…]”", "re-randomised every login", "reveals chosen attributes,", "never ms; exposes", "sMs = ρ_ms + c·ms"], "656 B")
     leg(238, "legC", "Leg C · cross-group link", "BLS12-381 G1 + Baby JubJub",
-        ["“the ms in Leg A equals the", "ms committed in C_bj”", "un-reduced integer response", "z = k + c_i·ms, range-checked", "t=128, λc=16, λs=88, R=8", "crossgroup-bounded.ts"], "1,552 B")
+        ["“the ms in Leg A equals the", "ms committed in C_bj”", "un-reduced integer response", "z = k + c_i·ms, range-checked", "t=128, λc=16, λs=105, R=8", "crossgroup-bounded.ts"], "1,568 B")
     leg(460, "legB", "Leg B · identity & revocation", "BN254 · Groth16 · circom",
         ["P = Poseidon(ms, nonce, dH)", "Nf = Poseidon(ms, dH) mod 2^{252}", "C_bj = ms·G + r·H, ms < 2^{129}", "Nf ∉ revoked-nullifier tree", "fresh C_bj every login", "8 public signals"], "1,383 B")
     # links
@@ -535,7 +535,7 @@ so nothing static from issuance is ever shown to a verifier.</div>
 <table><thead><tr><th style="width:14%">Leg</th><th style="width:15%">Curve</th><th style="width:25%">Code</th><th>Proves</th><th style="width:8%">Size</th></tr></thead><tbody>
 <tr><td><b style="color:#4338ca">A · credential</b></td><td>BLS12-381</td><td><code>bbs-noble.proveHiddenCommit / proveHiddenFinish / verifyHidden</code></td><td>Holds an issuer signature (A, e, s) over [ms, attrs…]; reveals chosen attributes, <b>never index 0</b>; exposes sMs = ρ_ms + c·ms</td><td>656 B</td></tr>
 <tr><td><b style="color:#c2410c">B · identity &amp; revocation</b></td><td>BN254 (Groth16)</td><td><code>circuits/halp-auth.circom</code> via snarkjs</td><td>The §2b circuit statement, against a <b>fresh</b> C_bj</td><td>1,383 B</td></tr>
-<tr><td><b style="color:#15803d">C · cross-group link</b></td><td>BLS12-381 G1 + Baby JubJub</td><td><code>crossgroup-bounded.ts</code>, PARAMS_DEFAULT = {{t:128, λc:16, λs:88, R:8}}</td><td>The ms in Leg A equals the ms in C_bj, via an un-reduced integer response z = k + c_i·ms, range-checked</td><td>1,552 B</td></tr>
+<tr><td><b style="color:#15803d">C · cross-group link</b></td><td>BLS12-381 G1 + Baby JubJub</td><td><code>crossgroup-bounded.ts</code>, PARAMS_DEFAULT = {{t:128, λc:16, λs:105, R:8}}</td><td>The ms in Leg A equals the ms in C_bj, via an un-reduced integer response z = k + c_i·ms, range-checked</td><td>1,568 B</td></tr>
 </tbody></table>
 </section>
 
@@ -559,7 +559,7 @@ so nothing static from issuance is ever shown to a verifier.</div>
 <div class="card"><h4>Why this does not leak ms</h4><p>Every other nonce is used exactly once: eT, r2T, r3T, sT, one mT[i] per hidden attribute, ρ_t, and
 the per-repetition k_ρ,i, k_τ,i. Each k_ms,i is fresh and uniform on [0, 2<sup>t+λc+λs</sup>), independent of ρ_ms and of other repetitions, so no public
 difference such as sMs − z_ms,i or z_ms,i − z_ms,j reveals ms.</p></div>
-<div class="card"><h4>No abort path, and a regression test</h4><p>z_ms,i &lt; 2<sup>232</sup> + 2<sup>144</sup> &lt; 2<sup>233</sup>, the verifier bound for every parameter set
+<div class="card"><h4>No abort path, and a regression test</h4><p>z_ms,i &lt; 2<sup>249</sup> + 2<sup>144</sup> &lt; 2<sup>250</sup>, the verifier bound for every parameter set
 <code>assertParams</code> accepts. <code>test/nonce-reuse-extraction.test.ts</code> runs 50 logins, tries every cross-challenge relation and must recover nothing;
 its positive controls inject the reuse and must recover ms.</p></div>
 </div>

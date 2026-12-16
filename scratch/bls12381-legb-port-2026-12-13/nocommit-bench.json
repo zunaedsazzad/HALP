@@ -1,0 +1,87 @@
+{
+  "date": "2026-12-12T22:46:13.832Z",
+  "machine": "12th Gen Intel(R) Core(TM) i5-1235U, 12 threads",
+  "node": "v22.22.1",
+  "snarkjs": "0.7.6",
+  "loadAvgAtStart": [
+    1.77,
+    1.17,
+    1.15
+  ],
+  "ptau": "/tmp/claude-1000/s/443776147957/scratchpad/bls/pot_final.ptau",
+  "runs": 5,
+  "note": "nocommit = port minus the in-circuit Jubjub commitment; a lower bound for the SNARK part of a commit-and-prove design, not a protocol",
+  "variants": {
+    "port": {
+      "constraints": 19837,
+      "wires": 19856,
+      "publicInputs": 8,
+      "zkeyBytes": 14245280,
+      "zkeyNewMs": "reused",
+      "proofsVerify": true,
+      "proofJsonBytes": 1700,
+      "proveMs": {
+        "n": 5,
+        "mean": 875.8,
+        "std": 18.9,
+        "p50": 865.2,
+        "raw": [
+          903.4,
+          865.2,
+          864.2,
+          887.3,
+          858.9
+        ]
+      },
+      "verifyMs": {
+        "n": 5,
+        "mean": 11.6,
+        "std": 0.7,
+        "p50": 11.7,
+        "raw": [
+          12.5,
+          11.8,
+          11.7,
+          11.5,
+          10.5
+        ]
+      }
+    },
+    "nocommit": {
+      "constraints": 13674,
+      "wires": 13694,
+      "publicInputs": 6,
+      "zkeyBytes": 8847548,
+      "zkeyNewMs": 9894,
+      "proofsVerify": true,
+      "proofJsonBytes": 1540,
+      "proveMs": {
+        "n": 5,
+        "mean": 558.1,
+        "std": 11.4,
+        "p50": 552.4,
+        "raw": [
+          578,
+          552.4,
+          551.6,
+          550.9,
+          557.5
+        ]
+      },
+      "verifyMs": {
+        "n": 5,
+        "mean": 13.3,
+        "std": 2.8,
+        "p50": 13.4,
+        "raw": [
+          16.7,
+          12.1,
+          13.4,
+          14.8,
+          9.4
+        ]
+      }
+    }
+  },
+  "ratio_prove_nocommit_over_port": 0.64
+}

@@ -1,0 +1,136 @@
+{
+  "note": "checks of assertParams (crossgroup-bounded.ts:192-223) with L_BITS = bitlen(ℓ)-1",
+  "B": 129,
+  "curves": {
+    "babyjubjub": {
+      "log2_ell": 250.597,
+      "L_BITS": 250,
+      "maxLcByCircuitBound": 121,
+      "sets": {
+        "DEFAULT": {
+          "t": 128,
+          "lc": 16,
+          "R": 8,
+          "maxLambdaS": 105,
+          "zBits": 250,
+          "zBytes": 32,
+          "proofBytes": 1568,
+          "valid": true,
+          "errs": []
+        },
+        "BALANCED": {
+          "t": 128,
+          "lc": 8,
+          "R": 16,
+          "maxLambdaS": 113,
+          "zBits": 250,
+          "zBytes": 32,
+          "proofBytes": 2976,
+          "valid": true,
+          "errs": []
+        },
+        "CONSERVATIVE": {
+          "t": 128,
+          "lc": 1,
+          "R": 128,
+          "maxLambdaS": 120,
+          "zBits": 250,
+          "zBytes": 32,
+          "proofBytes": 22688,
+          "valid": true,
+          "errs": []
+        },
+        "lc64_R2": {
+          "t": 128,
+          "lc": 64,
+          "R": 2,
+          "maxLambdaS": 57,
+          "zBits": 250,
+          "zBytes": 32,
+          "proofBytes": 512,
+          "valid": true,
+          "errs": []
+        },
+        "lc128_R1": {
+          "t": 128,
+          "lc": 128,
+          "R": 1,
+          "maxLambdaS": -7,
+          "zBits": 250,
+          "zBytes": 32,
+          "proofBytes": 336,
+          "valid": false,
+          "errs": [
+            "maxLambdaS = -7 < 1",
+            "circuit bound: 2^250 + 2^257 >= ell"
+          ]
+        }
+      }
+    },
+    "jubjub": {
+      "log2_ell": 251.857,
+      "L_BITS": 251,
+      "maxLcByCircuitBound": 122,
+      "sets": {
+        "DEFAULT": {
+          "t": 128,
+          "lc": 16,
+          "R": 8,
+          "maxLambdaS": 106,
+          "zBits": 251,
+          "zBytes": 32,
+          "proofBytes": 1568,
+          "valid": true,
+          "errs": []
+        },
+        "BALANCED": {
+          "t": 128,
+          "lc": 8,
+          "R": 16,
+          "maxLambdaS": 114,
+          "zBits": 251,
+          "zBytes": 32,
+          "proofBytes": 2976,
+          "valid": true,
+          "errs": []
+        },
+        "CONSERVATIVE": {
+          "t": 128,
+          "lc": 1,
+          "R": 128,
+          "maxLambdaS": 121,
+          "zBits": 251,
+          "zBytes": 32,
+          "proofBytes": 22688,
+          "valid": true,
+          "errs": []
+        },
+        "lc64_R2": {
+          "t": 128,
+          "lc": 64,
+          "R": 2,
+          "maxLambdaS": 58,
+          "zBits": 251,
+          "zBytes": 32,
+          "proofBytes": 512,
+          "valid": true,
+          "errs": []
+        },
+        "lc128_R1": {
+          "t": 128,
+          "lc": 128,
+          "R": 1,
+          "maxLambdaS": -6,
+          "zBits": 251,
+          "zBytes": 32,
+          "proofBytes": 336,
+          "valid": false,
+          "errs": [
+            "maxLambdaS = -6 < 1",
+            "circuit bound: 2^251 + 2^257 >= ell"
+          ]
+        }
+      }
+    }
+  }
+}

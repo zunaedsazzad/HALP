@@ -67,6 +67,7 @@ const issuerPk = bbs.ser.g2FromHex(pkHex);
 const ADMIN = 'admin-key-for-tests-0123456789abcdef';
 Object.assign(process.env, {
   VERIFIER_DOMAIN: 'bank.example', ADMIN_API_KEY: ADMIN, ISSUER_PUBLIC_KEYS: pkHex, VERIFIER_REGISTRY_KEY: verifierKey.seed,
+  VK_SHA256: readFileSync(resolve(ROOT, 'verifier-service/circuits/verification_key.sha256'), 'utf8').trim(), // R-3
   REGISTRY_SERVICE_URL: `http://127.0.0.1:${reg.server.address().port}`,
 });
 const D = PoseidonHash.domainHash('bank.example');

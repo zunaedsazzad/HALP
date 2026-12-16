@@ -49,48 +49,48 @@
  * ----------
  * Three conditions, all checked by `assertParams`:
  *
- *   (1) no-wrap:     t + λc + λs + 1 ≤ 250          (so z < 2^250 < ℓ_bj < r_BLS)
- *   (2) extraction:  t + 2λc + λs + 1 ≤ 249         (see below)
- *   (3) challenge space: R · λc ≥ 128   (NOT the standalone soundness error — see
- *                                        "Soundness, stated correctly" below)
+ *   (1) no-wrap:        t + λc + λs + 1 ≤ 250          (so z < 2^250 < ℓ_bj < r_BLS)
+ *   (2) circuit-bound:  2^(t+λc+λs+1) + 2^(B+λc) < ℓ_bj, with B = CIRCUIT_MS_BITS = 129
+ *                       (the circuit's Num2Bits on masterSecret), and t ≤ B
+ *   (3) challenge space: R · λc ≥ 128
  *
  * Statistical ZK is 2^-λs per repetition: k_ms is uniform on [0, 2^(t+λc+λs)) and
  * c_i·ms < 2^(t+λc), so z_ms is within 2^-λs of uniform.
  *
  * The `+1` in (1) is deliberate: an honest z_ms can exceed 2^(t+λc+λs) with
  * probability ~2^-λs, and widening the accepted range by one bit removes the
- * prover abort at the cost of one bit of extraction slack. Extracted values are
- * therefore bounded by 2^(t+λc+λs+1), still < ℓ_bj, so the committed value is
- * unambiguous in both groups.
+ * prover abort. An honest z_ms is < 2^(t+λc+λs) + 2^(t+λc) < 2^(t+λc+λs+1) always.
  *
- * Condition (2) is the one that is easy to get wrong. Two accepting transcripts
- * for one repetition only give Δc·ms ≡ Δz in each group; concluding ms_bj = ms_bls
- * as *integers* needs Δc | Δz, which large challenges do not provide. Extraction
- * across two repetitions does: Δz_i·Δc_j ≡ Δz_j·Δc_i (mod ℓ) becomes an integer
- * identity once both sides are < ℓ/2, i.e. t + 2λc + λs + 1 ≤ 249. That forces the
- * extracted rational into lowest terms p/q with q | Δc_i for every i, so two
- * coprime challenge differences (probability ≈ 6/π² ≈ 0.61 per pair, over R
- * repetitions) give q = 1 and exact integer equality.
+ * Soundness (G-7, audit 2026-11-24; restated in plan Phase 1a, 2026-12-09)
+ * -----------------------------------------------------------------------
+ * Leg C on its own is NOT sound at the 2^-128 level. A cheating prover commits to a
+ * rational a/b (P_bls and C_bj then hold DIFFERENT integers, both ≈ the group order),
+ * grinds the first round until b divides every c_i, and answers z_i = κ_i + (c_i / b)·a.
+ * verifyCrossGroup ACCEPTS. With b = 2 that happens with probability b^-R = 2^-8 per
+ * first-round attempt at PARAMS_DEFAULT (test/legc-rational-witness.test.mjs builds it).
  *
- * Soundness, stated correctly (G-7, audit 2026-11-24)
- * ---------------------------------------------------
- * The coprimality argument above is about what an EXTRACTOR can do with challenges it
- * chooses; a cheating prover chooses which challenge vectors it answers. Commit to a
- * rational a/b (P_bls and C_bj then hold DIFFERENT integers), grind the first round until
- * b divides every c_i, and answer z_i = κ_i + (c_i / b)·a. verifyCrossGroup ACCEPTS. With
- * b = 2 each c_i is even with probability 1/2, so the attack succeeds with probability
- * b^-R = 2^-8 per first-round attempt at PARAMS_DEFAULT (built and run in the audit: tens
- * to hundreds of attempts, seconds). An earlier version of this comment claimed 2^-120.
+ * The SYSTEM is sound because Leg C is never accepted without Leg B: verifyLogin requires
+ * the SNARK's public commitment to equal C_bj, verifyAuth refuses to run without it, and
+ * the circuit range-checks the opening of C_bj with Num2Bits(129). Knowledge soundness of
+ * the SNARK gives an opening C_bj = ms_bj·G + ρ·H with 0 ≤ ms_bj < 2^B. Two accepting
+ * answers (z, c) and (z', c') to one repetition then give, by binding of the Baby JubJub
+ * Pedersen commitment, z − z' ≡ (c − c')·ms_bj (mod ℓ_bj). Both sides are integers of
+ * absolute value < 2^zBits and < 2^(B+λc), so when condition (2) holds their difference
+ * is a multiple of ℓ_bj smaller than ℓ_bj, i.e. zero: z − z' = (c − c')·ms_bj over ℤ.
+ * The BLS12-381 equation gives z − z' ≡ (c − c')·ms_bls (mod r), so ms_bls ≡ ms_bj
+ * (mod r), and since ms_bj < 2^129 < r the value bound to the BBS credential (link ①)
+ * is exactly the circuit's ms. Each repetition is special-sound on its own, so the
+ * soundness error is 2^-(R·λc) = 2^-128 (plus Fiat–Shamir query loss), under discrete log
+ * on both curves and SNARK knowledge soundness. The rational-witness forgery fails here
+ * because its C_bj has no opening below 2^129.
  *
- * So Leg C on its own is NOT sound at the claimed level. The SYSTEM is sound because the
- * circuit range-checks the Baby JubJub opening: halp-auth.circom applies Num2Bits(129) to
- * masterSecret, which is exactly the knowledge-sound bound 0 ≤ ms_bj < 2^B the bounded
- * technique needs (every forgery forces ms_bj ≈ ℓ_bj, which the circuit rejects). Given that
- * bound, if 2^zBits + 2^(B+λc) < ℓ_bj then the two openings are equal integers.
+ * An earlier "extraction" condition t + 2λc + λs + 1 ≤ 249 argued for a STANDALONE
+ * extractor; that argument never held (the attack above), and with the circuit bound it
+ * is not needed. Dropping it raised λs from 88 to 105 at the same λc and R (D4).
  *
- *   - Never relax or remove Num2Bits(129) in the circuit, and never use Leg C without
- *     Leg B's opening of the same C_bj (verifyLogin enforces C_bj == the SNARK's public
- *     commitment). test/circuit-bounds.test.mjs pins the circuit side.
+ *   - Never relax or remove Num2Bits(129) in the circuit; CIRCUIT_MS_BITS must equal the
+ *     circuit's msBitWidth. test/circuit-bounds.test.mjs pins the circuit side.
+ *   - Never accept Leg C without Leg B's opening of the same C_bj.
  *   - PARAMS_CONSERVATIVE (λc = 1, Δc = ±1) has no rational-witness attack (b would have
  *     to divide ±1), if standalone soundness ever matters more than size.
  *
@@ -130,39 +130,37 @@ export interface CGParams {
 /**
  * Shipped default.
  *
- * t=128 matches BLS12-381's ~126-bit security level, so a 128-bit master secret
- * costs nothing at the level the system actually provides — provided `ms` is never
- * used as a raw discrete-log exponent in a published group element (see
- * master-secret-manager.ts, which derives a full-width nym key precisely so this holds).
+ * t=128: the master secret is 128 bits (FieldOperations.MS_BITS). It is only ever used
+ * inside perfectly hiding Pedersen commitments (C_bj, P_bls) and under Poseidon (P, Nf);
+ * it is never published as a raw discrete-log exponent.
  *
- * λs sits at the ceiling `maxLambdaS(128, 16) = 88`. Statistical zero-knowledge is
- * 2^-λs per repetition, so setting λs below the ceiling buys nothing and costs the
- * security claim: at λs=48 the ZK error would be ~2^-46 across R repetitions, in a
- * system claiming 128-bit security. λs is paid for only in bits of z_ms — a byte or
- * two per repetition — so it should always be maximal for the chosen λc.
+ * λs sits at the ceiling `maxLambdaS(128, 16) = 105`. Statistical zero-knowledge is
+ * 2^-λs per repetition, so setting λs below the ceiling buys nothing and weakens the
+ * claim. λs is paid for only in bits of z_ms — a byte or two per repetition.
  *
- * no-wrap 128+16+88+1 = 233 ≤ 250 ✓ · extraction 128+32+88+1 = 249 ≤ 249 ✓
- * challenge space 8·16 = 128 ✓ (standalone soundness ≈ 2^-8, see G-7 above; the system
- * relies on the circuit's Num2Bits(129)) · statistical ZK 2^-88 per repetition · 1,552 B
+ * no-wrap 128+16+105+1 = 250 ≤ 250 ✓ · circuit-bound 2^250 + 2^145 < ℓ_bj ✓
+ * challenge space 8·16 = 128 ✓ (standalone soundness ≈ 2^-8, see above; with the
+ * circuit's Num2Bits(129) the system is 2^-128) · statistical ZK 2^-105 per repetition ·
+ * 1,568 B
  */
-export const PARAMS_DEFAULT: CGParams = { t: 128, lc: 16, ls: 88, R: 8 };
+export const PARAMS_DEFAULT: CGParams = { t: 128, lc: 16, ls: 105, R: 8 };
 
 /**
  * Binary challenges: Δc = ±1 always, so two transcripts extract `ms` exactly with
  * textbook special soundness and no relaxed-opening caveat at all.
  *
- * no-wrap 248 ≤ 250 ✓ · extraction 249 ≤ 249 ✓ · soundness 128·1 = 128 ✓
- * statistical ZK 2^-118 per repetition · 22,560 B
+ * no-wrap 250 ≤ 250 ✓ · circuit-bound ✓ · challenge space 128·1 = 128 ✓
+ * statistical ZK 2^-120 per repetition · 22,688 B
  */
-export const PARAMS_CONSERVATIVE: CGParams = { t: 128, lc: 1, ls: 118, R: 128 };
+export const PARAMS_CONSERVATIVE: CGParams = { t: 128, lc: 1, ls: 120, R: 128 };
 
 /**
  * Middle operating point.
  *
- * no-wrap 241 ≤ 250 ✓ · extraction 249 ≤ 249 ✓ · soundness 16·8 = 128 ✓
- * statistical ZK 2^-104 per repetition · 2,960 B
+ * no-wrap 250 ≤ 250 ✓ · circuit-bound ✓ · challenge space 16·8 = 128 ✓
+ * statistical ZK 2^-113 per repetition · 2,976 B
  */
-export const PARAMS_BALANCED: CGParams = { t: 128, lc: 8, ls: 104, R: 16 };
+export const PARAMS_BALANCED: CGParams = { t: 128, lc: 8, ls: 113, R: 16 };
 
 /** Bit-width of the accepted response range: z_ms < 2^zBits. */
 export const zBits = (p: CGParams): number => p.t + p.lc + p.ls + 1;
@@ -172,18 +170,20 @@ export const zBound = (p: CGParams): bigint => 1n << BigInt(zBits(p));
 export const zBytes = (p: CGParams): number => Math.ceil(zBits(p) / 8);
 
 const L_BITS = 250; // largest w with 2^w < ℓ_bj (ℓ_bj ≈ 2^250.60)
-const EXTRACT_BITS = L_BITS - 1; // both sides of the cross-multiplication must be < ℓ_bj/2
 
 /**
- * The largest statistical-ZK parameter admissible at `(t, λc)`.
- *
- * Both binding conditions cap λs:
- *   no-wrap     λs ≤ 249 − t − λc
- *   extraction  λs ≤ 248 − t − 2·λc
- * and the second is always the tighter of the two (for any λc ≥ 1), so it alone
- * determines the ceiling. There is never a reason to ship below it.
+ * The circuit's range check on masterSecret: Num2Bits(129) in circuits/halp-auth.circom
+ * (`HalpAuth(20, 129)`). Leg C's binding argument depends on it (see "Soundness" above).
+ * Must equal the circuit's msBitWidth; test/circuit-bounds.test.mjs pins the circuit.
  */
-export const maxLambdaS = (t: number, lc: number): number => EXTRACT_BITS - 1 - t - 2 * lc;
+export const CIRCUIT_MS_BITS = 129;
+
+/**
+ * The largest statistical-ZK parameter admissible at `(t, λc)`: the no-wrap condition
+ * λs ≤ 249 − t − λc. (The circuit-bound condition only limits λc: λc ≤ 120.) There is
+ * never a reason to ship below it.
+ */
+export const maxLambdaS = (t: number, lc: number): number => L_BITS - 1 - t - lc;
 
 // assertParams runs on every verification, so an unconditional warning would flood
 // any benchmark. Warn once per distinct (t, λc, λs).
@@ -197,10 +197,13 @@ export function assertParams(p: CGParams): void {
   if (zBits(p) > L_BITS) {
     bad(`z_ms can wrap ℓ_bj: t+λc+λs+1 = ${zBits(p)} > ${L_BITS}. Soundness is lost.`);
   }
-  if (p.t + 2 * p.lc + p.ls + 1 > EXTRACT_BITS) {
+  if (p.t > CIRCUIT_MS_BITS) {
+    bad(`t = ${p.t} exceeds the circuit's range check (${CIRCUIT_MS_BITS} bits): honest provers would fail Leg B.`);
+  }
+  if ((1n << BigInt(zBits(p))) + (1n << BigInt(CIRCUIT_MS_BITS + p.lc)) >= L_BJ) {
     bad(
-      `extraction condition fails: t+2λc+λs+1 = ${p.t + 2 * p.lc + p.ls + 1} > ${EXTRACT_BITS}. ` +
-        `Lower λs (or λc) — the witness would only be extractable up to a rational factor.`,
+      `circuit-bound binding fails: 2^${zBits(p)} + 2^${CIRCUIT_MS_BITS + p.lc} ≥ ℓ_bj. ` +
+        `Lower λc or λs — z − z' = Δc·ms would no longer be forced over the integers.`,
     );
   }
   if (p.R * p.lc < 128) bad(`challenge space is 2^${p.R * p.lc}, want ≥ 2^128`);
@@ -564,7 +567,7 @@ const beRead = (b: Uint8Array): bigint =>
   b.length === 0 ? 0n : BigInt('0x' + Buffer.from(b).toString('hex'));
 
 /**
- * Compact wire encoding. At PARAMS_DEFAULT this is 160 + 8·174 = 1,552 bytes,
+ * Compact wire encoding. At PARAMS_DEFAULT this is 160 + 8·176 = 1,568 bytes,
  * against 100,160 for the bit version.
  *
  *   header  P_bls 48 ‖ C_bj 32 ‖ T_link 48 ‖ z_t 32

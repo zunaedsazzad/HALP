@@ -1,0 +1,53 @@
+{
+  "generatedAt": "2026-12-08T21:24:31.483Z",
+  "platform": {
+    "node": "v22.22.1",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-1235U",
+    "cores": 12
+  },
+  "reps": 5,
+  "rows": [
+    {
+      "label": "bounded/default",
+      "proveMs": 15.861942400000022,
+      "proveStd": 0.759854618339756,
+      "verifyMs": 19.39401339999997,
+      "verifyStd": 0.3722070281930521,
+      "sizeBytes": 1552,
+      "params": {
+        "t": 128,
+        "lc": 16,
+        "ls": 88,
+        "R": 8
+      }
+    },
+    {
+      "label": "bounded/balanced",
+      "proveMs": 27.97314859999999,
+      "proveStd": 0.23398013129929393,
+      "verifyMs": 30.502763999999978,
+      "verifyStd": 0.5488182133443671,
+      "sizeBytes": 2960,
+      "params": {
+        "t": 128,
+        "lc": 8,
+        "ls": 104,
+        "R": 16
+      }
+    },
+    {
+      "label": "bounded/conservative",
+      "proveMs": 213.67273039999992,
+      "proveStd": 8.642886375525068,
+      "verifyMs": 156.40565080000016,
+      "verifyStd": 9.261836751744719,
+      "sizeBytes": 22560,
+      "params": {
+        "t": 128,
+        "lc": 1,
+        "ls": 118,
+        "R": 128
+      }
+    }
+  ]
+}

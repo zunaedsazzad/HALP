@@ -1,0 +1,1033 @@
+{
+  "generated": "2026-12-13T12:24:27",
+  "reference_dir": "scratch/bls12381-legb-port-2026-12-13/downloads/hadeshash-208b5a16",
+  "files": {
+    "calc_round_numbers.py": "000e0eedd6d49954ca6f41288ecb3e5052fa4391e1580cdc80b4e1d7a9ef65b2",
+    "generate_parameters_grain.sage": "8d692787eee9dbd3ff8aab083a0ffc35c118d9ac70466d3feb179d2b0eaa1630",
+    "generate_params_poseidon.sage": "a451c8b8d8f1ba051c6825ace499591c29635241ef0da8e40a5e3de634ba8577",
+    "poseidonperm_x5_254_3.sage": "59b54f49795e53a27899fb6232001de1bf3edd26faf0860d6bd5851a8db5153b",
+    "poseidonperm_x5_254_5.sage": "d31030e78ab4df777eac1cbb170f835e4ea06292309655c4bc2eb9ee4b9d74de",
+    "poseidonperm_x5_255_3.sage": "a1d6378253fd87a2b7dc5c40a870723462fb7f624487cd62acd96d6d49e33ea1",
+    "poseidonperm_x5_255_5.sage": "ec15930158c8b1c678687ce82081f56d934215c289f5c1c4e4dfacd219223b38",
+    "test_vectors.txt": "beeb045c494b6e5268826e1abfe8618d6dc81ff2e3e0e18fa42ba718bee25d5f"
+  },
+  "circomlib_R_P": {
+    "source": "circuits/node_modules/circomlib/circuits/poseidon.circom",
+    "values_t2_to_t17": [
+      56,
+      57,
+      56,
+      60,
+      60,
+      63,
+      64,
+      63,
+      60,
+      66,
+      60,
+      65,
+      70,
+      60,
+      64,
+      68
+    ]
+  },
+  "grain_rewrites": {
+    "power_rewrites": 5,
+    "xor_rewrites": 25
+  },
+  "self_test": {
+    "eigen_known": true,
+    "intersection": true,
+    "N1_scalar_alg1_code1": true,
+    "N2_eigvec_in_S_alg1_code2": true,
+    "N2_eigvec_in_S_alg2_fails": true,
+    "N3_invariant_S_alg1_code3": true,
+    "N4_swap_alg1_passes": true,
+    "N4_swap_alg2_passes": true,
+    "N4_swap_alg3_fails": true,
+    "all": true
+  },
+  "round_numbers": {
+    "bls12381": {
+      "2": {
+        "calc_round_numbers": [
+          8,
+          56
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          56
+        ],
+        "circomlib": [
+          8,
+          56
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 56,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "3": {
+        "calc_round_numbers": [
+          8,
+          56
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          56
+        ],
+        "circomlib": [
+          8,
+          57
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 57,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "4": {
+        "calc_round_numbers": [
+          8,
+          56
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          56
+        ],
+        "circomlib": [
+          8,
+          56
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 56,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "5": {
+        "calc_round_numbers": [
+          8,
+          56
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          56
+        ],
+        "circomlib": [
+          8,
+          60
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 60,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "6": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          60
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 60,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "7": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          63
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 63,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "8": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          64
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 64,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "9": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          63
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 63,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "10": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          60
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 60,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "11": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          66
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 66,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "12": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          60
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 60,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "13": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          65
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 65,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "14": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          70
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 70,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "15": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          60
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 60,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "16": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          64
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 64,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "17": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          68
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 68,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      }
+    },
+    "bn254": {
+      "2": {
+        "calc_round_numbers": [
+          8,
+          56
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          56
+        ],
+        "circomlib": [
+          8,
+          56
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 56,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "3": {
+        "calc_round_numbers": [
+          8,
+          56
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          56
+        ],
+        "circomlib": [
+          8,
+          57
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 57,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "4": {
+        "calc_round_numbers": [
+          8,
+          56
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          56
+        ],
+        "circomlib": [
+          8,
+          56
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 56,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "5": {
+        "calc_round_numbers": [
+          8,
+          56
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          56
+        ],
+        "circomlib": [
+          8,
+          60
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 60,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "6": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          60
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 60,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "7": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          63
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 63,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "8": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          64
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 64,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "9": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          63
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 63,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "10": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          60
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 60,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "11": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          66
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 66,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "12": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          60
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 60,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "13": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          65
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 65,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "14": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          70
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 70,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "15": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          60
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 60,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "16": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          64
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 64,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      },
+      "17": {
+        "calc_round_numbers": [
+          8,
+          57
+        ],
+        "generate_params_poseidon_2023": [
+          8,
+          57
+        ],
+        "circomlib": [
+          8,
+          68
+        ],
+        "ref_R_P_rounded_up_to_multiple_of_t": 68,
+        "circomlib_equals_rounded_ref": true,
+        "circomlib_meets_ref": true
+      }
+    }
+  },
+  "round_numbers_all_meet": true,
+  "round_numbers_all_equal_rounded": true,
+  "published_instances": {
+    "x5_254_3": {
+      "t": 3,
+      "R_P": 57,
+      "n_constants": 195,
+      "constants_equal": true,
+      "mds_equal": true,
+      "perm_equals_test_vector": true,
+      "digest": "e5ea7ec38d32302e8b1b58c07eb6f18e436a45c6796a1d11d2a220cde0090d1f"
+    },
+    "x5_254_5": {
+      "t": 5,
+      "R_P": 60,
+      "n_constants": 340,
+      "constants_equal": true,
+      "mds_equal": true,
+      "perm_equals_test_vector": true,
+      "digest": "b4ebd8bf9be77adc23a5405fe662042502b5020853e2420c8b0314aa3bb595b8"
+    },
+    "x5_255_3": {
+      "t": 3,
+      "R_P": 57,
+      "n_constants": 195,
+      "constants_equal": true,
+      "mds_equal": true,
+      "perm_equals_test_vector": true,
+      "digest": "1e4af4bab5f98b3a53524f055a31948f676dd88107a87600d686bf368382628f"
+    },
+    "x5_255_5": {
+      "t": 5,
+      "R_P": 60,
+      "n_constants": 340,
+      "constants_equal": true,
+      "mds_equal": true,
+      "perm_equals_test_vector": true,
+      "digest": "287d743a7c95c223723da852763ed151a78ecda326ec22b193dd645ee3f12e50"
+    }
+  },
+  "generator": {
+    "bls12381": {
+      "2": {
+        "R_P": 56,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "5f650ab20d748b7b8dd011d1b0af66abd6792e0b2fe4506cf1f45f7c1f629d2d",
+        "C0": "0x6267f5556c88257324c1c8b00d5871b2eba13cc39d72aa10dde6b69bc44c41c7",
+        "M00": "0x1e6d0cd936714f2124fc4c78321266174fe2855e689c6511a36ecadc3cccc268",
+        "seconds": 0.03
+      },
+      "3": {
+        "R_P": 57,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "1e4af4bab5f98b3a53524f055a31948f676dd88107a87600d686bf368382628f",
+        "C0": "0x6c4ffa723eaf1a7bf74905cc7dae4ca9ff4a2c3bc81d42e09540d1f250910880",
+        "M00": "0x3d955d6c02fe4d7cb500e12f2b55eff668a7b4386bd27413766713c93f2acfcd",
+        "seconds": 0.04
+      },
+      "4": {
+        "R_P": 56,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "fdf2c32c52885ed6b024e16d4a3a504aeb58e1f4be39c59b499adf88ea39dde7",
+        "C0": "0x1a3bdcbfc11dabfb6ed0dd5f5a9b38191488bce9eecd811c10f9378b32db8c61",
+        "M00": "0x298b7c2407511920d8e2f173fdf03c8c80d841a04def19fcfe701369758527dc",
+        "seconds": 0.07
+      },
+      "5": {
+        "R_P": 60,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "287d743a7c95c223723da852763ed151a78ecda326ec22b193dd645ee3f12e50",
+        "C0": "0x5ee52b2f39e240a4006e97a15a7609dce42fa9aa510d11586a56db98fa925158",
+        "M00": "0x354423b163d1078b0dd645be56316e34a9b98e52dcf9f469be44b108be46c107",
+        "seconds": 0.26
+      },
+      "6": {
+        "R_P": 60,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "87781963f809dc5dd7547ef1645ef1673d113fdf3e317779743319f2b91fe926",
+        "C0": "0x18ba13688329bee1d93fd39128f89ed425b23757a8c27cc96570dcbe9e8ad0c0",
+        "M00": "0x28e8b9bd05b214da35df0e54417dccc3616a712a706504111e0911fd41f17d5c",
+        "seconds": 0.2
+      },
+      "7": {
+        "R_P": 63,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "37602c3997748590cb450ffdba8683a6e40f2462d73b935b185cbd5a79ac5f9d",
+        "C0": "0x422ee096b3a89a66f7daa0a6c6c25ed0c756e9886c5bf56a2e5447a2c16b7ecf",
+        "M00": "0x6b31903fbdc2f80a35310f73885456060d9a23572ee11ed17309b460611dfa3e",
+        "seconds": 0.36
+      },
+      "8": {
+        "R_P": 64,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "dab4c03edfa5208c50e05e14d05ae3bfe044ba5b120100f1fb316c0cdf167688",
+        "C0": "0x611ebbfcfacf815becdd665aa83f6cef781bcf55312a545d62d11d985b4e9c48",
+        "M00": "0x1fff3dba00a0ac32bf310368d6a9c564a3552cf68612546d70d028fcee1c8fe7",
+        "seconds": 0.46
+      },
+      "9": {
+        "R_P": 63,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "40077148678db70402033f8e392efebcf5d31bd76c341709d2114806ed28cf51",
+        "C0": "0x4a005e3574f4528c437c8d729634bb5c6a28d703de81eabdd82fc84130f97c57",
+        "M00": "0x491fa6361e2b358fd5e1dadc14844120cdc679cefcea38b131247a14f4e32afa",
+        "seconds": 0.66
+      },
+      "10": {
+        "R_P": 60,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "47adab46b0db5849e6f3c3945b79a4d45a19eaad84c63af0a20fabae208dc66b",
+        "C0": "0x5ea9e5d10ba6da9024c548dcb8375695c6fc6e02396db37e10f1ee7e17b73339",
+        "M00": "0x69426c93d2c7eca27dfd2adf6d3b4308f812835cda27767f1e74ed19f9d56a86",
+        "seconds": 0.92
+      },
+      "11": {
+        "R_P": 66,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "bfa8d22bffc66c064e105a3597bfebd058c7bc50e182d48feaaa0c3525a0854e",
+        "C0": "0x6a6d398219bfd835b452a357ef13be5da9349154430eac5f77390dd7f192622e",
+        "M00": "0x6d12440470c3c682522a83e02fbcd7603c06b779f2a9b69ac610da94a12bf8d2",
+        "seconds": 1.25
+      },
+      "12": {
+        "R_P": 60,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "de386ab47fb7b98746a003f2fe64cb7446e5907b51250c865622d812ebd18953",
+        "C0": "0x58718e1dd4743c6df033837748ba214fe362e6670986abf43582fb0b8ad70d03",
+        "M00": "0x6c28b2f7088ca001907c258dfc594dd7181377bea8d96b13b61e60ddabfdff55",
+        "seconds": 1.7
+      },
+      "13": {
+        "R_P": 65,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "4cd93a719734ba7468521c51193cbb6fab26f0b0b0d8813d4df9f9c616866acf",
+        "C0": "0x2df89a3315b3b42fc9efc399ae73be265d3272e6e33ebb4feec7364ae278ff08",
+        "M00": "0x2e319b1ba1493a8bcf8c02329d1cdb3b98679f5edc00f5038bd9a3429527d0a2",
+        "seconds": 2.22
+      },
+      "14": {
+        "R_P": 70,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "ace9844bc5979e3bd3d64f72e38a523ce05201d48e1287e19fca357cb98eee82",
+        "C0": "0x525cfe4f075a0bd2beb595fe948bb09dd01d77a8b5a950c3ae54f9d3328ff3f7",
+        "M00": "0x62a0e3d8bdc65befd359f9e3545f56857244bbee8eaa279c8bd03670c6d0f56d",
+        "seconds": 2.91
+      },
+      "15": {
+        "R_P": 60,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "36975de2ddf9e516f68428d59bedb7c35b1dfe4005d6794fb6b0c9bdcf3dc7d6",
+        "C0": "0x530a43ac8865380843927ab06dbc71623995c7ddcf1bb0bcb80af97cb948a9f6",
+        "M00": "0x1b80835caedba7c4e2eeceb32bea87f6069405d44cadfebc7b379da203bb4341",
+        "seconds": 3.67
+      },
+      "16": {
+        "R_P": 64,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "780ec960073748bf262392fcf9ad0ff3fdacb5f1397187ccca783511ebe37b56",
+        "C0": "0x01a04b22dd9ef178a08c03726d8ee2061273d8bc64e1fdf34907f43cd87f1ffc",
+        "M00": "0x171da6f4e6b6d4ce471d4caf4e8d1ca6ce61b9b0799d99b3b2b66d388d0e0900",
+        "seconds": 4.69
+      },
+      "17": {
+        "R_P": 68,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "1bed70c0de1391f618bf13c4efb7f488431bae0a948b07f2c633166030578fa5",
+        "C0": "0x13100d2b1511c87a14eb5fd8412a134abb770736d90f135e699360b9ba852335",
+        "M00": "0x2afb03f1f7a6085f9bf017982ed578fe6185c0355d4affd686b77f84f582f3c3",
+        "seconds": 5.93
+      }
+    },
+    "bn254": {
+      "2": {
+        "R_P": 56,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "e48f2d18e0590ec3bda2d17eec47ed9bc594c983a91fc109f24bcd7b1d5bba81",
+        "C0": "0x09c46e9ec68e9bd4fe1faaba294cba38a71aa177534cdd1b6c7dc0dbd0abd7a7",
+        "M00": "0x066f6f85d6f68a85ec10345351a23a3aaf07f38af8c952a7bceca70bd2af7ad5",
+        "seconds": 0.02
+      },
+      "3": {
+        "R_P": 57,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "e5ea7ec38d32302e8b1b58c07eb6f18e436a45c6796a1d11d2a220cde0090d1f",
+        "C0": "0x0ee9a592ba9a9518d05986d656f40c2114c4993c11bb29938d21d47304cd8e6e",
+        "M00": "0x109b7f411ba0e4c9b2b70caf5c36a7b194be7c11ad24378bfedb68592ba8118b",
+        "seconds": 0.04
+      },
+      "4": {
+        "R_P": 56,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "4dde8d3488d2446e783cf248f32e6d53acf48d30029448171d02999cea3fff0b",
+        "C0": "0x19b849f69450b06848da1d39bd5e4a4302bb86744edc26238b0878e269ed23e5",
+        "M00": "0x236d13393ef85cc48a351dd786dd7a1de5e39942296127fd87947223ae5108ad",
+        "seconds": 0.07
+      },
+      "5": {
+        "R_P": 60,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "b4ebd8bf9be77adc23a5405fe662042502b5020853e2420c8b0314aa3bb595b8",
+        "C0": "0x0eb544fee2815dda7f53e29ccac98ed7d889bb4ebd47c3864f3c2bd81a6da891",
+        "M00": "0x251e7fdf99591080080b0af133b9e4369f22e57ace3cd7f64fc6fdbcf38d7da1",
+        "seconds": 0.22
+      },
+      "6": {
+        "R_P": 60,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "0c5b93158fac19e526a97b56fa3f60f0ba2bf5393277d3736023d89b9a814749",
+        "C0": "0x1448614598e00f98e7ae7dea45fbd83bd968653ef8390cde2e86b706ad40c651",
+        "M00": "0x124666f80561ed5916f2f070b1bd248c6d53f44d273d956a0c87b917692a4d18",
+        "seconds": 0.2
+      },
+      "7": {
+        "R_P": 63,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "3324244a520041674be14513ef050a1c317b64fb5744af1fed4c57b8d8748a77",
+        "C0": "0x2197703fceb4cbf07c6dbf46c4ad93e7d14e554db66d09102ff84824743fe4e7",
+        "M00": "0x2abd9e16b7b48289aa19cdfec726fa3fa15cc1625102ae511bca45f39d337e9d",
+        "seconds": 0.3
+      },
+      "8": {
+        "R_P": 64,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "8c5c95a8a2bc772d7bc24d1ee2a8ac255ad2967f0c037dbe61a2e48b03a40fe1",
+        "C0": "0x123992df3b9daa65139ec13fbb52f7d348e134333684c1596feb0e8d8c3ad596",
+        "M00": "0x1aa4d470abeaa2357079129d114bab1170944f929fc178216ad847d4430f3f27",
+        "seconds": 0.45
+      },
+      "9": {
+        "R_P": 63,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "8164e29f759cc64a2f284fc0baa1b5663c08d926f03f5ed19b8b876d21ffe336",
+        "C0": "0x2088ce9534577bf38be7bc457f2756d558d66e0c07b9cc001a580bd42cda0e77",
+        "M00": "0x0190f922d97c8a7dcf0a142a3be27749d1c64bc22f1c556aaa24925d158cac56",
+        "seconds": 0.64
+      },
+      "10": {
+        "R_P": 60,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "aed208915c166af3a140da33ef22bf25568316a43ee53a12c146722a0a8448e0",
+        "C0": "0x0e1962c232fd0a6bb54ad8962a82b9838cfef19d290a55fc49d6debd061cd2f6",
+        "M00": "0x0b1e797eee3f15b88ce3a1fafec88da1d6329ac3c34712db570de886cf569098",
+        "seconds": 0.89
+      },
+      "11": {
+        "R_P": 66,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "4486b7187277ccf803a428e58e5b4da1b17bde19158dbc754bb68227d420b005",
+        "C0": "0x0752af3c6fdccaf3868276685f0a69b9749e1706a82917b64ec2ef847f804559",
+        "M00": "0x026dba58ade8cda188f49e52fce7167b8f219dbd924d7786b0f98fb799fefa2e",
+        "seconds": 1.24
+      },
+      "12": {
+        "R_P": 60,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "deff4f1c324b00e753a9e40c19c32b8740539d7f21ed9a17b12518e4fcf0ee85",
+        "C0": "0x1512df0135b6692589f071140a60749cf775c642b300da2fb4ad5c6e23ad4e5f",
+        "M00": "0x2cb13179d6e8a4ad1b9fec37376253cf64386ad905e240575fca86539b272dc6",
+        "seconds": 1.73
+      },
+      "13": {
+        "R_P": 65,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "6e7bb19880ea862246004517fb89ab8d3125f304c056383a94ff433328287129",
+        "C0": "0x1373c771cdf15121a224f330d84b6688ef9fe0038a3bc26a28e3196578a0000d",
+        "M00": "0x0d064dee824928d39f2a8be7d2fa583223c33995784d228839adde2559592592",
+        "seconds": 2.2
+      },
+      "14": {
+        "R_P": 70,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "1767e0d5fe67b9039a749fa59d853bc290e9cb6970433a2d2b6db836db78a88f",
+        "C0": "0x304c29aeb6f1873847879576d30f1f6e8a3ce41082c15c7632df920d6db5164d",
+        "M00": "0x0e30a774c353a2cbf244d3d014d1a0e5ff0bac5e242673ae33f1bb2030feff68",
+        "seconds": 2.84
+      },
+      "15": {
+        "R_P": 60,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "978e9c64e225e2bba56e815f5becaf1a717a770de32c70899f8b9ae18a2b8467",
+        "C0": "0x148d9e4542066b125da6d69ff3fb676ebd27e6a38a1ff4281bd639c97af6ffd5",
+        "M00": "0x04523bf1a8f284c6d95b310dec2b54e0e00e59b571dd9d46b6201c18e1b56dfe",
+        "seconds": 3.64
+      },
+      "16": {
+        "R_P": 64,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "b74cc5be6bc868fae53f5594fe76f4976148b68cbd45f810c26bd9c4c677ba95",
+        "C0": "0x11e27da7b7ef964948a332974d07cceea778bc33aedbcd09de222fa22ad0b101",
+        "M00": "0x2b6fd7bc3a3b595c206c43daac752b765a12255c37ab51ae183933737a8b8099",
+        "seconds": 4.73
+      },
+      "17": {
+        "R_P": 68,
+        "matrices_sampled": 1,
+        "accepted_by_alg1_3": true,
+        "transpose_alg1": true,
+        "transpose_alg2": true,
+        "transpose_alg3": true,
+        "digest": "ba536fc72a8b4c438a055f8ae81824adbf47d544b79dc0f1b8d0507fb6f166f7",
+        "C0": "0x2fb583762b37592c6c5a95eb1d06694b6c6f9dc4f1ad4862dd8f5e67cb7a3f5c",
+        "M00": "0x196b76cefdcc7f6a54c71d40114a0bb82694c936f1573ac7ac1ea3fcce1fe938",
+        "seconds": 5.75
+      }
+    }
+  },
+  "all_first_matrix_accepted": true,
+  "seconds": 55.2
+}

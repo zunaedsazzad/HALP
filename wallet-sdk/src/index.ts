@@ -20,7 +20,7 @@ export * as AuthOrchestrator from './auth-orchestrator'; // Legs A + C under one
 
 // ── Supporting utilities ─────────────────────────────────────────────────────
 export { default as MasterSecretManager, MasterSecretManager as MasterSecretManagerClass } from './master-secret-manager'; // singleton instance (as before)
-export type { MasterSecretMetadata, PseudonymData } from './master-secret-manager';
+export type { MasterSecretMetadata } from './master-secret-manager';
 export { PoseidonHash } from './poseidon-hash';          // circuit-matching Poseidon (nullifier masked to 252 bits)
 export { NullifierManager } from './nullifier-manager';
 export type { NullifierData } from './nullifier-manager';
@@ -30,3 +30,4 @@ export { canonicalizeDomain, domainFromOrigin, loginDomain, DomainError, DomainM
 export * from './storage';        // G-4: append-only JSONL logs (+ hash chain), openLog(HALP_DATA_DIR)
 export * from './secrets';        // required secrets (≥ 32 bytes, dev → random), constant-time compare
 export * from './registry-auth';  // G-1b: Ed25519-signed registry writes
+export * from './vk-pin';         // R-3: VK_SHA256 pinning of the Groth16 verification key

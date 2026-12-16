@@ -1,0 +1,94 @@
+{
+  "generated": "2026-12-12T22:49:44.909Z",
+  "buildDir": "/tmp/claude-1000/s/887796205823/scratchpad/legb-port/build/",
+  "variants": {
+    "bn254_shipped": {
+      "file": "circuits/build/halp-auth.r1cs",
+      "prime": "0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001",
+      "constraints": 19879,
+      "nonLinear": 13159,
+      "linear": 6720,
+      "wires": 19898,
+      "publicInputs": 8,
+      "privateInputs": 45,
+      "outputs": 0
+    },
+    "bn254_t2_5": {
+      "file": "/tmp/claude-1000/s/887796205823/scratchpad/legb-port/build/bn-t2-5/halp-auth.r1cs",
+      "prime": "0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001",
+      "constraints": 19879,
+      "nonLinear": 13159,
+      "linear": 6720,
+      "wires": 19898,
+      "publicInputs": 8,
+      "privateInputs": 45,
+      "outputs": 0
+    },
+    "bls12381_port": {
+      "file": "/tmp/claude-1000/s/887796205823/scratchpad/legb-port/build/halp-auth-bls12381.r1cs",
+      "prime": "0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001",
+      "constraints": 19837,
+      "nonLinear": 13125,
+      "linear": 6712,
+      "wires": 19856,
+      "publicInputs": 8,
+      "privateInputs": 45,
+      "outputs": 0
+    },
+    "bls12381_port_t2_17": {
+      "file": "/tmp/claude-1000/s/887796205823/scratchpad/legb-port/build/bls-t2-17/halp-auth-bls12381.r1cs",
+      "prime": "0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001",
+      "constraints": 19837,
+      "nonLinear": 13125,
+      "linear": 6712,
+      "wires": 19856,
+      "publicInputs": 8,
+      "privateInputs": 45,
+      "outputs": 0
+    },
+    "bls12381_nocommit": {
+      "file": "/tmp/claude-1000/s/887796205823/scratchpad/legb-port/build/nocommit/halp-auth-bls12381-nocommit.r1cs",
+      "prime": "0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001",
+      "constraints": 13674,
+      "nonLinear": 7225,
+      "linear": 6449,
+      "wires": 13694,
+      "publicInputs": 6,
+      "privateInputs": 44,
+      "outputs": 0
+    },
+    "fw_num2bits_strict_circomlib_254": {
+      "file": "/tmp/claude-1000/s/887796205823/scratchpad/legb-port/build/fw/orig/n2b-strict.r1cs",
+      "prime": "0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001",
+      "constraints": 518,
+      "nonLinear": 515,
+      "linear": 3,
+      "wires": 518,
+      "publicInputs": 0,
+      "privateInputs": 1,
+      "outputs": 254
+    },
+    "fw_num2bits_strict_port_255": {
+      "file": "/tmp/claude-1000/s/887796205823/scratchpad/legb-port/build/fw/patched/n2b-strict.r1cs",
+      "prime": "0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001",
+      "constraints": 522,
+      "nonLinear": 518,
+      "linear": 4,
+      "wires": 522,
+      "publicInputs": 0,
+      "privateInputs": 1,
+      "outputs": 255
+    },
+    "fw_bits2num_strict_port_255": {
+      "file": "/tmp/claude-1000/s/887796205823/scratchpad/legb-port/build/fw/b2n/b2n-strict-patched.r1cs",
+      "prime": "0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001",
+      "constraints": 267,
+      "nonLinear": 263,
+      "linear": 4,
+      "wires": 522,
+      "publicInputs": 0,
+      "privateInputs": 255,
+      "outputs": 1
+    }
+  }
+}

@@ -73,7 +73,7 @@ async function main() {
   console.log('\n=== Group 2: wire round trip ===');
   const wire = JSON.parse(JSON.stringify(ao.toWire(pkg)));
   const parsed = ao.parseAuthPackage(wire);
-  assert.equal(ao.verifyAuth(pk, parsed, CTX).ok, true);
+  assert.equal(ao.verifyAuth(pk, parsed, CTX, { commitmentX: parsed.commitmentX, commitmentY: parsed.commitmentY }).ok, true);
   assert.deepEqual(ao.toWire(parsed), ao.toWire(pkg));
   ok('toWire → JSON → parseAuthPackage verifies and re-serializes identically');
 

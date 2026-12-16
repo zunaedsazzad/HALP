@@ -209,49 +209,9 @@ export class G1Operations {
     });
   }
 
-  /**
-   * Derive the full-width scalar used as the exponent of a published pseudonym.
-   *
-   * `ms` itself must NEVER be used here. A pseudonym is a group element handed to a
-   * relying party in the clear, and Pollard's kangaroo recovers an exponent known to
-   * lie in a 2^t interval in ~2^(t/2) operations — 2^64 at the 128-bit bound this
-   * system uses for `ms`. Hashing first restores a uniform exponent over the whole
-   * scalar field, so recovering it costs ~2^126 as intended.
-   *
-   * Binding the context into the hash also gives each context its OWN exponent. A single
-   * shared exponent is not an outright break on BLS12-381 — deciding whether
-   * Nym_i = ms·H2C(ctx_i) share an exponent is the co-DDH problem, hard in a Type-3
-   * pairing with no efficient G1→G2 map — but it makes cross-context unlinkability rest
-   * on that assumption, and it makes every pseudonym of a holder confirmable at once
-   * from a single G2 witness of the exponent. Independent per-context exponents leave no
-   * algebraic relation to decide at all.
-   *
-   * 48 bytes of SHA-256 output are reduced mod r, so the bias is < 2^-128.
-   */
-  static deriveNymKey(masterSecret: bigint, context: string): bigint {
-    FieldOperations.assertMasterSecret(masterSecret, 'G1Operations.deriveNymKey');
-    const ms32 = Buffer.from(masterSecret.toString(16).padStart(64, '0'), 'hex');
-    const ctx = Buffer.from(context, 'utf-8');
-    const label = Buffer.from('HALP_NYM_KEY_V1', 'utf-8');
-    // Two blocks of SHA-256 → 64 bytes, truncated to 48 for a wide, unbiased reduction.
-    const h0 = sha256(Buffer.concat([label, Buffer.from([0]), ms32, ctx]));
-    const h1 = sha256(Buffer.concat([label, Buffer.from([1]), ms32, ctx]));
-    const wide = BigInt('0x' + Buffer.concat([Buffer.from(h0), Buffer.from(h1)]).subarray(0, 48).toString('hex'));
-    const r = bls12_381.fields.Fr.ORDER;
-    const k = wide % r;
-    return k === 0n ? 1n : k; // measure-zero, but a zero exponent must never be published
-  }
-
-  /**
-   * Pseudonym for a context: Nym_ctx = deriveNymKey(ms, ctx) · H2C("BBS_PSEUDONYM_"+ctx).
-   * Deterministic in (ms, context) — that is what makes it a pseudonym — but unlinkable
-   * across contexts. Pass context = '' for the holder's base pseudonym.
-   */
-  static derivePseudonym(masterSecret: bigint, context: string): G1PointType {
-    const k = G1Operations.deriveNymKey(masterSecret, context);
-    const base = context === '' ? G1Point.BASE : G1Operations.hashToCurve(`BBS_PSEUDONYM_${context}`);
-    return base.multiply(k);
-  }
+  // Plan Phase 1c: deriveNymKey / derivePseudonym (the legacy G1 "base pseudonym" H(ms)·G1) are
+  // removed. Nothing used them for login, and a per-holder G1 point is an unneeded handle on ms.
+  // Per-verifier pseudonyms come from Poseidon (Leg B) and, later, the CFRG pseudonym (Phase 3).
 }
 
 // Export G1PointType type

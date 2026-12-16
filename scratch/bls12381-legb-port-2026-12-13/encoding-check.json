@@ -1,0 +1,7 @@
+{
+  "n": 200,
+  "roundTrip32B": "200/200",
+  "encoding_LE_y_signbit_x_odd": "200/200",
+  "identityRoundTrip": true,
+  "order2PointDecodes": true
+}

@@ -1,0 +1,160 @@
+# What HALP claims against quantum adversaries (Phase 0 of the PQ change plan)
+
+Status: **draft for review** (2026-12-09).
+
+- Source analysis: [pq-feasibility-report.md](pq-feasibility-report.md).
+- Plan: [pq-migration-plan.md](pq-migration-plan.md).
+
+This file fixes the wording the paper may use. It is the reference for later phases. If code and this file
+disagree, one of them is wrong.
+
+## 1. The claim
+
+> **HALP gives post-quantum *computational* cross-verifier unlinkability for an unlimited number of
+> verifiers.** Every value a holder sends at login hides the master secret `ms` either perfectly or
+> statistically, against an adversary with unlimited computing power. The only values that depend on `ms`
+> are Poseidon outputs: the per-verifier nullifier `Nf = low252(Poseidon(ms, domainHash))` and the
+> per-session pseudonym `P = Poseidon(ms, nonce, domainHash)`. Linking one holder's sessions across verifiers
+> therefore needs a Poseidon preimage (or a distinguisher for Poseidon as a PRF keyed by `ms`). With a
+> 128-bit `ms`, Grover's search costs about 2^64 Poseidon evaluations per targeted holder (NIST category 1,
+> like AES-128 key search).
+
+Conditions the claim depends on:
+
+1. **Per-target security.** An adversary who wants *any one* of T holders in one domain needs about
+   √(2^128 / T) evaluations; with T = 2^30 that is about 2^49. State it this way. Do not state "2^64 for every
+   holder at once".
+2. **Statistical terms.** The leakage from all login components is at most about Q·2^-102 over Q logins (Leg C,
+   λs = 105 since plan Phase 1a; it was Q·2^-85 at λs = 88). Random scalars are drawn
+   wide (48 bytes mod q), so "perfect" hiding is really statistical at about 2^-128.
+3. **Well-formed proving key.** Groth16 hides the witness perfectly for every well-formed CRS (δ ≠ 0), no
+   matter who ran the setup. `assertZkeyWellFormed` checks this (plan Phase 1b). Today only the e2e prover
+   calls it; the Stage 6 SDK prover must call it too. The R-3 ceremony is about soundness, not privacy.
+4. **Assumption on Poseidon.** There is no published quantum (or post-quantum algebraic) analysis of the
+   circomlib BN254 Poseidon (width 3 and 4) as a PRF or one-way function. Grover is assumed to be the best
+   attack. This is an assumption, not a theorem.
+
+## 2. What HALP does NOT claim
+
+| Not claimed | Why |
+|---|---|
+| **Everlasting** unlinkability | One `Nf` determines `ms` information-theoretically: a 128-bit input maps to a 252-bit output. An unbounded classical adversary finds `ms` by exhaustive search. The word "everlasting" must not be used for HALP. |
+| Post-quantum **soundness** | A cryptographically relevant quantum computer (CRQC) recovers the BBS issuer key from its public key, the Groth16 trapdoor from the CRS, and openings of every Pedersen commitment. It can then forge credentials and logins. |
+| Post-quantum **revocation** | A CRQC can forge a non-membership proof for a banned `Nf`. "Revocable" holds only against classical adversaries **at login time**. |
+| Unlinkability of **revealed attributes** | A revealed attribute is as linkable as its value. The claim covers only hidden attributes. |
+| Network or timing unlinkability | IP addresses, timing and TLS metadata are out of scope. |
+| Same-verifier unlinkability | `Nf` is the same at one verifier by design. That is what makes banning possible. |
+
+## 3. How it compares with the CFRG baseline
+
+| | HALP | CFRG BBS per-verifier pseudonyms (draft -05) |
+|---|---|---|
+| Hiding type with a CRQC | computational (Poseidon, Grover ≈ 2^64 per holder at 128-bit `ms`) | **information-theoretic** ("limited everlasting") |
+| Number of verifiers covered | **unlimited** | **N** contexts per credential. With a CRQC, N pseudonyms of one Prover are perfectly unlinkable and N + 1 are linked with certainty; with N = 1, two contexts already link. §10.1 says both "unlinkable if N > M" and "not more than N" contexts; the second is exact (5.2) |
+| Cost growth | constant in the number of verifiers | proof and issuance grow linearly with N: the proof is `8 + 272 + 32·(N + 1)` B when nothing else is hidden, plus the 48 B pseudonym; the commitment is `112 + 32·N` B. N is fixed at issuance (§7.1.1) and bound into the signature (§11.2) |
+| Without a CRQC | DL and Poseidon | DL |
+
+The paper must report both notions side by side. Neither scheme dominates the other: CFRG is stronger in kind
+for few contexts, and HALP covers unlimited contexts at constant cost.
+
+## 4. "Standard BBS credentials" — what may be said
+
+After plan Phases 2–6:
+
+- **Issuance** uses CFRG Blind BBS (draft -05, BLS12-381-SHA-256) with **one named extension:** `ms` is a raw
+  128-bit committed *scalar*, not a hashed committed message. Per-verifier draft -05 §7.1.1 does the same
+  with `prover_nyms`. No signer entropy is added to `ms`.
+- **Leg A** is a standard CFRG Blind-BBS proof. HALP's data is carried in the presentation header `ph`, and a
+  plain CFRG verifier accepts Leg A.
+- Leg B (Groth16) and Leg C (cross-group link) are HALP-specific.
+
+Until those phases are done, the code uses a HALP-specific BBS+ and this section does not apply.
+
+## 5. Pinned draft versions
+
+| Draft | Version read | Notes |
+|---|---|---|
+| `draft-irtf-cfrg-bbs-signatures` | **-15** (19 Nov 2026) | Its test vectors are marked "work in progress". See 5.1 |
+| `draft-irtf-cfrg-bbs-blind-signatures` | **-05** (30 Oct 2026) | Still the latest on datatracker on 2026-12-09. `signer_blind` is defined (§1.4) but never used. Test vectors number the blind generators from J_0, §4.3.1 from J_1. Its proof vectors print wrong challenges. See 5.1 |
+| `draft-irtf-cfrg-bbs-per-verifier-linkability` | **-05** (16 Nov 2026) | §5 and §8.3 disagree on whether `api_id` enters `OP` and `z`; follow §8 and the test vectors. It cites old BBS versions (-03, -07). Built in Phase 3; see 5.2 |
+
+A newer version of any draft means re-reading these points and re-running the test vectors.
+
+### 5.1 Draft issues found while implementing (Phase 2)
+
+`src/bbs-cfrg.ts` and `src/bbs-cfrg-blind.ts` follow the draft text. Where the text and the vectors disagree,
+or the text leaves a gap:
+
+- **Blind -05 proof vectors (§10.1.5) print wrong challenges.**
+  - For N = 0 (10.1.5.1–.8) the challenge leaves out the 8-octet N that §5.4 hashes.
+  - For N > 0 (10.1.5.9–.11) the printed challenge cannot be reproduced.
+  - Given the printed challenge, every other proof byte matches: Abar, Bbar, D, all responses, C_i and s^_i.
+  - Upstream kept the text: issue #47 of `cfrg/draft-irtf-cfrg-bbs-blind-signatures` says "always incorporate
+    N". The fixtures were regenerated on 2–5 Nov 2026, after -05.
+  - The code follows §5.4. The corrected SHA-256 fixtures at upstream commit `56e54dd` (fetched with your OK
+    on 2026-12-09, kept verbatim in `wallet-sdk/test/vectors/cfrg-blind-fixtures-56e54dd/`) match it byte for
+    byte: all eleven proofs, with every traced value (C~_i, T1, T2, the challenge), N > 0 included. Their
+    generators, commitments and signatures are identical to -05.
+- Blind -05 §10.1.5.8 reprints the proof of 10.1.5.5, with no trace and no blind disclosures.
+- Blind -05 still calls the older BBS core API: ProofInit takes the random scalars, ProofFinalize takes e,
+  and calculate_domain takes Q_1 apart. The math is that of -15, and the code passes the same values to the
+  -15 functions.
+- Blind -05's mocked random scalars use the BBS `api_id` in their DSTs
+  (`…H2G_HM2S_COMMIT_MOCK_RANDOM_SCALARS_DST_`, `…H2G_HM2S_PROOF_MOCK_RANDOM_SCALARS_DST_`), not the blind one.
+- Blind -05 does not range-check RAW messages, and does not check that BlindSign's M = (length − 112)/32 is a
+  whole number. The code refuses a RAW value ≥ r and any other commitment length.
+- Blind -05 Appendix A says the -04 vectors were "not independently verified yet".
+- BBS -15: the KeyGen vector uses `key_dst = api_id ‖ "KEYGEN_DST_"`, while the default is
+  `ciphersuite_id ‖ "KEYGEN_DST_"`. The code keeps the default, and the test passes the vector's DST.
+- BBS -15: the D.2.2.1 trace prints an empty T.
+- noble 2.0.1 (not a draft issue): `Point.fromBytes` accepts a non-canonical x + p encoding. The code
+  re-encodes every decoded point and refuses any that differs.
+
+### 5.2 Per-verifier -05 issues found while implementing (Phase 3)
+
+`src/bbs-pseudonym.ts` matches every §13.1 vector byte for byte: generators, 4 commitments, 7 signatures,
+16 proofs, N = 1 and N = 10. Where the text and the vectors disagree, or the text leaves a gap:
+
+- **§7.1.2 BlindSignWithNym creates one blind generator too many.**
+  - It computes `M = (length − 80)/32`. That is already the commitment's generator count: Q_2 plus one J per
+    committed scalar.
+  - It then creates `M + 1` generators. With that count, Blind's `deserialize_and_validate_commit` refuses
+    every commitment, and `blind_generators[-1]` (where the signer entropy goes) belongs to no committed scalar.
+  - The printed B values and signatures use the Blind count: the entropy goes on the J of the last prover nym.
+    The test shows the literal count is refused and gives another B.
+- **§5 vs §8.3 DSTs.** §5 writes `hash_to_curve_g1(context_id)` and `hash_to_scalar(context_id)` with no DST;
+  §8.3 uses `api_id` and `api_id ‖ "VECT_NYM_SECRETS"`. Only §8.3's DSTs reproduce the printed pseudonyms.
+- **§10.1 is off by one against itself.** It says "if N > M the pseudonyms will be unlinkable" (M pseudonyms
+  pooled by colluding verifiers), then, "in other words", unlinkability holds while the Prover uses "not more
+  than N" contexts.
+  - The second statement is exact. With discrete logs, k pseudonyms give k values of a polynomial of degree
+    N − 1 whose coefficients are uniform.
+  - For k ≤ N those values are uniform (the Vandermonde map is a bijection), so they look exactly like k
+    different Provers. The (N+1)-th value is predicted by the first N.
+  - So with N = 1, two contexts already link. `test/bbs-pseudonym.test.ts` Group 10 checks this for
+    N = 1, 3 and 10.
+- **§8.2** takes its pseudonym "as outputted by the CalculatePseudonym operation", which is not defined. The
+  code defines `calculatePseudonym` from §8.3.1.
+- **§7.1.3 typos:** step 6 copies `prover_nym` (meaning `prover_nyms`), the steps restart at 7 after 10, and
+  the operation is shown returning `nym_secret` but outputs `nym_secrets`.
+- **§13.1.2** prints the blind generators as "Q1" and J_0..J_5 (Q_2 and J_1..J_6 in the text), as Blind -05 does.
+- **Mocked-scalar DSTs** use the BBS `api_id` (`…H2G_HM2S_COMMIT_MOCK_…`, `…H2G_HM2S_PROOF_MOCK_…`), not the
+  pseudonym one, as in Blind -05.
+- **Missing checks.** The code refuses these; the draft does not:
+  - N < 1 outside verification (the draft checks N ≥ 1 only in §8.2);
+  - an empty commitment at BlindSignWithNym (the default!), which puts the signer entropy on Q_2;
+  - a `length_nym_vector` above the number of committed scalars;
+  - `signer_nym_entropy = 0`;
+  - an empty `context_id`;
+  - a pseudonym equal to BP1 (§4.3 excludes it; the procedures check only the identity).
+
+## 6. Baseline frozen for before/after comparisons
+
+Run of 2026-12-09, sequential, on an i5-1235U (12 threads), node 22.22.1, snarkjs 0.7.6, Leg C
+`{t:128, λc:16, λs:88, R:8}`. The output is copied to `scratch/bench-baseline-2026-12-09/`.
+
+| | Prove | Verify | Size |
+|---|---|---|---|
+| Legs A + C | 114.2 ms | 99.4 ms | 656 + 1,552 B |
+| Leg B (witness + Groth16) | 56.6 + 620.1 ms | 11.2 ms | 1,387 B (JSON) |
+| **Total** | **791.0 ms** | **110.7 ms** | **3,595 B** |

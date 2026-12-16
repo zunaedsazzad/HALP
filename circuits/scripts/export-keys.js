@@ -7,6 +7,14 @@
  * Files distributed:
  * - wallet-sdk: halp-auth.wasm (witness), halp-auth_final.zkey (proving), verification_key.json
  * - verifier-service: verification_key.json (for verification)
+ *
+ * Nothing is copied unless the build verifies first (verifyBuild):
+ * - R-3: the zkey embeds the same verification key as verification_key.json;
+ * - Phase 1b: the zkey is well-formed (δ1, δ2 valid, non-identity, e(δ1,g2) = e(g1,δ2)),
+ *   so the proofs it makes hide the witness;
+ * - Phase 1b: snarkjs.zKey.verifyFromR1cs(r1cs, ptau, zkey) — the key belongs to THIS circuit and
+ *   THIS powers-of-tau file (PTAU=<path>, else build/powersOfTau28_hez_final_16.ptau, else
+ *   build/pot_final.ptau; no ptau → refuse).
  */
 
 const fs = require('fs');
@@ -15,6 +23,10 @@ const path = require('path');
 const BUILD_DIR = path.join(__dirname, '..', 'build');
 const WALLET_SDK_DIR = path.join(__dirname, '..', '..', 'wallet-sdk', 'circuits');
 const VERIFIER_SERVICE_DIR = path.join(__dirname, '..', '..', 'verifier-service', 'circuits');
+const PTAU_CANDIDATES = [
+    path.join(BUILD_DIR, 'powersOfTau28_hez_final_16.ptau'),
+    path.join(BUILD_DIR, 'pot_final.ptau'),
+];
 
 // Files needed for proof generation (wallet-sdk)
 const FILES_FOR_WALLET = [
@@ -50,6 +62,50 @@ function copyFile(src, dest, desc) {
     return true;
 }
 
+/**
+ * Verify a build before anything is exported. Returns the VK_SHA256; throws on any failure.
+ * `files` defaults to the build directory; `pin` is wallet-sdk/dist/vk-pin.js.
+ */
+async function verifyBuild(files = {}, log = console.log) {
+    let pin;
+    try {
+        pin = require(path.join(__dirname, '..', '..', 'wallet-sdk', 'dist', 'vk-pin.js'));
+    } catch {
+        throw new Error('wallet-sdk is not built: run `cd wallet-sdk && npm run build`, then export-keys again');
+    }
+    const snarkjs = require('snarkjs');
+    const zkey = files.zkey || path.join(BUILD_DIR, 'halp-auth_final.zkey');
+    const vkFile = files.vk || path.join(BUILD_DIR, 'verification_key.json');
+    const r1cs = files.r1cs || path.join(BUILD_DIR, 'halp-auth.r1cs');
+    const ptau = files.ptau || process.env.PTAU || PTAU_CANDIDATES.find((f) => fs.existsSync(f));
+    for (const [what, f] of [['zkey', zkey], ['verification key', vkFile], ['r1cs', r1cs]]) {
+        if (typeof f === 'string' && !fs.existsSync(f)) throw new Error(`${what} not found: ${f}`);
+    }
+    if (!ptau || !fs.existsSync(ptau)) {
+        throw new Error(`no powers-of-tau file (set PTAU=<path>, or put one at ${PTAU_CANDIDATES.join(' or ')}); refusing to export an unverified key`);
+    }
+
+    // R-3: the zkey and the vk belong together.
+    const vk = JSON.parse(fs.readFileSync(vkFile, 'utf8'));
+    const hash = pin.vkHash(vk);
+    const zkeyHash = await pin.zkeyVkHash(zkey);
+    if (zkeyHash !== hash) {
+        throw new Error(`${path.basename(String(zkey))} (${zkeyHash.slice(0, 16)}…) does not match ${path.basename(vkFile)} (${hash.slice(0, 16)}…)`);
+    }
+    log(`  ✓ zkey and verification key match (VK_SHA256 ${hash.slice(0, 16)}…)`);
+
+    // Phase 1b: privacy — δ1, δ2 well-formed.
+    pin.assertZkeyWellFormed(zkey);
+    log('  ✓ proving key well-formed: δ1, δ2 valid, non-identity, e(δ1,g2) = e(g1,δ2)');
+
+    // Phase 1b: the key is the one this circuit and this ptau produce.
+    log(`  … verifyFromR1cs against ${path.basename(ptau)} (takes a while)`);
+    const ok = await snarkjs.zKey.verifyFromR1cs(r1cs, ptau, zkey, { info() {}, debug() {}, warn() {}, error: console.error });
+    if (ok !== true) throw new Error('snarkjs.zKey.verifyFromR1cs failed: the zkey does not belong to this circuit and ptau');
+    log('  ✓ verifyFromR1cs: the zkey belongs to this circuit and this powers of tau');
+    return hash;
+}
+
 async function main() {
     console.log('='.repeat(70));
     console.log('Exporting Circuit Files to Services');
@@ -62,6 +118,17 @@ async function main() {
         process.exit(1);
     }
     
+    // Verify before copying anything (a failed check must not leave a half-exported key behind).
+    console.log('\n[verify build]');
+    let hash;
+    try {
+        hash = await verifyBuild();
+    } catch (e) {
+        console.error(`\n✗ ${e.message}`);
+        console.error('  Nothing was exported.');
+        process.exit(1);
+    }
+
     // Ensure target directories exist
     ensureDir(WALLET_SDK_DIR);
     ensureDir(VERIFIER_SERVICE_DIR);
@@ -90,6 +157,17 @@ async function main() {
         }
     }
     
+    // R-3: the verification key's fingerprint (VK_SHA256, computed by verifyBuild), written next
+    // to every copy so the value can be published and pinned (verifier: VK_SHA256).
+    if (allSuccess) {
+        for (const dir of [BUILD_DIR, WALLET_SDK_DIR, VERIFIER_SERVICE_DIR]) {
+            fs.writeFileSync(path.join(dir, 'verification_key.sha256'), hash + '\n');
+        }
+        console.log(`\n[R-3] VK_SHA256 = ${hash}`);
+        console.log('  written to verification_key.sha256 (build, wallet-sdk, verifier-service).');
+        console.log('  Pin it in the verifier configuration: VK_SHA256=' + hash);
+    }
+
     // Summary
     console.log('\n' + '='.repeat(70));
     if (allSuccess) {
@@ -119,9 +197,13 @@ async function main() {
     }
 }
 
-main()
-    .then(() => process.exit(0))
-    .catch((err) => {
-        console.error('Export failed:', err);
-        process.exit(1);
-    });
+module.exports = { verifyBuild };
+
+if (require.main === module) {
+    main()
+        .then(() => process.exit(0))
+        .catch((err) => {
+            console.error('Export failed:', err);
+            process.exit(1);
+        });
+}

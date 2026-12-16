@@ -141,7 +141,7 @@ Root cause: nullifiers are `Poseidon(ms, domain)` and the holder picks `ms` at e
 | Option | How | Privacy cost | Build cost |
 |---|---|---|---|
 | 1. Issuance policy | Issuer issues at most one live credential per vetted identity; re-issuance only after revoking the old one at the issuer, with a waiting period | none | low (issuer DB). Doesn't stop the ban escape, only rate-limits it |
-| 2. Identity-derived `ms` via an oblivious PRF | `ms = OPRF(k_issuer, stable identity attribute)`; the holder learns `ms`, the issuer does not; blind issuance additionally proves the committed `ms` is that OPRF output | none toward verifiers; issuer must be trusted not to evaluate the PRF itself (threshold OPRF across issuers removes that) | high: VOPRF + a ZK proof at issuance; no circuit change |
+| 2. Identity-derived `ms` via a **threshold** OPRF | `ms = low128(Poseidon(k·P_id))` with `k` Shamir-shared among `t`-of-`n` independent key holders; issuance proves the committed `ms` is that output (spec: `docs/r2-identity-bound-ms.md`). *Correction 2026-12-08:* a single-issuer OPRF does not work — the issuer knows the identity and could evaluate the PRF itself | `ms` becomes as secret as identity proofing at `t` key holders; `t` colluding holders recover it | high: new issuance circuit + its own ceremony, key-holder services; login circuit unchanged |
 | 3. Issuer-assigned hidden enrollment id `uid` | Nullifier = `Poseidon(uid, domain)` | **issuer can compute every nullifier → links all of a user's logins to their identity** | circuit change + new zkey |
 | 4. Escrowed revocation handle | Each login carries `Enc(pk_TTP, rh)`; a judge can open a banned session and the issuer revokes the credential | a trusted opener can deanonymize | medium–high |
 | 5. Accept | Bans are per credential; rely on issuance cost | none | none |
@@ -343,3 +343,23 @@ one registry key pair shared by verifier and registry (PowerShell not run here �
 **Full check after G-1b, G-4 and R-2:** 14 TypeScript test files, 10 regression scripts,
 `e2e-halp.mjs` (15 rejection cases) and `tsc` in all four services pass; registry, issuer and wallet
 refuse to start without their configuration (checked live).
+
+
+**R-3 — VK hash pinning done (2026-12-08; ceremony itself still an operational step).** One
+fingerprint `VK_SHA256` = SHA-256 of the verification key's canonical JSON (`wallet-sdk/src/vk-pin.ts`:
+`vkHash`, `assertVkPinned`, `zkeyVkHash`, `assertZkeyPinned`). `circuits/scripts/export-keys.js` checks
+the zkey and vk belong together and writes `verification_key.sha256` next to every copy (value
+`8ae640da…3c3`). Verifier (`snark-verifier.ts`): the key must match `VK_SHA256` from configuration —
+missing pin, unreadable key or mismatch → not ready, every proof rejected, `app.ts` refuses to start;
+development without a pin trusts the key and prints its hash; `setVerificationKey` refuses unpinned
+keys. Prover: `e2e-halp.mjs` calls `assertZkeyPinned` / `assertVkPinned` before proving (Stage 6's SDK
+prover must do the same); new e2e rejection case `unpinnedKeysRefused`. Circuit and keys unchanged.
+Test: `test/vk-pin.test.mjs` (a swapped key file is refused; before R-3 it was loaded silently).
+Not done (by decision): ceremony tooling and a dry run — the procedure stays in §5.
+
+**R-2 option 2 — design spec written (2026-12-08), not implemented.** `docs/r2-identity-bound-ms.md`:
+threshold 2HashDH OPRF on Baby JubJub (DKG-shared key across `n` independent key holders, DLEQ-verified
+partial evaluations), `ms = low128(Poseidon(k·P_id))`, a new `halp-issue.circom` (~11–14 k constraints)
+binding the committed `ms` to the vetted identity plus the existing Leg C link; the login circuit is
+unchanged. The decisive trade (§5.1 of the spec): `ms` becomes only as secret as identity proofing at
+`t` key holders. Option 1 remains the mitigation in force.

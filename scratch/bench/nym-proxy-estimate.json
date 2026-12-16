@@ -1,0 +1,30 @@
+{
+  "node": "v22.22.1",
+  "reps": 3,
+  "rows": [
+    {
+      "N": 1,
+      "proveMs": 47.3,
+      "verifyMs": 47.5,
+      "sizeB": 392
+    },
+    {
+      "N": 10,
+      "proveMs": 97.7,
+      "verifyMs": 71.5,
+      "sizeB": 680
+    },
+    {
+      "N": 100,
+      "proveMs": 628.4,
+      "verifyMs": 327.7,
+      "sizeB": 3560
+    },
+    {
+      "N": 1000,
+      "proveMs": 5732.3,
+      "verifyMs": 2884.9,
+      "sizeB": 32360
+    }
+  ]
+}

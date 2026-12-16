@@ -1,0 +1,39 @@
+{
+  "num2bits_strict": {
+    "x = 1": {
+      "circomlib_254bit": true,
+      "port_255bit": true
+    },
+    "x = 2^254 - 1": {
+      "circomlib_254bit": false,
+      "port_255bit": true
+    },
+    "x = 2^254": {
+      "circomlib_254bit": false,
+      "port_255bit": true
+    },
+    "x = q - 1": {
+      "circomlib_254bit": false,
+      "port_255bit": true
+    },
+    "x = 0x33eda753...ffff (low 254 bits of q - 1, the truncated AliasCheck constant)": {
+      "circomlib_254bit": true,
+      "port_255bit": true
+    },
+    "x = that + 1": {
+      "circomlib_254bit": false,
+      "port_255bit": true
+    }
+  },
+  "bits2num_strict_aliases": {
+    "bits(q - 1)  [canonical, must accept]": true,
+    "bits(q)      [alias of 0, must reject]": false,
+    "bits(q + 1)  [alias of 1, must reject]": false,
+    "bits(x0 + q) [alias of a random x0 < 2^255 - q, must reject]": false,
+    "bits(x0)     [canonical, must accept]": true,
+    "bits(2^255 - 1) [must reject]": false,
+    "bits(2^254)  [canonical, must accept]": true
+  },
+  "share_of_field_at_or_above_2_254": 0.4479,
+  "share_rejected_by_254bit_template": 0.552
+}

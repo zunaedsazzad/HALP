@@ -1,0 +1,794 @@
+{
+  "_source": {
+    "draft": "draft-irtf-cfrg-bbs-blind-signatures-05 (30 Oct 2026)",
+    "ciphersuite": "BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_ with api_id = ciphersuite_id || \"BLIND_H2G_HM2S_\"",
+    "copiedFrom": "the draft text, https://www.ietf.org/archive/id/draft-irtf-cfrg-bbs-blind-signatures-05.txt (not the GitHub fixture files)",
+    "sections": "10.1.1 (generators), 10.1.2 (blind generators), 10.1.3 (commitments), 10.1.4 (blind signatures), 10.1.5 (proofs)",
+    "encoding": "All values are hex strings, as printed (scalars are big-endian, no 0x). Values the draft wraps over several lines are joined. Messages are [flag, hex] pairs with flag HASH or RAW. The draft prints \"null\" for inputs that are not supplied; they are JSON null here. Disclosure lists are the draft's index: value lists, in index order.",
+    "labels": "The draft labels the generators H_0..H_9 and J_0..J_4; in its algorithms they are H_1..H_L and J_1..J_M. Proof cases name their signature case with basedOn (the draft's \"Based on signature: signatureNNN.json\"). Proof cases 10.1.5.10 and 10.1.5.11 have titles that wrap onto a second line in the draft; only the first line is kept.",
+    "randomness": "Commitments use seeded_random_scalars(seed, commitment.mock.dst, M + 2) = (proverBlind, s_tilde, m_tildes). Proofs use seeded_random_scalars(seed, proof.mock.dst, 5 + U + 2N), following BBS -15 section 8.1 with the seed as ASCII bytes.",
+    "compactSha256": "ddc061766296539ba5f0988f17e2e33df2c83e97c04eec2080d9abbf96c7ed46 (JSON.stringify of every field except _source)"
+  },
+  "generators": {
+    "api_id": "BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_BLIND_H2G_HM2S_",
+    "P1": "a8ce256102840821a3e94ea9025e4662b205762f9776b3a766c872b948f1fd225e7c59698588e70d11406d161b4e28c9",
+    "Q_1": "8aa0382ea3cd294680e3425bb0bb9293210a4d3e94d8ba59096fcb24eb9b56546645bea83e170b078ff3cc5aeac18c49",
+    "H": [
+      "8065ec88f9bbee345b44e7825b2d602c91b0398b7c885d722450459c26efb1619eb4249428644b9e3d8d11d469d0c62b",
+      "b96f3af9abcd3ee2228fbe97d4e5a0ef10aaf655c6889e284f27a732492ecdb64a91f92dbaa93f2a7fb550659935985f",
+      "a99d1b53cc51738a46a7e1fe9b9d89a57977154dcccb7ce741eb779bf69ff655b110f0e97c4715616401e5a47d2c373a",
+      "9791c624fec3d688975f9c9143f066404115e0dcc1e318ef4f5290c0103ee4a2857dbf9347d997ee507ab629216797f6",
+      "8a472740d4968c831a3ad3d3c55ada8aca8478e4d0698ece52eff445d15aec1a479332e34562e80831b9593c85b435ec",
+      "b5102a6529b39de47c136de78a8697395e11013f8aa91f695f158009b52985adee67a63fc354846b7f4b944349295c95",
+      "845df3031a580f6c58b6d324f42f2158088a924dab9e77151851408a8bda31c266000c10bc47cc38aa3ac24dad22462c",
+      "b4296c820736cafb7c9229cf499788314a4578de69e88832ca39babe36c48073e61968ae320f9bae61079724a5271eac",
+      "9253f55dacd9e144f6da37f4adb420773325d142d900a6ae7de851c2643532e0b9181ae3ee02fe8c123b10dd12822876",
+      "979a52e753c367e3baa8826e7b74a23856abca5468ba5ce5719b4c57eb7e9ee879935f98fbd6959661d3e866477063b2"
+    ]
+  },
+  "blindGenerators": {
+    "api_id": "BLIND_BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_BLIND_H2G_HM2S_",
+    "P1": "a8ce256102840821a3e94ea9025e4662b205762f9776b3a766c872b948f1fd225e7c59698588e70d11406d161b4e28c9",
+    "Q_2": "a347532dc0ba9b83e4f15f3eeb7dffd934f5fa4668d927fbcb68096d5a26f6e59f66681201be1c263af1a25b6749759c",
+    "J": [
+      "af590ba56aa0e526a0763ae6926347dce988ffb9cc1a0b4510ada06fe08816f5c36a6c7007cc8558e5793f9a2cbae462",
+      "a9a6e5f3093823745734a2195d80886f47185be6a3e4d00df2bd5996aa9d664e34244ea15e9ad4c41d8825331fcfd5a3",
+      "a6c1a8fd251a338e25d3ea4e09334ea250f0257783f2be4ce4406798ea9acbce41e7648c7fb1409fcd822396f652c4e7",
+      "80d1232ee4a5623d7ac5a3912c555f9f6f34716edfe156ae40b6ac19afba58dd18556e49529e39da91aa806c9c55d493",
+      "b8775d3d2f58cafd808d135de79367f34c9ad22a6a878631fd0b1383541999b16b6f3bae96ab51bb4ab25caf69462473"
+    ]
+  },
+  "commitment": {
+    "mock": {
+      "seed": "3.141592653589793238462643383279",
+      "dst": "BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_H2G_HM2S_COMMIT_MOCK_RANDOM_SCALARS_DST_"
+    },
+    "cases": [
+      {
+        "case": "10.1.3.1",
+        "title": "valid no committed messages commitment with proof",
+        "blindMessages": [],
+        "proverBlind": "1b6f406b17aaf92dc7deb911c7cae49756a6623b5c385b5ae6214d7e3d9597f7",
+        "s_tilde": "0b71f3e3fc1517bd763b180dc4f6d269da8c96fb5307653b77205c31e40c521e",
+        "m_tildes": [],
+        "commitmentWithProof": "849d3cc626720202cbc1610fc01ab41ce32099af602def0c579f37dd18b485ef60719275a036bdd8120e7e938c8e1a3d4d0322587441ccc5caf186001b45dd09ee159713c3e3ea0f411f94a5d6665546562d09c093b687a129e464a57e18cdbf5306bcabf3e7cc95f5ba98cdd9bf3768"
+      },
+      {
+        "case": "10.1.3.2",
+        "title": "valid multiple committed messages commitment with proof",
+        "blindMessages": [
+          [
+            "HASH",
+            "5982967821da3c5983496214df36aa5e58de6fa25314af4cf4c00400779f08c3"
+          ],
+          [
+            "RAW",
+            "a75d8b634891af92282cc81a675972d1929d3149863c1fc0"
+          ],
+          [
+            "HASH",
+            "835889a40744813a892eff9deb1edaeb"
+          ],
+          [
+            "RAW",
+            "e1ca9729410dc6ba"
+          ],
+          [
+            "HASH",
+            ""
+          ]
+        ],
+        "proverBlind": "4fba5396baa36b2fde81d46a9b9ee89c425dbc5e1ffd65c20249afb4abd37589",
+        "s_tilde": "2c78a955f6598824fc77bf6cb5a8b58204da0cadb499faf4bbee2d4fceadc0d1",
+        "m_tildes": [
+          "2b8c33fb06580d8dffdc72212967ae75838859096abeea973cc0d9e80ac1946c",
+          "2b9e86176d6a4c5b63fcd4a4ace793316c0f7adccdc888b308b5408bd6a21b89",
+          "005c784be3f30d47393996fe596adbbe30aeb1d3a8d888b5075aa56d3b2be35c",
+          "6b64079fac7b8d026520647b5764c5dbbe8b5486efb7791f5742511129c36a87",
+          "41cbd69ac7603928be8e96d29756fe6763e5de8103c68eb484744ebb29bd2a1b"
+        ],
+        "commitmentWithProof": "a15c0dba015a5e68f63447b0a60e202ff9762a8776d30f6a4d425e13adb97d19471e333b717fe7399a50794a82a9dc0a3cea65a2f95ada08c0d2c046707c631ccf714018882cb019736f7f2dcff18c0401ff487f46fddf9087e122ecce539e983a851d7afcde02613a87f2866c1d385c5a9711b450c28b08d83ff11ba63ac1422e624e594dba32afd0030580e72b433f1a559c33d3b4b5c315fb3c1faacbf5d5e35ca04f95cc3475825789aee45c3efe38c71d9bda2954c79313037ca7412bb133ae87e998642cc31cffd437dac014193498e215afa415ef1f085252dc15f6993f3c52d242b55a29adde95a4c6ebb05001d7ace3c2220a191a630a2a3e31ebaf6ebebf7e55b5fe8372827d3b95905e37"
+      }
+    ]
+  },
+  "signature": [
+    {
+      "case": "10.1.4.1",
+      "title": "valid no prover committed messages, no signer messages",
+      "label": "signature001",
+      "secretKey": "60e55110f76883a13d030b2f6bd11883422d5abde717569fc0731f51237169fc",
+      "publicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+      "header": "11223344556677889900aabbccddeeff",
+      "messages": [],
+      "commitmentWithProof": "849d3cc626720202cbc1610fc01ab41ce32099af602def0c579f37dd18b485ef60719275a036bdd8120e7e938c8e1a3d4d0322587441ccc5caf186001b45dd09ee159713c3e3ea0f411f94a5d6665546562d09c093b687a129e464a57e18cdbf5306bcabf3e7cc95f5ba98cdd9bf3768",
+      "blindMessages": [],
+      "proverBlind": "1b6f406b17aaf92dc7deb911c7cae49756a6623b5c385b5ae6214d7e3d9597f7",
+      "B": "9964a978251fcc52c918dee3d8f102d2152fa7a805df85b1e91e0c45d4d8d7c02aab78353a240176f6a33899b98b3379",
+      "domain": "0b3a152bc770ff9e21f09ac58f59c99379ca0eeb61990ba666d994014085b332",
+      "signature": "ab54c35fb2af5c75d6368bc5772547e126d60a92205d011bb9ee5d1149432e91611fd376fe5b79d6ed7c2ba00a19b7434744945fd77bf02cd4628a6e5deeae50768116d55510251bb6a716a38340e184"
+    },
+    {
+      "case": "10.1.4.2",
+      "title": "valid multi prover committed messages, no signer messages",
+      "label": "signature002",
+      "secretKey": "60e55110f76883a13d030b2f6bd11883422d5abde717569fc0731f51237169fc",
+      "publicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+      "header": "11223344556677889900aabbccddeeff",
+      "messages": [],
+      "commitmentWithProof": "a15c0dba015a5e68f63447b0a60e202ff9762a8776d30f6a4d425e13adb97d19471e333b717fe7399a50794a82a9dc0a3cea65a2f95ada08c0d2c046707c631ccf714018882cb019736f7f2dcff18c0401ff487f46fddf9087e122ecce539e983a851d7afcde02613a87f2866c1d385c5a9711b450c28b08d83ff11ba63ac1422e624e594dba32afd0030580e72b433f1a559c33d3b4b5c315fb3c1faacbf5d5e35ca04f95cc3475825789aee45c3efe38c71d9bda2954c79313037ca7412bb133ae87e998642cc31cffd437dac014193498e215afa415ef1f085252dc15f6993f3c52d242b55a29adde95a4c6ebb05001d7ace3c2220a191a630a2a3e31ebaf6ebebf7e55b5fe8372827d3b95905e37",
+      "blindMessages": [
+        [
+          "HASH",
+          "5982967821da3c5983496214df36aa5e58de6fa25314af4cf4c00400779f08c3"
+        ],
+        [
+          "RAW",
+          "a75d8b634891af92282cc81a675972d1929d3149863c1fc0"
+        ],
+        [
+          "HASH",
+          "835889a40744813a892eff9deb1edaeb"
+        ],
+        [
+          "RAW",
+          "e1ca9729410dc6ba"
+        ],
+        [
+          "HASH",
+          ""
+        ]
+      ],
+      "proverBlind": "4fba5396baa36b2fde81d46a9b9ee89c425dbc5e1ffd65c20249afb4abd37589",
+      "B": "93cdc8aae02518f4fe3c934c0a755917832fac273a73420ae3475bc625addf7199e6ce58b1975fd053acc32d8b6a9c91",
+      "domain": "13c94073eb7dbd279f60d5907c19d83e4a9ae19f99d6b3ca020785730a3f37eb",
+      "signature": "90664af67f17f2df73cc62dbca36f93ac84afc4b2b8a30e25cda5109df741b0e040797e759047d6d3db907f096b768d207747cd45bb016bbc894d313108a4abfb71e875d75237f2b170f83957a877025"
+    },
+    {
+      "case": "10.1.4.3",
+      "title": "valid no prover committed messages, multiple signer messages",
+      "label": "signature003",
+      "secretKey": "60e55110f76883a13d030b2f6bd11883422d5abde717569fc0731f51237169fc",
+      "publicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+      "header": "11223344556677889900aabbccddeeff",
+      "messages": [
+        [
+          "HASH",
+          "9872ad089e452c7b6e283dfac2a80d58e8d0ff71cc4d5e310a1debdda4a45f02"
+        ],
+        [
+          "HASH",
+          "c344136d9ab02da4dd5908bbba913ae6f58c2cc844b802a6f811f5fb075f9b80"
+        ],
+        [
+          "RAW",
+          "7372e9daa5ed31e6cd5c825eac1b855e84476a1d94932aa348e07b73"
+        ],
+        [
+          "RAW",
+          "77fe97eb97a1ebe2e81e4e3597a3ee740a66e9ef2412472c"
+        ],
+        [
+          "HASH",
+          "496694774c5604ab1b2544eababcf0f53278ff50"
+        ],
+        [
+          "HASH",
+          "515ae153e22aae04ad16f759e07237b4"
+        ],
+        [
+          "RAW",
+          "d183ddc6e2665aa4e2f088af"
+        ],
+        [
+          "RAW",
+          "ac55fb33a75909ed"
+        ],
+        [
+          "HASH",
+          "96012096"
+        ],
+        [
+          "HASH",
+          ""
+        ]
+      ],
+      "commitmentWithProof": "849d3cc626720202cbc1610fc01ab41ce32099af602def0c579f37dd18b485ef60719275a036bdd8120e7e938c8e1a3d4d0322587441ccc5caf186001b45dd09ee159713c3e3ea0f411f94a5d6665546562d09c093b687a129e464a57e18cdbf5306bcabf3e7cc95f5ba98cdd9bf3768",
+      "blindMessages": [],
+      "proverBlind": "1b6f406b17aaf92dc7deb911c7cae49756a6623b5c385b5ae6214d7e3d9597f7",
+      "B": "aeaec838afe164ff40badec6466a21f4cc12aa440f839cb8c5f07d1b07eae28ba1fdc33eafdffbb9d4f373f79c2ee0c9",
+      "domain": "1430cf0a3d8a0519a9ecf47534b6026a7671935d9854ed5e68b42fdb543d5f7a",
+      "signature": "94d2d67acef8a52e0d2adce2decf6f2d936f30e61ec61b93b9d3e0fd022d04e2b057ef1c9805a355d82aa10d51495f063cc821b29bb855f906215c62d64370ad252d42cae0e5616865c9f73e904c522e"
+    },
+    {
+      "case": "10.1.4.4",
+      "title": "valid multiple signer and prover committed messages signature",
+      "label": "signature004",
+      "secretKey": "60e55110f76883a13d030b2f6bd11883422d5abde717569fc0731f51237169fc",
+      "publicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+      "header": "11223344556677889900aabbccddeeff",
+      "messages": [
+        [
+          "HASH",
+          "9872ad089e452c7b6e283dfac2a80d58e8d0ff71cc4d5e310a1debdda4a45f02"
+        ],
+        [
+          "HASH",
+          "c344136d9ab02da4dd5908bbba913ae6f58c2cc844b802a6f811f5fb075f9b80"
+        ],
+        [
+          "RAW",
+          "7372e9daa5ed31e6cd5c825eac1b855e84476a1d94932aa348e07b73"
+        ],
+        [
+          "RAW",
+          "77fe97eb97a1ebe2e81e4e3597a3ee740a66e9ef2412472c"
+        ],
+        [
+          "HASH",
+          "496694774c5604ab1b2544eababcf0f53278ff50"
+        ],
+        [
+          "HASH",
+          "515ae153e22aae04ad16f759e07237b4"
+        ],
+        [
+          "RAW",
+          "d183ddc6e2665aa4e2f088af"
+        ],
+        [
+          "RAW",
+          "ac55fb33a75909ed"
+        ],
+        [
+          "HASH",
+          "96012096"
+        ],
+        [
+          "HASH",
+          ""
+        ]
+      ],
+      "commitmentWithProof": "a15c0dba015a5e68f63447b0a60e202ff9762a8776d30f6a4d425e13adb97d19471e333b717fe7399a50794a82a9dc0a3cea65a2f95ada08c0d2c046707c631ccf714018882cb019736f7f2dcff18c0401ff487f46fddf9087e122ecce539e983a851d7afcde02613a87f2866c1d385c5a9711b450c28b08d83ff11ba63ac1422e624e594dba32afd0030580e72b433f1a559c33d3b4b5c315fb3c1faacbf5d5e35ca04f95cc3475825789aee45c3efe38c71d9bda2954c79313037ca7412bb133ae87e998642cc31cffd437dac014193498e215afa415ef1f085252dc15f6993f3c52d242b55a29adde95a4c6ebb05001d7ace3c2220a191a630a2a3e31ebaf6ebebf7e55b5fe8372827d3b95905e37",
+      "blindMessages": [
+        [
+          "HASH",
+          "5982967821da3c5983496214df36aa5e58de6fa25314af4cf4c00400779f08c3"
+        ],
+        [
+          "RAW",
+          "a75d8b634891af92282cc81a675972d1929d3149863c1fc0"
+        ],
+        [
+          "HASH",
+          "835889a40744813a892eff9deb1edaeb"
+        ],
+        [
+          "RAW",
+          "e1ca9729410dc6ba"
+        ],
+        [
+          "HASH",
+          ""
+        ]
+      ],
+      "proverBlind": "4fba5396baa36b2fde81d46a9b9ee89c425dbc5e1ffd65c20249afb4abd37589",
+      "B": "a619fe4a043ba95d97ce00f92e269c50dae3b18a8d4d271db7ebfa335abe89e9d5cd28b55b16da99b317bf65a573a0ef",
+      "domain": "1207ed090723fa7e41c07e970ebb647d1d043079cc2a38c650c32234f1823936",
+      "signature": "a6bf9f17edd7e7fc5d3e55aa82e0b833774611ecdd01dbf874f056adcb833e4f52752d32716b7b6f4d29e9fa604520386396a96614639198b7f91db5f5ba1aed9411d0d006506705d2283800d142b591"
+    },
+    {
+      "case": "10.1.4.5",
+      "title": "valid no commitment signature",
+      "label": "signature005",
+      "secretKey": "60e55110f76883a13d030b2f6bd11883422d5abde717569fc0731f51237169fc",
+      "publicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+      "header": "11223344556677889900aabbccddeeff",
+      "messages": [
+        [
+          "HASH",
+          "9872ad089e452c7b6e283dfac2a80d58e8d0ff71cc4d5e310a1debdda4a45f02"
+        ],
+        [
+          "HASH",
+          "c344136d9ab02da4dd5908bbba913ae6f58c2cc844b802a6f811f5fb075f9b80"
+        ],
+        [
+          "RAW",
+          "7372e9daa5ed31e6cd5c825eac1b855e84476a1d94932aa348e07b73"
+        ],
+        [
+          "RAW",
+          "77fe97eb97a1ebe2e81e4e3597a3ee740a66e9ef2412472c"
+        ],
+        [
+          "HASH",
+          "496694774c5604ab1b2544eababcf0f53278ff50"
+        ],
+        [
+          "HASH",
+          "515ae153e22aae04ad16f759e07237b4"
+        ],
+        [
+          "RAW",
+          "d183ddc6e2665aa4e2f088af"
+        ],
+        [
+          "RAW",
+          "ac55fb33a75909ed"
+        ],
+        [
+          "HASH",
+          "96012096"
+        ],
+        [
+          "HASH",
+          ""
+        ]
+      ],
+      "commitmentWithProof": null,
+      "blindMessages": null,
+      "proverBlind": null,
+      "B": "a2359c13af15dd2e60cf53752158fc27122b70056352b190594cb7cbd3d69433472da4e5ec2e41dd662e18fdfc2ad374",
+      "domain": "1430cf0a3d8a0519a9ecf47534b6026a7671935d9854ed5e68b42fdb543d5f7a",
+      "signature": "a2dea6ba9888d0fd11707d12b1eb72725c693ec1be4afaddccad0cebb845a8ed158ede75860656b4e21d4d588b01a51726b2ecd98d7ab9e02af39e9e8e47ae00bdc5d02549bebd9a96437b3450001cc8"
+    }
+  ],
+  "proof": {
+    "mock": {
+      "seed": "3.141592653589793238462643383279",
+      "dst": "BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_H2G_HM2S_PROOF_MOCK_RANDOM_SCALARS_DST_"
+    },
+    "cases": [
+      {
+        "case": "10.1.5.1",
+        "title": "valid all prover committed messages and signer messages",
+        "basedOn": "signature004",
+        "signerPublicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE"
+        ],
+        "r_1": "2cf2bd257845b6138247ad87cb387aee347a9104fd1090f92e3b7559e855b068",
+        "r_2": "14f989abea9c9d0cbae6d72e2eb806ac7dbfcd08a8ed647ad5b8e16a83b94d4a",
+        "e_tilde": "07e5d7e2b504d3e3075617400781df19831fac0763602bc494b3fe40dcdefb47",
+        "r1_tilde": "35888226d06bd50f1901008bdf70b1472ad98304664828c6a0fa45b396cca7d9",
+        "r3_tilde": "21e5d2a43d0190ddee9319dab20ad1bfaacf7c12399ac384fe9bf1235c191907",
+        "m_tilde_scalars": [
+          "6683a44c7e1b057c7ce5e99dca9d71a091441b6c23ad9bfd45ba23862f610cf7"
+        ],
+        "domain": "1207ed090723fa7e41c07e970ebb647d1d043079cc2a38c650c32234f1823936",
+        "challenge": "269fee123a249969dd386b150dc3e299e30c2635a43ff72504091ae4c0eefe38",
+        "L": "10",
+        "proof": "0000000000000130b87c3055f468ceaadfc7d6f2ac1d98a327d4f951d36d9cb261c2301c83a9f02fab79fd7e8bf5d0b08a82377264586cd18ea08458804660ba0951656f7cbcc5cefda500af1b446441768b60a008ded2f54a15ee9df508b79cd7dc12216d7a9eff9247614bea18499fa258d3d5277d7ab1b2e994f7f1799dae3b25a36f88ed7030619bf3e2c2a0e398e15e0b4d8e0c592019ddf0b4aa4ef7cb1c8c3cced9469d456f8b26746f694852dfcf8e169a15afad69e26ea749a11296fc412ad9d70200ea5ecf1e5e647a2cecba39455a4ca00dd00aec3d84f5a973818e846479904b5b38d3842a788afd395605a471068baba24f498e0850ea5ba2978ebd5a9dcd1244112ea62b3165500f9c4b1fac6a5603bc84269fee123a249969dd386b150dc3e299e30c2635a43ff72504091ae4c0eefe38"
+      },
+      {
+        "case": "10.1.5.2",
+        "title": "valid half prover committed messages and all signer messages",
+        "basedOn": "signature004",
+        "signerPublicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE"
+        ],
+        "r_1": "5a113c961c5d21bd78b50c3079ea482f5e861c20be37899d26e2ba565ea67093",
+        "r_2": "1ce7fcf7fc75bffdf3cd0a284a5cd4acf6be87df552fa937f246a38e8c03af0b",
+        "e_tilde": "286458907bcd8e3fc535ed9575531919d1942a907ef8ed10360e292fca5ad0bb",
+        "r1_tilde": "40caa7858d917197f007c87ea7e80f638db1313b0e3d46612bb2e73798bb24c8",
+        "r3_tilde": "6d30be5b88e8cb333e4872bdf0c4d7cffe4540eddf03eafaae3d4cb1f3ad1cda",
+        "m_tilde_scalars": [
+          "342ddc1b4e04cef472c764f5bda8afae4b189e78ffcbb519075a83e640c0100c",
+          "51608282827ece21a8ed20b774e2ff129353416006317c16e409e1a925540345",
+          "0c1ff555f2b0f53e8859aff2947b22b1ef9d2be2c65621d8f6aa3252340fcaf2"
+        ],
+        "domain": "1207ed090723fa7e41c07e970ebb647d1d043079cc2a38c650c32234f1823936",
+        "challenge": "414427dc3f3632e0cedcbfe2a030385c3b6c305a5a3cbd885b08d3db28545bfc",
+        "L": "10",
+        "proof": "0000000000000170b59ecf904e9b08474940bf79c8e05c564407663f9b500ef993792c6f975e126bf151b589c3d207411c2871a9a4103a89906269f69cefd9ea7cce305c2744e065b787d7dec03137002f045e6cb59278c927e893f0d648cf7d2e443317d0513d49968aec3bedda934d01af1e5fe747df32579186f6804f89a98ac938a6549b6f7e7eaf9ede526bc7bb938d0402d4f6b4c30dd5857cbe495dac5ffcd5ee355e0405b299a2f69cf70cf78e5f40e68bd0fda43337def89fa34873a3f91ae4285759be62cd0f8e8898940c400010acb8ab51a85e215ce6c46b4dd1c1318de8777b620e5428543fd3d8326ea36d9e61691cfd5c3d91bab40277ccf5f1c896e7be4cd747fea988f9678983b1de45231526a358ce085f72aa177f48a7c2f75b76ba4e51f2e922159143bb1c71c52add5c2edcd3100502441b39d11faf6243c08f97facb13b1db8a22052163ad7507794e13105fda414427dc3f3632e0cedcbfe2a030385c3b6c305a5a3cbd885b08d3db28545bfc"
+      },
+      {
+        "case": "10.1.5.3",
+        "title": "valid half prover committed messages and all signer messages",
+        "basedOn": "signature004",
+        "signerPublicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE",
+          "DISCLOSE"
+        ],
+        "r_1": "034d543fdd164520876e558a77c102d4ad8bc99bf82ebe74590481473df2df56",
+        "r_2": "4a8334929ba48d36eb4ebc7f8bfa701b4d3f30ef25bc01e2a45ef9611c16037f",
+        "e_tilde": "19726feed8e0e5ff22e4f5de19713977beceb12c3e85c1f3fb41cfe4a7237d1a",
+        "r1_tilde": "73012dc2f14039c8de5853b26baab7b51280a3f41425416d78a1a91fbaae9bf2",
+        "r3_tilde": "68263029bdc322a3d6460758135205dec58957ff3e5397276a2f0ffdc738d5e4",
+        "m_tilde_scalars": [
+          "52638b8d190f9fd439188b22c903507cfe5282296c2c9f605f1ef714afc14062",
+          "2cbc33e381cf6ae09dbb6f1d08e3ea93a5aa03c4a6574fd2fa2e879dc4deeca9",
+          "1ec36e6be1c702255d9aa4d590014b2b5de2f07d290c9551b66977cde157094b",
+          "5491612228a993693c79c11ae169dad9be4116a704ae9ed333ef96e3986373a0",
+          "6f4d920974d33c1e08c86b7f4b6bb7c58a5c0289d8d706a92d4855125ccedb70",
+          "279717a2b1e1d34cccfddfe9c8e3729f6e92e28197a09459c6dcd56e3920a0d7"
+        ],
+        "domain": "1207ed090723fa7e41c07e970ebb647d1d043079cc2a38c650c32234f1823936",
+        "challenge": "43f138775ee20af0ff795928f9020d99be22b1da4e104b813c5e2e5648278af1",
+        "L": "10",
+        "proof": "00000000000001d0abf85461074c76b33d81156ccdab354e923e84477ce8db8dbc330431cee9c9585e44132dd00533329fc008e706b3c953b5b6ab8ca6a137a3c5b6ef60f537e999ab14dd37f8d1d8241288224b284f40d0509b74e65573c078edf74395b0491f18b8b9d3a97ae1ee38d7f394acf60a739a67b34e76a48640d153e27a5f54d2f1d4a2eb79ee618c0a7dc83a07c51e3a8e0a1d77df5ab72d6edcabb709b15c47abc52fb337231cd9eb5a0efb01a94d3ddca7418db71da741d8109c21777c2cb2d3fee57e22b893601d9c59fb8eac08db891c048afc165d2a619051b3cad6fd866028105bb06e92cea6e07b25826d67e3f6890adb382e91b61ccf6cc88dd51750f6f726669068850290c4448514a70e1c48a860a5825b3c187f12686ff673637a3f6c10da8318240eba0f0b0d51ddd7dd27c917bc8b8af46c80606f88646228be7afdf6aeb961e90e7ad6481becd8aee9400615522e0489633e2a953f532fb325f9edf43ad43a1f0581d1e95ced30fe3fb812668aed4995e81ab550cabb44c075e17753b08920541edfbe587eb5972d1afbbc458f7242aa3e21aa1bf85b7e400d65ec45551168f1d40e38843f1898823df71d43f138775ee20af0ff795928f9020d99be22b1da4e104b813c5e2e5648278af1"
+      },
+      {
+        "case": "10.1.5.4",
+        "title": "valid half prover committed messages and half signer messages",
+        "basedOn": "signature004",
+        "signerPublicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE"
+        ],
+        "r_1": "6fe2700deae18571f365d5b549a03eca3a19414532982cdb173e6442f8488a82",
+        "r_2": "4cc007c238298166e67bcbc8332435b27f39879b75ab00ed5e6863f6296051a4",
+        "e_tilde": "53f3c5e5ff89fb20a89d7fffa1198b13744d1ae78457119e5bb3da42d77bfe56",
+        "r1_tilde": "14e6c0d53eba55936c1f1ff11d9775fde7bc366d1859cdbd9ec9f65510a19b02",
+        "r3_tilde": "0a3c38367bd4f42d8b44d988580b40ad1c929a3844fd92e0d2c2a724796218b4",
+        "m_tilde_scalars": [
+          "4e27cd534e2d06c2af769760a2651010d8f2495066c4a4bbf33778f558c72b09",
+          "2ea785a49f1b29d7f79323d5e369e3598665c6e6ed1352797dcdd20b249d58fe",
+          "438393d39c51a4efe0bf3b53acf17a7b26724ad7de58ff8bd5fdf9dea0f5675e",
+          "01d9d79da4918a57bd628cd625cba37cb3a278b419e04f5880c6cbc77c905c2f",
+          "525ec7e60016e00e8e1d039d245bd7c44c4dbff8f566deb9e902d10819edc0b5",
+          "1a65097b4ef6145d0ca4c8257e193afe8245c85a3cc934b1a28c876c7d65809f",
+          "5f3a2f4d08763ca6a6685aebb3eeb66a0887c750698b44ac17b7bed8ac3a1fd6",
+          "4c583e5e4fc913aa71989afc50cfd8c2024d64df96ed12c7ef82d50ed4d8bb1b"
+        ],
+        "domain": "1207ed090723fa7e41c07e970ebb647d1d043079cc2a38c650c32234f1823936",
+        "challenge": "51de4aba92436e77cd06c4c79416770b73dd1097f4790a9e6b35b4caf7c09cb2",
+        "L": "10",
+        "proof": "0000000000000210a189f65d2f5323725fe95598e36c27250547e1a726fbcb20897eb87d36600c3638f736d49c682786cb1ac0c4f4e7aa7582eba8d4d1fe9e5b0aa6e0eec9384a267e5ea46ca77f5be4d53f25cd448594184f67b768654142bae5b872e908bf25dda3a13d1479abbcc8a2478d1a5cd8c8b0b51b8a365e7faac85966d9312bac4ed181ae0e29b1e12bf6eb2130eae233cfc13e18cbcfd80ab66b2546658d67332eb14cd20b3b53a83fef9704f68a794b25e202ad7350c1a275b8784a03418128964bb27638113c6f127f63a3f274ea82ad012c36b8c27a4b440c54c677bcdc8f092fbd53f591ef6c84a6f39484badd4c956c48f00f83483ec557e7d85f45cabd5d6650018d092e116a48aab518eec6983cde33a609e8f6a988d846d4ec60678837521a353983ea2e74c392d1d858ce6b20ee2ff77724acf12bc33223d059ca4c1d44d3b2fbedba73bf2e539018bbb78c7dfe1025f19e58630bf31965538248bbbcd19132869e501c9419eadcb89e8dd9c59d4e88217390a042297a95c3d3cb75cd7584fd38b806e12d0617a90bbb5a0cf40e64945a5191f945d40f1aaecf3e816d96baa314e647fdae3e7bc15cd2ee7ce82803045d99712f91ac49d43be2ae108c2e80def236b272a97bd506efff4b2e3976717e60c94ac0529fdd2f51a2053e5a8575834b65dc6ef5f091bee14d3c210f5051de4aba92436e77cd06c4c79416770b73dd1097f4790a9e6b35b4caf7c09cb2"
+      },
+      {
+        "case": "10.1.5.5",
+        "title": "valid no prover committed messages and half signer messages",
+        "basedOn": "signature005",
+        "signerPublicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [],
+        "r_1": "034d543fdd164520876e558a77c102d4ad8bc99bf82ebe74590481473df2df56",
+        "r_2": "4a8334929ba48d36eb4ebc7f8bfa701b4d3f30ef25bc01e2a45ef9611c16037f",
+        "e_tilde": "19726feed8e0e5ff22e4f5de19713977beceb12c3e85c1f3fb41cfe4a7237d1a",
+        "r1_tilde": "73012dc2f14039c8de5853b26baab7b51280a3f41425416d78a1a91fbaae9bf2",
+        "r3_tilde": "68263029bdc322a3d6460758135205dec58957ff3e5397276a2f0ffdc738d5e4",
+        "m_tilde_scalars": [
+          "52638b8d190f9fd439188b22c903507cfe5282296c2c9f605f1ef714afc14062",
+          "2cbc33e381cf6ae09dbb6f1d08e3ea93a5aa03c4a6574fd2fa2e879dc4deeca9",
+          "1ec36e6be1c702255d9aa4d590014b2b5de2f07d290c9551b66977cde157094b",
+          "5491612228a993693c79c11ae169dad9be4116a704ae9ed333ef96e3986373a0",
+          "6f4d920974d33c1e08c86b7f4b6bb7c58a5c0289d8d706a92d4855125ccedb70",
+          "279717a2b1e1d34cccfddfe9c8e3729f6e92e28197a09459c6dcd56e3920a0d7"
+        ],
+        "domain": "1430cf0a3d8a0519a9ecf47534b6026a7671935d9854ed5e68b42fdb543d5f7a",
+        "challenge": "023ea5b4711ae66b6b87bc2063ba81d2a0db81c54d185a6625f90b8b2c996a8c",
+        "L": "10",
+        "proof": "00000000000001d08d1c07be20b1c9bed4359ea5fc9f63ef00171c185ddad5df62eca0e9919a981a46ea97221afc0ed55a39afb6710a14abac73b4f2dc5aec7219683f4a44d842a20d36eff0b61ba49906ba7ad163c8297fd84aa9d4a09b4699bc3a9d12eca61c0b8724f71c0a54cb6bf10b294dc7d7299a31a21f6454687aa0f8b9c50a023177e946947d0f8ec15f138b587c187e812353298a2f426c00534367b25dbf4e25446c02a6261942c5a8daff2b9830a83a15a9716ee94aa5560f651884e74f8f144b9f457e4dd1a9fc1d7576353ecbe1741e36438e0b696840cfe134a61934c5d2652c3ebcb6d2b9f320855c7d8e488856f3f85c1c8d0cae388e211e41acee0a7dbe9c02dd0f7795ea6bea507251732b8d6ed62b12c74e2091e11b4f70750c93d1ea23cca097ebf9504f934b6b1bfae0d2b94b6151d7d61a6176a1ffe54314f677a279a4dbd5ec29871e734755ce39dfe4aff103b65c9f78c23b0927faf59f322c1ca0052436fe25d1bb2a64b90aebe6abf61e612efc5cfb546f4c0fcbbe9a757a2889d56ecf887b582a4e17ddeeb89d11e3bd279717a2b1e1d34cccfddfe9c8e3729f6e92e28197a09459c6dcd56e3920a0d7023ea5b4711ae66b6b87bc2063ba81d2a0db81c54d185a6625f90b8b2c996a8c"
+      },
+      {
+        "case": "10.1.5.6",
+        "title": "valid half prover committed messages and no signer messages",
+        "basedOn": "signature004",
+        "signerPublicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "messageDisclosures": [
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE"
+        ],
+        "r_1": "23d8b41f82e80a32c4606bf7198b6a85bfdcbb9a87773a54e668aa6cc50f4b60",
+        "r_2": "259cb8451e183911fd32701689c8da084a351cbc878edabb5c65892f5566cbee",
+        "e_tilde": "0750d611202174343211411eb9aeb18d6b09057c51e9f9524cf1ec29a845a4c9",
+        "r1_tilde": "519d28834203f545ce2e917b1428e59f4ca3e716351c2f03b9884bf3b84ee5d9",
+        "r3_tilde": "664fd86f51bd56079f1f58e8f29881ca6881f9022b267a0842eb9bd66d8ff116",
+        "m_tilde_scalars": [
+          "35c21b4641053b0e351cecc6b4f7aa9687771ea67785ba51ddb13ee3d6616344",
+          "2dec7bd3fcd718500184d41d750642b55d21ea63b494bdf41011dca9d7075b57",
+          "277ca0dcb0183675a981bfa22e2ad09c8a61b23761575078374a9df40cb63237",
+          "3376f31a419eb425ae5375029f0f1caba349467ff477c30aa6a577ffbabc162b",
+          "22808132ab0fea4b85a2b6621abc8f2e78b65f3417db2e8350bec0a5d02f12f7",
+          "68b417316ece357d32bd0e94f5211a900abf5888ec25ad7762d40413d45a6ff5",
+          "668d12f5ef2c391c0dc06f1f2c1451d710c743311cd213c268bd7b41085300d5",
+          "1f45ce8d90d44399aafe97bd024636747766b670004c366af6b19dfd211fdae9",
+          "304b07fecf8dcc052c29b4d52934a031d4abdad430c4bd3ccc65028d4e26da8f",
+          "02d05a55bcfe243c268154cc03f548ffa461f84c4087c7bbb6284e4e07ffee53",
+          "3e20f9d1709e50cf709530e4e267f544eda9c4b9e214e4b133c20cda8477ffe9",
+          "6e41035b050e5ea1f97bc975eb5a63447470bc24639a7f63269e8b3f5d8f94a3",
+          "31dad9cf8ab3482296a766c4c6e2a97b2ad9e83cf8c83755940736235bea6e0e"
+        ],
+        "domain": "1207ed090723fa7e41c07e970ebb647d1d043079cc2a38c650c32234f1823936",
+        "challenge": "6ebb930f95fccdf789b9bbf2809c8e3717afc7cffb7412b9a543cfd4e40a71c4",
+        "L": "10",
+        "proof": "00000000000002b0b4cff01cb8c3518cdf0ca7e32bcda95f1c6832b6b7564244ae4078f6eb83256a02b4e45c30874697dd2402d190ae947e867007e6140b4190b90e195da8168764ef1178706da0c890bc98d90badfcfbcb009ac7b903597773656251a24253d7f092a3daf8bc8e2c47ce844e23b8bf70fde76404d48ed955833381ed45fa8af41cfe8f5d00dca31d77e0770125c8624fc140a9c416539db2b649323801b93731b2836589eb8986a27839b60831ead30d5135e112ccfa92f1e31a13c1b7181ddd3efdbdc959983ef6f5315cce2409b89d011d2c15d0e626041d3295dcbb65719b767055620acdb9fc39441bf27f99dde54264a2728977c076afa4e49383e160917f684840735715a3e301de6d5576bff15f44973ec250d88857e5563b4020de568820a4367b3a7ed1873818c2b16c404d0d22d37e5198d30e97f30529d385ad9ce2ab4f64d0bcfd4b0b0e58ab387826cc560334c6dca2223f4eb592bdf4c40b048ce09a5e0d8a34c0f3a99aeb70fdbe18f608da1ba9077eb74ba845614806a76cf3ecca5dedfdbf0ba3495b6aadd2da85d326def0fc83cd3199b138d04685dba54b53bbb02cc4ac37eabf7efcb3db4f038d1a67e7cfb52b6da7442a9a31252e46c270661e11fb990e8a1d4c3ff6d4969d08355191923fc14696d927818858da9713b504256f1e8f1499bbad1ba341e6acd06b68dbd4ec98afc32ce373fcefb2206e6a60796c99238daf8d60acbfda9eed9a09f4c1c7dc271671e4e3aa2e26ffea890f3860aafac4d568a027c351693d04a56fb084ea56500646a96b9e8a4bfb37e2a83584ad5e2c5dd006a13459366f329749f98331b30ccb65ef2e2ef006941526b18b856f73f8220e271de6b4b9ec582452b34970dc3079c0e4c1a3ab400e223cc54e64b942f885a0dcc2b7be6333e0516ebb930f95fccdf789b9bbf2809c8e3717afc7cffb7412b9a543cfd4e40a71c4"
+      },
+      {
+        "case": "10.1.5.7",
+        "title": "valid no prover committed messages and no signer messages",
+        "basedOn": "signature001",
+        "signerPublicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "messageDisclosures": [],
+        "blindMessageDisclosures": [],
+        "r_1": "2cf2bd257845b6138247ad87cb387aee347a9104fd1090f92e3b7559e855b068",
+        "r_2": "14f989abea9c9d0cbae6d72e2eb806ac7dbfcd08a8ed647ad5b8e16a83b94d4a",
+        "e_tilde": "07e5d7e2b504d3e3075617400781df19831fac0763602bc494b3fe40dcdefb47",
+        "r1_tilde": "35888226d06bd50f1901008bdf70b1472ad98304664828c6a0fa45b396cca7d9",
+        "r3_tilde": "21e5d2a43d0190ddee9319dab20ad1bfaacf7c12399ac384fe9bf1235c191907",
+        "m_tilde_scalars": [
+          "6683a44c7e1b057c7ce5e99dca9d71a091441b6c23ad9bfd45ba23862f610cf7"
+        ],
+        "domain": "0b3a152bc770ff9e21f09ac58f59c99379ca0eeb61990ba666d994014085b332",
+        "challenge": "3b7bc3b309c394db951c3a822fc508103322979bf635c19a3bd8327a73ecc70b",
+        "L": "0",
+        "proof": "0000000000000130af607ae478e51503cd6b1fb1b4bcd7eef4edb78abc7bd7b5f29b62f0c82a85f2effb61c042bd645f6b5c580a073910a38c3495d1f76f6f6352732664ac3e7b69e4642edd51e3d33a0c6cd180cd79a491a3b2f96896163919bf4b416f70b0b199887cd6c27624f58ea23e6f295ea55483609763911e5ba090549e4a8e45bffd8a457102bce2dc4a36f582ce78ff84fc0a51ea4ed6b4ace1479e6ad27594fac62a5ef196ec4e8721f30147c10f189ccf693e5c028b495b671253ca77cc11b0c3f55ee4d4ab1d90588a01a6aaa5423b690125e34074c8c3f44052d5f51e1c8ff003ff208911cd884736b64f6d37d3224dba24903a4171563efc07f7817d4d7ed9d910166c5354ab24f1eb11ccb469487c873b7bc3b309c394db951c3a822fc508103322979bf635c19a3bd8327a73ecc70b"
+      },
+      {
+        "case": "10.1.5.8",
+        "title": "valid no prover commitment and half signer messages revealed",
+        "basedOn": "signature005",
+        "signerPublicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": null,
+        "L": "10",
+        "proof": "00000000000001d08d1c07be20b1c9bed4359ea5fc9f63ef00171c185ddad5df62eca0e9919a981a46ea97221afc0ed55a39afb6710a14abac73b4f2dc5aec7219683f4a44d842a20d36eff0b61ba49906ba7ad163c8297fd84aa9d4a09b4699bc3a9d12eca61c0b8724f71c0a54cb6bf10b294dc7d7299a31a21f6454687aa0f8b9c50a023177e946947d0f8ec15f138b587c187e812353298a2f426c00534367b25dbf4e25446c02a6261942c5a8daff2b9830a83a15a9716ee94aa5560f651884e74f8f144b9f457e4dd1a9fc1d7576353ecbe1741e36438e0b696840cfe134a61934c5d2652c3ebcb6d2b9f320855c7d8e488856f3f85c1c8d0cae388e211e41acee0a7dbe9c02dd0f7795ea6bea507251732b8d6ed62b12c74e2091e11b4f70750c93d1ea23cca097ebf9504f934b6b1bfae0d2b94b6151d7d61a6176a1ffe54314f677a279a4dbd5ec29871e734755ce39dfe4aff103b65c9f78c23b0927faf59f322c1ca0052436fe25d1bb2a64b90aebe6abf61e612efc5cfb546f4c0fcbbe9a757a2889d56ecf887b582a4e17ddeeb89d11e3bd279717a2b1e1d34cccfddfe9c8e3729f6e92e28197a09459c6dcd56e3920a0d7023ea5b4711ae66b6b87bc2063ba81d2a0db81c54d185a6625f90b8b2c996a8c"
+      },
+      {
+        "case": "10.1.5.9",
+        "title": "valid partial prover reveal messages and partial signer",
+        "basedOn": "signature004",
+        "signerPublicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE"
+        ],
+        "r_1": "13c56cabf679ffcd59c41f3fe18ee4993ac4accba74037e01aafc5c0e79d8524",
+        "r_2": "2ad00067178fed38af012a1db49065e0135f7514acb184b15adc2f3bb3439c68",
+        "e_tilde": "1bd3f8284098f0c0f5866aef55b05d982b6669570f496e633dd13c7f0e9ca87d",
+        "r1_tilde": "727dc28ed4618e9fd6de9b0b0892176eb5ce745aaf927b1f1c830d0222ec6d89",
+        "r3_tilde": "14766b8ccf4e93a3b457942a0d1892689c5d66cd36e67b8761fc9fc06521afda",
+        "m_tilde_scalars": [
+          "55cd78757fab58eb75a8260d4a990233ab996a1be803cfec1071981b037fbfa8",
+          "5f22ca14b29e8217c2d80bffadba8fbe0e9a72b08676d8805f494b01ee0a322d",
+          "18916a46f8255442283f133902d5f16f4cd583f6b8e68b4f2651ae52792485af",
+          "39c6828e74bc304f475a70831781de4be5e876fd5a34a34df553666c14c1b600",
+          "54715e8092608f37043d85c2829eab964d0c8332ee8c0e1d31991394e367adab",
+          "377db8d23e45a90c39b57b9042584b87e0e870d00002aabd2e2b7432b1ee81fe",
+          "456503806bf43b0766c629e5fee11956ed46232049e7a4fd29ec9f50212ceb88",
+          "1c79c4fc9e4f696101ae41ba5728a14a54fef180e92c71471e964c8dfc1813ab",
+          "4c7fe9d2f777bfcd1cc185d8c252f75c4512c3ad796a665d8737c1fbccdf5246",
+          "58e4f89934eca37018857c9967661294a68cfb4312214696a9e060d96a6ce3e3"
+        ],
+        "domain": "1207ed090723fa7e41c07e970ebb647d1d043079cc2a38c650c32234f1823936",
+        "challenge": "2c1c7e0870c4bc1b2da93c1fb4380b8168fd0d1bed9fc2082128d0a49220de9c",
+        "L": "10",
+        "proof": "00000000000002508b9a3add22f020d525bed93ce5e3e47652ed1fa4e067888cb43d07830a0eacfdcacf381841669e2a6a70ab0480617f9d9753074285346fc682c2b69efef9f15810076b43b6e51bf6ddebef2dedb7e0c4ea74cea646c4b7aba9b4a2d31dc21398987b6a0c5e8052f1255dc782e8ff64ae48273ca84ea6854a4e417762f305252ce745ffddfc02eaffc46c8cae544c5bf81f39bd06ac6bb156d9fa831544ec9e8fc25037480a0a7a3c0c4c0466850b3ec645d8c47139ee1cdda116b74b7d0ebac2f277bd4871ee7a789e4f234dad5f7eba1a89d7a6b89a053d820612bb50ade036a2c6bb706a0ae718752af654600a768d23df4fcc3263a00c7f24c733e53551249e4d4c94392aef9a776afc53ffadb6e238270496d6129e02b417b095a575b608fede5fda3ee749eaefbd6be2108c8c8d13a9944b6eb54d525916eef2f363b7ddc012ba3faa031fa365256ed8d230a69536f15fd933456630bd70047df3e31d146ea0d02c38b2f39073a9296487cc381d371dc6a63ae457179a7e1fc6fc6eed82e0d15b5d1894cf0f6120cc50110348b96f53088568a25d0755e8b4743950a7bedc3009d620f98c2d56fecb3cf74a1f0c3d7f77aee56be9dc0562999f92871fb08075c5c160291a65de34a246c921da505de5e550606aa83e3259945215be4e92970bd971346c5897dc82a8c79c9d0ab12c49e690054c4122fd5988b51596e7dc6d6520308f4f93d4f204fd2ee7bf16f6311c41b29ce33537e69b575e8596d7f2eb0d749a38f89a54ad62c8712b2106512c1c7e0870c4bc1b2da93c1fb4380b8168fd0d1bed9fc2082128d0a49220de9cb814e0cc7b4306e581f8bb5a6aa4e3d144fd04114eec890a871f11d6fa98605b2c8bc0ee58cca17d85992158824e5212a96a889f2a04b67ae653f983f399aa552f90401dc3bfb3de3ae2f104e3a4604204adbf8c1de0d344441d12ffdb85980b32cf09e57830346c607e7277be83b3293a386a7f3c51348eb4c997312bbfc7353562ed33594d183668d7a34a1550342763a33ab9543854febc78f86fdbc147a5"
+      },
+      {
+        "case": "10.1.5.10",
+        "title": "valid partial prover reveal and commit messages and partial",
+        "basedOn": "signature004",
+        "signerPublicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "HIDE",
+          "COMMIT",
+          "DISCLOSE",
+          "COMMIT",
+          "HIDE"
+        ],
+        "r_1": "13c56cabf679ffcd59c41f3fe18ee4993ac4accba74037e01aafc5c0e79d8524",
+        "r_2": "2ad00067178fed38af012a1db49065e0135f7514acb184b15adc2f3bb3439c68",
+        "e_tilde": "1bd3f8284098f0c0f5866aef55b05d982b6669570f496e633dd13c7f0e9ca87d",
+        "r1_tilde": "727dc28ed4618e9fd6de9b0b0892176eb5ce745aaf927b1f1c830d0222ec6d89",
+        "r3_tilde": "14766b8ccf4e93a3b457942a0d1892689c5d66cd36e67b8761fc9fc06521afda",
+        "m_tilde_scalars": [
+          "55cd78757fab58eb75a8260d4a990233ab996a1be803cfec1071981b037fbfa8",
+          "5f22ca14b29e8217c2d80bffadba8fbe0e9a72b08676d8805f494b01ee0a322d",
+          "18916a46f8255442283f133902d5f16f4cd583f6b8e68b4f2651ae52792485af",
+          "39c6828e74bc304f475a70831781de4be5e876fd5a34a34df553666c14c1b600",
+          "54715e8092608f37043d85c2829eab964d0c8332ee8c0e1d31991394e367adab",
+          "377db8d23e45a90c39b57b9042584b87e0e870d00002aabd2e2b7432b1ee81fe",
+          "456503806bf43b0766c629e5fee11956ed46232049e7a4fd29ec9f50212ceb88",
+          "1c79c4fc9e4f696101ae41ba5728a14a54fef180e92c71471e964c8dfc1813ab",
+          "4c7fe9d2f777bfcd1cc185d8c252f75c4512c3ad796a665d8737c1fbccdf5246",
+          "58e4f89934eca37018857c9967661294a68cfb4312214696a9e060d96a6ce3e3"
+        ],
+        "domain": "1207ed090723fa7e41c07e970ebb647d1d043079cc2a38c650c32234f1823936",
+        "challenge": "1ccf8c2be301706c89853662599a9f0afb219c1b4c8a1d147feaf252983eec3e",
+        "L": "10",
+        "proof": "00000000000002508b9a3add22f020d525bed93ce5e3e47652ed1fa4e067888cb43d07830a0eacfdcacf381841669e2a6a70ab0480617f9d9753074285346fc682c2b69efef9f15810076b43b6e51bf6ddebef2dedb7e0c4ea74cea646c4b7aba9b4a2d31dc21398987b6a0c5e8052f1255dc782e8ff64ae48273ca84ea6854a4e417762f305252ce745ffddfc02eaffc46c8cae544c5bf871b9d143c7657f8a1ce35ac503b2df09f1643b39d52ea9233010720f13f2f03b3fb859f4edb874902f86f91f5204cee637c003db7b2059fa1960c80489efe23959dc6d49d5be1f07ffa90a8e65303749ba844ac286e6f4c61585109c039c8b7742ed40f8c40545e3002a098f9d5dee289f35d666195f2551742ae46124cf73476daecdaa4f4324aef8a0106eb2ccaaca1be47441475357b2a62c8faeb31648c437d71afecdfd2dcd0f7b6c470b83f626807315bda607fbb711368b78840a29232c6684d8c93abd2d45ddbf421219c5d58dcc8e0fcb2ec00dcc5f608dbccd68535980d611d9f57704ee5eabb45e68958d988b907214dfc358f7682b23ac42383b3cae1fe77a7241ec8f5168e935aafde672ddf7def66254f244e51db12389d038609d1fd36a30a861327ed425e4d5cc0c4ef2c8ded2434e46f763b3799c471c9d48b2ec4978945e282e7c01ef8556e743931016e2b41f4657bba23b20a98b1ff755d99bd85d1501854c71759a81d7731f087eda6e2d9f1a808f983c63e74949c95df4702a7c818b3e02a6a28b432ffc8bf20c08823874fbd26faf786833476e731ccf8c2be301706c89853662599a9f0afb219c1b4c8a1d147feaf252983eec3ea95ba699639b85fda6d8a4dc974db629531c6957160b7b7c43e5ab7c7fc95b94c70728888f037fe1f004a8b04af7deaca7d093607ad4d108f75dc3ab5cb9396643f2abc5e5f8c0133ae89de557d04c9eaab1c6fc548d960be51c47d79d7b64721919f9331bae0dc54b2db2d1e327cf4117a3fbeb9c69a7072551a7ec13aca9321a8d68d505a83ac5676a532c00aa9a3963e1dfd0a5ff1d07d8d7486d47976075"
+      },
+      {
+        "case": "10.1.5.11",
+        "title": "valid partial prover reveal and commit messages and partial",
+        "basedOn": "signature004",
+        "signerPublicKey": "a820f230f6ae38503b86c70dc50b61c58a77e45c39ab25c0652bbaa8fa136f2851bd4781c9dcde39fc9d1d52c9e60268061e7d7632171d91aa8d460acee0e96f1e7c4cfb12d3ff9ab5d5dc91c277db75c845d649ef3c4f63aebc364cd55ded0c",
+        "header": "11223344556677889900aabbccddeeff",
+        "presentationHeader": "bed231d880675ed101ead304512e043ade9958dd0241ea70b4b3957fba941501",
+        "messageDisclosures": [
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE",
+          "COMMIT",
+          "HIDE",
+          "DISCLOSE",
+          "HIDE"
+        ],
+        "blindMessageDisclosures": [
+          "HIDE",
+          "COMMIT",
+          "DISCLOSE",
+          "COMMIT",
+          "HIDE"
+        ],
+        "r_1": "36da549f389f90672ed181a6d4f9ac4a5ffa3ab2c0c9271e0218ecb49dc2cdbf",
+        "r_2": "09215b10ada1532c53ee766e1e5300a059cf34b2c72d2ec8d17c91bc39493b45",
+        "e_tilde": "692e671cffca680feda19596536d8771dfc8501651169e7d1d1b805c224726c8",
+        "r1_tilde": "250c1e5107f2231a820b34df55e8cda53b58a0790898b789cd67f935978ca116",
+        "r3_tilde": "28b4406fd34b2691fa8935cfbe86a9f5636db1fa1e2a54b9d4ab4f079941aa71",
+        "m_tilde_scalars": [
+          "5dbd2e327256ad3d4ec458ac8d48c24ee496932f4335cae002ba32e3a3b751e9",
+          "15efef852be4b590d89f302c09cdd27137f692a29477392ced9e770df7f52791",
+          "51c656fed46277ed3fe81cdcee25dc85563b3e36fd7ac3c53f9892238b761c43",
+          "1e70d94076860c13a1780e9948c5808dfae29e366643642812de3ba3483e9779",
+          "4cb011dc6abc4106ed56782e06a35579561fe0aefc7eaf953b8039ac3a7e748f",
+          "2a19dc4a7a00d8a4fef34846adbd60e678332173b6ccfae3c1f7e506a02ee7a6",
+          "467752aa61ccaaa50cff12114e644c344274b0d006d85579344c657965a1ba63",
+          "4a1777c2d0f29a73e929887a618f9795b0d4797da6b7c0ab45159373ce8e1a1f",
+          "3e722909672751b3df85f53ddcdd3b7ebb843773c7f455b1fc8e2381577f1f6b",
+          "3d247b0c57b1f5905c358b75056a6bfa15575d24d89e427b51bd6bf980d1a8c8",
+          "0b247843bfe3ed6b50eb5bd675439d379c2a6790390f584e1c1f36e3458f3045",
+          "25c3dd696d8814e80af9b62d592a253185f99f2cd1eaea27620154f0b19c4a09"
+        ],
+        "domain": "1207ed090723fa7e41c07e970ebb647d1d043079cc2a38c650c32234f1823936",
+        "challenge": "5085ff914609bf6e68a23ea707f556669fa18bdf01cf9a7b63b793b969561363",
+        "L": "10",
+        "proof": "00000000000002909292f5ad2b60ac8045f4e448199350bb83792788c6345e3ceca6d54266fb568ab0c967deed46ff46edd97e17d50425c391740f7e14947d04e0afeaed1e4b3efedbe807e30c28f13f54300c09d54af30e2515d0f0a728bb2b78588ad04a48e3e083461c17554af5952cf3c0e1999f13d8ef160c623753f27cb9b089bdc5b5af534a0d475fec7ad771ee5b047744ddc0ec1704e7c4ceda445c8f6ca7e9b0776a1eb5ee681bd4317bb372b0eabcb1e44a642c13ac6d81d60c92303c6be896b29159159f921382a5d808f2bc6773136019832b858523bc54479fc15bdcd39087aef9accc8b57e26af510f411a8680dc6303e719a8786693c69a60a655170d3f6131536ac746150caebc10230128284a69f1711d08be7b1a301e536665296fe3214b73b74403bedc1f7c8f615dc5c14eccacf173cd0bda1815dcb961973d97c59eefcfc9622ab5cc4c0bc8083a282de38786971c4f0f5d9346c3dc980aa124b67a903efc1e2446d8bf6dda8fc8e5ce39c0b7760b686924db84b179e793895d26ced6658f9d4ea543a8d3d1294254dc802eaf909105785e0d59c6bac3657fad78fd86d484655e5fd374dbb5f3f19b5d255e7bc42dac630c5e6acbdd8c867b29a25efb749139995385c73c4aabdb30b615382cd482ba4c8df0796be21cbd7bac77f7d8aae88ad196b0a079b586097c09b6387f73a3730145ab2ab59615513a2787ad763415256e2284919717140e675a2bac0a70a6a1add8252629804599ff267838f8354a73120b3671dfb1ea6df53fcba8829737d90e867d5e5b839b0965a3996e1606b300219f0e5e944b9163b953d74c7bb222750efd1a21700d6c30bcea4ebc8b48c9887f2036f0872d872a282ad4e12735085ff914609bf6e68a23ea707f556669fa18bdf01cf9a7b63b793b96956136384dcddfd5d901991d8bbdd1a480689edc793205ff9c6f25e6a469cbda371d7015debf8c0a3cc7db81a9a4fd0cbc3e67ca19bba1f73cf77a35f2ec39a5ea7ba6de26f9e22afa81b09e4d75d56b23ecccb0160b78eb27d832b0366c8a4388b308ba47f94fadae73575611fc6356c8c24a91dd3c44eb5f960510f5bbbc4165d7a4f6b33332eae7ba675959a1a5f3fc891bcb64908be9a4e0291c7dff52abd23262510b535d5da156ffee6ad43530cffd5e10c836c8d0ebd8612ae89aecddf14b424189f3ef391833973ea609d61eb39dc4dd044974566c5a1eacb4270a988dd083b0211dffb392033f4cb543a7515c3b4d4b8d7ec1521281b0625a98fa58aa412e056528c475126e2a31f675ffe9a14d13f42606fed14477fcd416d249b794d007d3d9139a7cdd86ab661840e866a787cafb85a684bde0ba130e7888f8f4335c755"
+      }
+    ]
+  }
+}
