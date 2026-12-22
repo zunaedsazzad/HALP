@@ -1,0 +1,57 @@
+
+────── Leg C backend: bounded (PARAMS_DEFAULT) ──────
+
+=== Group 1: full auth bind/verify ===
+  ✓ Legs A+C bind & verify under one challenge (273 ms)
+
+=== Group 2: selective disclosure of an attribute ===
+  ✓ attribute disclosure threads through the orchestrator
+  ✓ tampered disclosed attribute rejected
+
+=== Group 3: mix-and-match across sessions REJECTED ===
+  ✓ victim credential + attacker Leg C rejected (mix-and-match prevented)
+  ✓ attacker package + victim Leg A rejected
+
+=== Group 4: public-value tamper REJECTED ===
+  ✓ tampering a challenge-bound public value is rejected
+
+=== Group 5: C_bj ↔ SNARK consistency ===
+  ✓ package C_bj inconsistency rejected
+  ✓ SNARK public-input C_bj mismatch rejected (Leg B binding)
+  ✓ verifyAuth without the SNARK commitment fails closed (Leg C never runs standalone)
+
+=== Group 6: Leg B bridge inputs are consistent ===
+  ✓ snarkLegBInputs (commitmentX/Y, blindingFactor) open to the same ms
+
+────── Leg C backend: bits (nbits=32, baseline) ──────
+
+=== Group 1: full auth bind/verify ===
+  ✓ Legs A+C bind & verify under one challenge (989 ms)
+
+=== Group 2: selective disclosure of an attribute ===
+  ✓ attribute disclosure threads through the orchestrator
+  ✓ tampered disclosed attribute rejected
+
+=== Group 3: mix-and-match across sessions REJECTED ===
+  ✓ victim credential + attacker Leg C rejected (mix-and-match prevented)
+  ✓ attacker package + victim Leg A rejected
+
+=== Group 4: public-value tamper REJECTED ===
+  ✓ tampering a challenge-bound public value is rejected
+
+=== Group 5: C_bj ↔ SNARK consistency ===
+  ✓ package C_bj inconsistency rejected
+  ✓ SNARK public-input C_bj mismatch rejected (Leg B binding)
+  ✓ verifyAuth without the SNARK commitment fails closed (Leg C never runs standalone)
+
+=== Group 6: Leg B bridge inputs are consistent ===
+  ✓ snarkLegBInputs (commitmentX/Y, blindingFactor) open to the same ms
+
+────── Backend selection is verifier policy ──────
+
+  ✓ a proof only verifies under the backend policy it was produced for
+  ✓ a narrow bits proof cannot pass a verifier that requires the full width
+  ✓ bounded parameters cannot be downgraded by the prover
+
+✅ ALL 23 CHECKS PASSED
+

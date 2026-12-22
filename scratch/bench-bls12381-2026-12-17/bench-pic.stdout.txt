@@ -1,0 +1,46 @@
+================================================================================================
+ Leg C (cross-group equality) REAL benchmark — node v22.22.1
+ reps per point: 5
+================================================================================================
+
+--- bounded, default: t=128 lc=16 ls=106 R=8 ---
+  challenge space 2^128  ·  standalone soundness 2^-8, system soundness via circuit range check  ·  statistical ZK 2^-106/rep  ·  z_ms < 2^251
+  prove  : mean=16.42 ms  std=1.11  p50=16.25  p95=18.13
+  verify : mean=20.93 ms  std=3.39  p50=19.25  p95=26.93
+  size   : 1568 B (1.53 KiB)  = 160 B header + 8 x 176 B
+  ops    : prove  38 fixed-base muls (2/rep per curve, +6 for Pbls/Cbj/Tlink)
+           verify 52 muls (2 fixed-base + 1 variable per curve per rep) + 4 link
+
+--- bounded, balanced: t=128 lc=8 ls=114 R=16 ---
+  challenge space 2^128  ·  standalone soundness 2^-16, system soundness via circuit range check  ·  statistical ZK 2^-114/rep  ·  z_ms < 2^251
+  prove  : mean=27.55 ms  std=0.27  p50=27.59  p95=27.91
+  verify : mean=30.38 ms  std=0.39  p50=30.44  p95=30.81
+  size   : 2976 B (2.91 KiB)  = 160 B header + 16 x 176 B
+  ops    : prove  70 fixed-base muls (2/rep per curve, +6 for Pbls/Cbj/Tlink)
+           verify 100 muls (2 fixed-base + 1 variable per curve per rep) + 4 link
+
+--- bounded, conservative: t=128 lc=1 ls=121 R=128 ---
+  challenge space 2^128  ·  standalone soundness 2^-128, system soundness via circuit range check  ·  statistical ZK 2^-121/rep  ·  z_ms < 2^251
+  prove  : mean=201.40 ms  std=4.73  p50=200.31  p95=208.80
+  verify : mean=143.53 ms  std=3.31  p50=143.79  p95=147.76
+  size   : 22688 B (22.16 KiB)  = 160 B header + 128 x 176 B
+  ops    : prove  518 fixed-base muls (2/rep per curve, +6 for Pbls/Cbj/Tlink)
+           verify 772 muls (2 fixed-base + 1 variable per curve per rep) + 4 link
+
+--- bits baseline, nbits = 250, backend = noble ---
+  prove  : mean=1960.8 ms  std=23.1  p50=1966.3  p95=1988.4
+  verify : mean=3358.6 ms  std=11.9  p50=3360.7  p95=3376.3
+  size   : compressed-BJ=100160 B (97.8 KiB)  uncompressed=124192 B (121.3 KiB)
+           per-bit: 400 B (comp) / 496 B (uncomp)
+  ops    : prove  ~1250 muls/curve (1000 fixed-base, 250 variable-base) + 6 header
+           verify ~1250 muls/curve (500 fixed-base, 750 variable-base) + 3 link
+
+====================================================================================================
+ configuration              prove (ms)     verify (ms)    size (B)     vs bits/250/noble
+----------------------------------------------------------------------------------------------------
+ bounded/default            16.42          20.93          1568         119x / 160x / 64x
+ bounded/balanced           27.55          30.38          2976         71x / 111x / 34x
+ bounded/conservative       201.40         143.53         22688        10x / 23x / 4x
+ bits/250/noble             1960.82        3358.64        100160       (baseline: protocol-only reference)
+====================================================================================================
+ → wallet-sdk/bench-pic.json written

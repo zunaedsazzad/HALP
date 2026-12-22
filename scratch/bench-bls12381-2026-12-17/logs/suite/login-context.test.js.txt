@@ -1,0 +1,16 @@
+
+=== Group 1: no proof without a valid challenge record ===
+  ✓ missing context, challenge / root ≥ q or not 64 lowercase hex, bad id or purpose, no issuer key → refused
+
+=== Group 2: verifyAuth recomputes the transcript from the VERIFIER's record ===
+  ✓ challenge, registry root, challengeId, purpose and issuer key are all bound
+  ✓ relabelling a package (challengeId / purpose) breaks the transcript
+
+=== Group 3: SNARK binding value ===
+  ✓ SNARK challenge = SHA256("HALP_SNARK_BIND_V1" ‖ transcript) mod p; changes with the challenge and the issuer key
+  ✓ verifyLogin: replay under another challenge, root or purpose is rejected
+
+=== Group 4: revealed attributes are in the transcript ===
+  ✓ changing the revealed set breaks verification
+
+6 passed

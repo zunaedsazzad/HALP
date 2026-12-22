@@ -22,7 +22,6 @@ import { readFileSync, writeFileSync } from 'fs';
 import { resolve } from 'path';
 import { cpus, totalmem } from 'os';
 import * as snarkjs from 'snarkjs';
-import { buildPoseidon } from 'circomlibjs';
 
 const require = createRequire(import.meta.url);
 const ao = require('./dist/auth-orchestrator.js');
@@ -30,6 +29,7 @@ const bi = require('./dist/blind-issuance.js');
 const cgb = require('./dist/crossgroup-bounded.js');
 const bbs = require('./dist/bbs-noble.js');
 const { PoseidonHash } = require('./dist/poseidon-hash.js');
+const { FieldOperations } = require('./dist/crypto-utils.js');
 
 const ROOT = resolve('..');
 const WASM = resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm');
@@ -43,8 +43,8 @@ const CG_PARAMS = cgb.PARAMS_DEFAULT;
 const LEGC = { kind: 'bounded', params: CG_PARAMS };
 const MS_BITS = CG_PARAMS.t;
 const MERKLE_LEVELS = 20;
-const F_BN = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
-const NULLIFIER_MASK = (1n << 252n) - 1n;
+/** q: the BLS12-381 scalar field, the SNARK's field (BN254's p until the 2026-12 port). */
+const F_Q = FieldOperations.FIELD_MODULUS;
 const hexToDec = (h) => BigInt('0x' + h).toString();
 
 const stats = (a) => {
@@ -62,11 +62,9 @@ async function main() {
   console.log(` node ${process.version} · ${cpus()[0].model.trim()} · ${cpus().length} cores · ${(totalmem() / 2 ** 30).toFixed(1)} GiB`);
   console.log('='.repeat(100) + '\n');
 
-  const poseidon = await buildPoseidon();
-  const F = poseidon.F;
-
-  let rootF = poseidon([F.e(0n), F.e(0n), F.e(0n)]);
-  for (let i = 0; i < MERKLE_LEVELS; i++) rootF = poseidon([rootF, F.e(0n)]);
+  // Poseidon over q: the SDK's PoseidonHash, the function the circuit computes.
+  let root = PoseidonHash.hash3(0n, 0n, 0n);
+  for (let i = 0; i < MERKLE_LEVELS; i++) root = PoseidonHash.hash2(root, 0n);
 
   const domainHash = await PoseidonHash.domainHashAsync('relying-party.example.com');
 
@@ -84,15 +82,15 @@ async function main() {
   const { partial } = bi.issuerBlindSign(skHex, msg, cred);
   const sigStored = bi.holderUnblind(pkHex, partial, sPrimeHex, ms, cred);
 
-  const sessionNonce = bbs.randScalar() % F_BN;
-  const pseudonym = F.toObject(poseidon([F.e(ms), F.e(sessionNonce), F.e(domainHash)]));
-  const nullifier = F.toObject(poseidon([F.e(ms), F.e(domainHash)])) & NULLIFIER_MASK;
+  const sessionNonce = bbs.randScalar() % F_Q;
+  const pseudonym = PoseidonHash.hash3(ms, sessionNonce, domainHash);
+  const nullifier = PoseidonHash.deriveNullifier(ms, domainHash);
 
   const pk = bbs.ser.g2FromHex(pkHex);
-  // The verifier's challenge record (G-5): a challenge below p_BN254 and the registry root.
-  let chal; do { chal = bbs.randScalar() & ((1n << 254n) - 1n); } while (chal >= F_BN);
+  // The verifier's challenge record (G-5): a challenge below q and the registry root.
+  let chal; do { chal = bbs.randScalar() & ((1n << 255n) - 1n); } while (chal >= F_Q);
   const ctx = { challengeId: 'ch_bench', challenge: chal.toString(16).padStart(64, '0'),
-    registryRoot: F.toObject(rootF).toString(16).padStart(64, '0'), purpose: 'login' };
+    registryRoot: root.toString(16).padStart(64, '0'), purpose: 'login' };
   const pkg = ao.proveAuth({
     context: ctx, issuerPk: pk,
     sig: bi.deserializeSig(sigStored), ms, scalars: bi.fullScalars(ms, cred),

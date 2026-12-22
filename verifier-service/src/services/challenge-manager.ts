@@ -4,31 +4,32 @@
  * Phase 1 of Authentication: Challenge Generation
  * 
  * The verifier generates a cryptographic challenge that:
- * 1. Is uniform below p_BN254 (rejection sampling, G-5), so it is a valid field element for
- *    the SNARK as well as for the Fiat–Shamir transcript
+ * 1. Is uniform below q, the BLS12-381 scalar field (rejection sampling, G-5), so it is a
+ *    valid field element for the SNARK as well as for the Fiat–Shamir transcript
  * 2. Includes the current registry Merkle root for state binding
  * 3. Has a TTL to prevent stale challenge attacks
  * 4. Is bound to a specific service domain
  */
 
 import { randomBytes } from 'crypto';
-import { AppendLog, MemoryLog, PoseidonHash, canonicalizeDomain } from 'wallet-sdk';
+import { AppendLog, FieldOperations, MemoryLog, PoseidonHash, canonicalizeDomain } from 'wallet-sdk';
 import { storeLog } from './stores';
 
 /** Challenge store events (G-4): replaying them gives the outstanding challenges after a restart. */
 export type ChallengeEvent = { t: 'issued'; challenge: AuthChallenge } | { t: 'consumed'; id: string };
 
 /**
- * Uniform challenge in [0, p_BN254) by rejection sampling (G-5). The old code reduced 32 random
- * bytes mod r_BLS (≈ 2^254.9), so ~58 % of challenges did not fit the BN254 field of the SNARK.
- * Masking to 254 bits makes the acceptance rate p / 2^254 ≈ 0.76.
+ * Uniform challenge in [0, q) by rejection sampling (G-5), q = the BLS12-381 scalar field, which
+ * is the SNARK's field since the 2026-12 port off BN254. Masking to 255 bits makes the acceptance
+ * rate q / 2^255 ≈ 0.91. (Before G-5 the code reduced 32 random bytes mod r_BLS = q, which is
+ * biased; on BN254, ~58 % of those values did not even fit the SNARK's field.)
  */
 export function sampleChallenge(rand: (n: number) => Buffer = randomBytes): bigint {
   for (let i = 0; i < 256; i++) {
     const b = rand(32);
-    b[0] &= 0x3f; // keep 254 bits
+    b[0] &= 0x7f; // keep 255 bits
     const x = BigInt('0x' + b.toString('hex'));
-    if (x < BN254_P) return x;
+    if (x < SNARK_FIELD) return x;
   }
   throw new Error('sampleChallenge: RNG produced 256 consecutive rejections');
 }
@@ -105,8 +106,8 @@ class ChallengeStore {
   }
 }
 
-/** p_BN254: a registry root is a Poseidon output, so it must be a BN254 field element. */
-const BN254_P = BigInt('21888242871839275222246405745257275088548364400416034343698204186575808495617');
+/** q: a registry root is a Poseidon output, so it must be an element of the SNARK's field. */
+const SNARK_FIELD: bigint = FieldOperations.FIELD_MODULUS;
 export const REGISTRY_TIMEOUT_MS = 2000;
 
 /**
@@ -152,8 +153,8 @@ export class ChallengeManager {
     const challengeId = this.generateChallengeId();
     console.log(`  Challenge ID: ${challengeId}`);
     
-    // Step 2: Sample the challenge uniformly below p_BN254 (G-5)
-    console.log('Step 2: Sample random challenge below p_BN254 (rejection sampling)');
+    // Step 2: Sample the challenge uniformly below q (G-5)
+    console.log('Step 2: Sample random challenge below q (rejection sampling)');
     const challenge = sampleChallenge().toString(16).padStart(64, '0');
     console.log(`  Challenge: ${challenge.substring(0, 32)}...`);
     
@@ -276,7 +277,7 @@ export class ChallengeManager {
   
   /**
    * Current Merkle root from the registry service. Fails closed (G-8): unreachable, slow
-   * (> REGISTRY_TIMEOUT_MS), non-200, or a root that is not 64 lowercase hex below p_BN254
+   * (> REGISTRY_TIMEOUT_MS), non-200, or a root that is not 64 lowercase hex below q
    * throws RegistryUnavailableError. There is no placeholder root.
    */
   private async getRegistryRoot(domainHashHex: string): Promise<string> {
@@ -294,7 +295,7 @@ export class ChallengeManager {
       throw new RegistryUnavailableError('response is not JSON');
     }
     const root = data?.root;
-    if (typeof root !== 'string' || !/^[0-9a-f]{64}$/.test(root) || BigInt('0x' + root) >= BN254_P) {
+    if (typeof root !== 'string' || !/^[0-9a-f]{64}$/.test(root) || BigInt('0x' + root) >= SNARK_FIELD) {
       throw new RegistryUnavailableError('response has no valid root');
     }
     return root;

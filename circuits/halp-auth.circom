@@ -5,13 +5,15 @@ pragma circom 2.1.6;
  * 
  * This circuit proves knowledge of:
  * 1. Master secret that derives the pseudonym and nullifier
- * 2. Baby JubJub Pedersen commitment opening (masterSecret, blindingFactor)
+ * 2. Jubjub Pedersen commitment opening (masterSecret, blindingFactor)
  * 3. Non-membership of nullifier in the registry (Merkle proof)
  * 
- * Commitment Design (Baby JubJub Pedersen):
- * C = ms·G_jub + r·H_jub, where G_jub and H_jub are fixed Baby JubJub generators.
- * This commitment is natively verifiable in the BN254 circuit because Baby JubJub
- * is an embedded curve whose coordinates are BN254 scalar field elements.
+ * Commitment Design (Jubjub Pedersen):
+ * C = ms·G_J + r·H_J, where G_J and H_J are fixed Jubjub generators.
+ * The circuit is compiled over the BLS12-381 scalar field q (circom --prime bls12381), and
+ * the commitment is natively verifiable because Jubjub is the embedded curve whose
+ * coordinates are elements of that field. (Until 2026-12 the circuit ran on BN254 with
+ * Baby JubJub: docs/leg-b-curve-migration.md.)
  * The same commitment value is signed by the issuer in the BBS+ message array,
  * enabling a single equality check to prevent mix-and-match attacks.
  * 
@@ -29,8 +31,8 @@ pragma circom 2.1.6;
  * Public Inputs (8 total):
  * - pseudonym: P = Poseidon(masterSecret, sessionNonce, domainHash)
  * - nullifier: Nf = Poseidon(masterSecret, domainHash)
- * - commitmentX: x-coordinate of Baby JubJub Pedersen commitment
- * - commitmentY: y-coordinate of Baby JubJub Pedersen commitment
+ * - commitmentX: x-coordinate of the Jubjub Pedersen commitment
+ * - commitmentY: y-coordinate of the Jubjub Pedersen commitment
  * - registryRoot: Merkle root of nullifier registry
  * - challenge: Random challenge from verifier
  * - domainHash: Poseidon hash of the relying party's domain. PUBLIC so the verifier can
@@ -48,12 +50,15 @@ pragma circom 2.1.6;
  * - lowNullifierNextIdx: Next index in the indexed tree
  */
 
-include "circomlib/circuits/poseidon.circom";
-include "circomlib/circuits/comparators.circom";
-include "circomlib/circuits/mux1.circom";
-include "circomlib/circuits/bitify.circom";
-include "circomlib/circuits/babyjub.circom";
-include "circomlib/circuits/escalarmulfix.circom";
+// circomlib 2.0.5 ported to the BLS12-381 scalar field (vendor/circomlib-bls12381/README.md):
+// Jubjub's (a, d), 255-bit strict decomposition and alias check, BLS12-381 Poseidon constants.
+// Included by relative path, so stock (BN254) circomlib cannot be picked up instead.
+include "vendor/circomlib-bls12381/circuits/poseidon.circom";
+include "vendor/circomlib-bls12381/circuits/comparators.circom";
+include "vendor/circomlib-bls12381/circuits/mux1.circom";
+include "vendor/circomlib-bls12381/circuits/bitify.circom";
+include "vendor/circomlib-bls12381/circuits/babyjub.circom";
+include "vendor/circomlib-bls12381/circuits/escalarmulfix.circom";
 
 /**
  * Poseidon hash of 2 inputs
@@ -192,54 +197,49 @@ template NonMembershipProof(levels) {
 }
 
 /**
- * Baby JubJub Pedersen Commitment Verification
- * 
- * Verifies that C = ms·G_jub + r·H_jub where:
- * - G_jub is the standard Baby JubJub base point (BASE8 from circomlib)
- * - H_jub is a "nothing up my sleeve" generator derived independently
+ * Jubjub Pedersen Commitment Verification
+ *
+ * Verifies that C = ms·G_J + r·H_J where:
+ * - G_J and H_J are Jubjub generators of the order-ell_J subgroup, both nothing-up-my-sleeve:
+ *   G_J = GroupHash("G"), H_J = GroupHash("H") with
+ *   GroupHash(tag) = jubjub_findGroupHash(utf8(tag), utf8("HALP_PC_")), Zcash Sapling's
+ *   GroupHash^J (BLAKE2s with an 8-byte personalization, cofactor cleared). Anyone can
+ *   recompute both from the two ASCII tags; nobody knows log_G(H).
  * - ms is the master secret (private input)
  * - r is the blinding factor (private input)
  * - (Cx, Cy) is the commitment point (public input)
  *
- * H_jub base point:
- *   Hx = 17777552123799933955779906779655732241715742912184938656739573121738514868268
- *   Hy = 2626589144620713026669568689430873010625803728049924121243784502389097019475
- * (These must match wallet-sdk/src/babyjub-noble.ts H_BJ_COORDS.)
+ * BASE_G / BASE_H below MUST equal wallet-sdk/src/jubjub-noble.ts G_J_COORDS / H_J_COORDS
+ * (re-derived there at load; wallet-sdk/test/circuit-bounds.test.mjs compares the two files).
  *
- * ⚠️  These coordinates are NOT the output of a hash-to-curve derivation, contrary to
- * what this comment claimed previously. They are the second generator from circomlib's
- * own test vectors (circomlib/test/babyjub.js:51). The point is on the curve and in the
- * prime-order subgroup, and its discrete log w.r.t. BASE_G is not a small multiple, so
- * Pedersen binding is not obviously broken — but a nothing-up-my-sleeve claim that a
- * reviewer cannot reproduce is worse than no claim, so it is stated accurately here.
+ * The templates come from vendor/circomlib-bls12381: BabyAdd and the Montgomery helpers
+ * inside EscalarMulFix use Jubjub's a = -1, d = -10240/10241 (the names are circomlib's).
  */
-template BabyJubJubPedersenCommitment(msBitWidth) {
+template JubjubPedersenCommitment(msBitWidth) {
     signal input ms;          // master secret (private)
     signal input r;           // blinding factor (private)
     signal input Cx;          // expected commitment x-coordinate (public)
     signal input Cy;          // expected commitment y-coordinate (public)
 
-    // Standard Baby JubJub base point (BASE8 from circomlib babyjub.circom)
+    // Jubjub generators, both NUMS: GroupHash("G") and GroupHash("H") (see above).
     var BASE_G[2] = [
-        5299619240641551281634865583518297030282874472190772894086521144482721001553,
-        16950150798460657717958625567821834550301663161624707787222815936182638968203
+        47129452321676890884166195660743329439780233072997490236376334856986402939257,
+        46239393566321487931055422701610930696119456803447433319924633562518545994245
     ];
 
-    // Independent "nothing up my sleeve" generator H for blinding factor
-    // Derived from: hash_to_babyjub("HALP_BABYJUBJUB_H_GENERATOR_V1")
     var BASE_H[2] = [
-        17777552123799933955779906779655732241715742912184938656739573121738514868268,
-        2626589144620713026669568689430873010625803728049924121243784502389097019475
+        48052028316928163968109215887614270754739935414577109764863589940357097897253,
+        22351311275035544006326775039188608171252957369252987169831005288575734201532
     ];
 
-    // Step 1: Compute ms·G_jub
+    // Step 1: Compute ms·G_J
     //
-    // msBitWidth MUST stay below log2(ell_jub) ~= 250.60. G_jub and H_jub both have
-    // order ell_jub, so ms and ms + k*ell_jub yield the IDENTICAL commitment while
-    // Poseidon (which is not periodic mod ell_jub) yields different pseudonyms and
-    // nullifiers. At the previous width of 253, 2^253 / ell_jub ~= 5.3, so a malicious
+    // msBitWidth MUST stay below log2(ell_J) ~= 251.86. G_J and H_J both have
+    // order ell_J, so ms and ms + k*ell_J yield the IDENTICAL commitment while
+    // Poseidon (which is not periodic mod ell_J) yields different pseudonyms and
+    // nullifiers. (On Baby JubJub, at an earlier width of 253, 2^253 / ell ~= 5.3, so a malicious
     // holder could emit ~5 distinct nullifiers per domain from one credential and
-    // satisfy every constraint in this file — defeating the ban/revocation property.
+    // satisfy every constraint in this file — defeating the ban/revocation property.)
     // At 129 bits no such alias exists, and this bound agrees with Leg C's ms < 2^128
     // (FieldOperations.MS_BITS) with one bit of headroom.
     component msBits = Num2Bits(msBitWidth);
@@ -250,13 +250,13 @@ template BabyJubJubPedersenCommitment(msBitWidth) {
         mulG.e[i] <== msBits.out[i];
     }
 
-    // Step 2: Compute r·H_jub
-    // The blinding factor genuinely spans [0, ell_jub), so it keeps the full width.
-    component rBits = Num2Bits(253);
+    // Step 2: Compute r·H_J
+    // The blinding factor spans [0, ell_J) and ell_J < 2^252, so 252 bits cover it.
+    component rBits = Num2Bits(252);
     rBits.in <== r;
 
-    component mulH = EscalarMulFix(253, BASE_H);
-    for (var i = 0; i < 253; i++) {
+    component mulH = EscalarMulFix(252, BASE_H);
+    for (var i = 0; i < 252; i++) {
         mulH.e[i] <== rBits.out[i];
     }
 
@@ -279,8 +279,8 @@ template HalpAuth(merkleLevels, msBitWidth) {
     // ========== PUBLIC INPUTS (8 total) ==========
     signal input pseudonym;          // P = Poseidon(ms, nonce, domain)
     signal input nullifier;          // Nf = Poseidon(ms, domain)  — STATIC per domain for revocation
-    signal input commitmentX;        // Baby JubJub Pedersen commitment x-coordinate
-    signal input commitmentY;        // Baby JubJub Pedersen commitment y-coordinate
+    signal input commitmentX;        // Jubjub Pedersen commitment x-coordinate
+    signal input commitmentY;        // Jubjub Pedersen commitment y-coordinate
     signal input registryRoot;       // Expected Merkle root
     signal input challenge;          // Verifier's challenge (for binding)
     signal input domainHash;         // Poseidon(domain chunks) — PUBLIC: the verifier checks it against its own domain
@@ -312,7 +312,7 @@ template HalpAuth(merkleLevels, msBitWidth) {
     //    This allows the verifier to revoke/ban specific Nf values in the Indexed Merkle Tree.
     //    sessionNonce is intentionally EXCLUDED from this hash.
     //
-    //    The raw Poseidon output is uniform on [0, r) with r ~ 2^253.5, but the indexed-tree
+    //    The raw Poseidon output is uniform on [0, q) with q ~ 2^254.86, but the indexed-tree
     //    ordering below relies on circomlib's LessThan(252), which is only sound for inputs
     //    < 2^252 (circomlib asserts n <= 252, so a wider comparator is unavailable). Taking
     //    the low 252 bits makes the comparator total: previously ~67% of honest users had a
@@ -322,8 +322,10 @@ template HalpAuth(merkleLevels, msBitWidth) {
     nullifierHasher.in[0] <== masterSecret;
     nullifierHasher.in[1] <== domainHash;
 
-    // Num2Bits_strict is the 254-bit decomposition WITH an AliasCheck, so the bits are the
-    // unique representation of the field element rather than one of two aliases.
+    // Num2Bits_strict is the 255-bit decomposition WITH an AliasCheck (the BLS12-381 port of
+    // circomlib's 254-bit one, vendor/circomlib-bls12381/circuits/bitify.circom), so the bits
+    // are the unique representation of the field element rather than one of two aliases.
+    // About 45% of honest hashes are >= 2^254; the stock 254-bit template would reject them.
     component nfBits = Num2Bits_strict();
     nfBits.in <== nullifierHasher.out;
 
@@ -337,11 +339,11 @@ template HalpAuth(merkleLevels, msBitWidth) {
     }
     nullifier === nfAcc;
     
-    // 3. Verify Baby JubJub Pedersen commitment opening: C = ms·G_jub + r·H_jub
+    // 3. Verify the Jubjub Pedersen commitment opening: C = ms·G_J + r·H_J
     //    This proves the holder knows (ms, r) that produce the publicly declared commitment.
     //    The same commitment is signed by the issuer in the BBS+ credential (message[0]),
     //    so the verifier can check: C_from_BBS == C_from_SNARK to prevent mix-and-match.
-    component commitmentVerifier = BabyJubJubPedersenCommitment(msBitWidth);
+    component commitmentVerifier = JubjubPedersenCommitment(msBitWidth);
     commitmentVerifier.ms <== masterSecret;
     commitmentVerifier.r <== blindingFactor;
     commitmentVerifier.Cx <== commitmentX;
@@ -382,8 +384,8 @@ template HalpAuth(merkleLevels, msBitWidth) {
 // Instantiate with 20 levels (supports ~1M nullifiers) and a 129-bit master secret.
 //
 // 129 = FieldOperations.MS_BITS (128) + 1 bit of headroom. It must stay strictly below
-// log2(ell_jub) ~= 250.60 or the commitment aliases mod ell_jub — see the comment on
-// BabyJubJubPedersenCommitment. Changing it invalidates the proving/verification keys.
+// log2(ell_J) ~= 251.86 or the commitment aliases mod ell_J — see the comment on
+// JubjubPedersenCommitment. Changing it invalidates the proving/verification keys.
 //
 // 8 public inputs: pseudonym, nullifier, commitmentX, commitmentY, registryRoot, challenge, domainHash, sessionNonce
 // (domainHash took the old bbsFingerprint slot — see G-11.)

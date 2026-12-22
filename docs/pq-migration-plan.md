@@ -11,7 +11,7 @@ Status: **Phases 0, 1, 2 and 3 implemented (2026-12-09), not committed.** Phases
 |---|---|---|---|
 | D1 | `ms` size | **Keep 128 bits** | No circuit change, no new zkey, no new constraint count. The paper claims NIST category 1 per user, with the multi-target caveat (report §9.3). The 256-bit path (report §5) stays documented and is not planned. |
 | D2 | Leg A after the move to CFRG | **Standard CFRG proof** | Leg A is a byte-standard CFRG Blind-BBS proof. HALP's own data (Leg C first round, P, Nf, context) goes into the CFRG presentation header `ph`. HALP's Fiat–Shamir challenge becomes the CFRG challenge. |
-| D3 | Trusted setup (R-3) | **Multi-party Groth16 ceremony** | Keep Groth16. The circuit does not change (D1), so the ceremony runs **once**. It can run at any point after Phase 1. |
+| D3 | Trusted setup (R-3) | **Multi-party Groth16 ceremony** | Keep Groth16. The circuit does not change (D1), so the ceremony runs **once**, provided the curve is fixed first. Since 2026-12-17 Leg B is on BLS12-381 (`docs/leg-b-curve-migration.md`), so the ceremony runs on that build. It can run at any point after Phase 1. |
 | D4 | Leg C hiding level | **2^-105 per repetition, +16 B** | Drop the redundant "extraction" parameter check. `PARAMS_DEFAULT` becomes `{t:128, λc:16, λs:105, R:8}`. Soundness still rests on the circuit's `Num2Bits(129)`, as it does today. |
 
 ### 0.2 Defaults I chose (say so if you want them changed)
@@ -56,8 +56,8 @@ Status: **Phases 0, 1, 2 and 3 implemented (2026-12-09), not committed.** Phases
 | Credential signature | BBS+ `(A, e, s)`, HALP-specific generators and hashing (`bbs-noble.ts`) | **CFRG BBS `(A, e)`**, ciphersuite BLS12-381-SHA-256 (BBS -15) |
 | Issuance | HALP blind BBS+: `C = s'·h0 + ms·h1`, Schnorr PoK, `s = s' + s''` | **CFRG Blind BBS -05**: `C = Q_2·secret_prover_blind + J_1·ms`, CFRG commitment proof, `BlindSign`, `BlindVerify`. One documented extension: `ms` is a raw 128-bit committed **scalar**, not a hashed message (same pattern as the nym draft's `prover_nyms`) |
 | Leg A | CDL16 proof, challenge = HALP SHA-256 mod ℓ_bj, 656 B | **CFRG `BlindProofGen` output**, `ph` = HALP transcript, challenge = CFRG `hash_to_scalar` mod r. About 590 B (estimate) |
-| Leg C | λs = 88, 1,552 B; link ① uses `c mod ℓ` | **λs = 105, 1,568 B**; link ① uses the CFRG challenge mod r; per-repetition `c_i` derived from it |
-| Leg B (circuit, zkey) | `HalpAuth(20,129)`, 19,879 constraints, single-party zkey | **Same circuit.** zkey from a **multi-party ceremony**, new `VK_SHA256` pin; prover also checks the zkey is well-formed |
+| Leg C | λs = 88, 1,552 B; link ① uses `c mod ℓ` | **λs = 105, 1,568 B** (λs = 106 since the Jubjub port of 2026-12-17; the size is unchanged); link ① uses the CFRG challenge mod r; per-repetition `c_i` derived from it |
+| Leg B (circuit, zkey) | `HalpAuth(20,129)` on BLS12-381, 19,837 constraints, single-party **dev-only** zkey (BN254 with 19,879 constraints until 2026-12-17; `docs/leg-b-curve-migration.md`) | **Same circuit.** zkey from a **multi-party ceremony**, new `VK_SHA256` pin; prover also checks the zkey is well-formed |
 | `ms` | 128 bits | 128 bits (D1) |
 | Baseline | none | **CFRG per-verifier pseudonyms** (`bbs-pseudonym.ts`, nym -05) and a crossover benchmark for N = 1, 10, 100, 1000 |
 | HTTP | issuance and login answer 501 | Stage 5 issuance and Stage 6 login run on the new formats; end-to-end latency measured |
@@ -65,7 +65,9 @@ Status: **Phases 0, 1, 2 and 3 implemented (2026-12-09), not committed.** Phases
 
 Login cost after the plan is an estimate:
 
-- The prover stays at ≈ 790 ms, dominated by Groth16.
+- The prover stays at ≈ 790 ms, dominated by Groth16. *2026-12-17:* on BLS12-381 it is 1,046.8 ms (Groth16
+  prove 878.3 ms), measured against 779.9 ms for a BN254 rerun the same day
+  (`scratch/bench-bls12381-2026-12-17/bench-results.json`, `scratch/bench-bn254-baseline-2026-12-17/bench-results.json`).
 - The verifier stays at ≈ 110 ms.
 - The envelope is ≈ 3,550 B: Leg A −64 B, Leg C +16 B.
 
@@ -89,7 +91,7 @@ parallel with Phases 2–4.
 | 6 | Leg A = standard CFRG proof with `ph`; orchestrator v3; Leg C on the mod-r challenge | 1, 5 | 1.5–2 weeks | no |
 | 7 | Hiding proof write-up + HVZK simulator tests | 1 (Leg C part), 6 (Leg A part) | 1–2 weeks (parallel) | no |
 | 8 | Remove BBS+; move benches/tests; docs | 6 | 2–3 days | no |
-| 9 | Multi-party ceremony + new pin | 1 (the prover-side CRS check) | 2–3 days of work + coordination | **new zkey (your OK)** |
+| 9 | Multi-party ceremony + new pin (phase 1 included: HALP's own BLS12-381 Powers of Tau) | 1 (the prover-side CRS check) | 2–3 days of work + coordination | **new zkey (your OK)** |
 | 10 | Stage 5 issuance + Stage 6 login over HTTP on the new formats | 6, 8 | 2–3 weeks | no |
 | 11 | Final benchmarks, paper tables (with your OK), docs | 4, 9, 10 | 3–4 days | no |
 | 12 | *(optional, not planned)* zk-promises enrollment | 10 | — | — |
@@ -399,7 +401,8 @@ passing on the old path.
    4. `c = proofChallengeCalculate(..., ph)`. This is the CFRG challenge, mod r.
    5. `proofFinalize(c)` gives the standard Leg A proof. `sMs = m^_ms`.
    6. Leg C `proveFinish(c)`.
-   7. SNARK binding challenge = `SHA256("HALP_SNARK_BIND_V2" ‖ ph ‖ Abar ‖ Bbar ‖ D ‖ c) mod p_BN254`.
+   7. SNARK binding challenge = `SHA256("HALP_SNARK_BIND_V2" ‖ ph ‖ Abar ‖ Bbar ‖ D ‖ c) mod q` (q is the
+      BLS12-381 scalar field; it was `mod p_BN254` until the 2026-12-17 port).
       The circuit is unchanged: `challenge` is still public input 5.
 2. **`crossgroup-bounded.ts`:**
    - link ① and `z_t` use `c mod r` (replace `cL(c)` at `:384`, `:436` for link ①);
@@ -484,6 +487,13 @@ verifier; the mix-and-match splices (Leg A from user X, Leg C from user Y) are s
 The circuit does not change (D1), so this runs once. It needs Phase 1b, so that provers can check
 well-formedness of the result.
 
+Since the BLS12-381 port (2026-12-17, `docs/leg-b-curve-migration.md` §6) the ceremony has two phases.
+The Hermez Powers of Tau is BN254-only, so phase 1 is HALP's own BLS12-381 Powers of Tau
+(`snarkjs powersoftau new bls12381 15`, the same contributors, then a beacon); phase 2 is the
+circuit-specific step below. `circuits/scripts/trusted-setup.js` runs both phases with one party and labels
+everything DEV-ONLY (`circuits/build/setup-provenance.json`); that dev key is what the tests and benches use
+until this phase replaces it.
+
 1. **Tooling (2 days):** `circuits/scripts/ceremony/`. The `snarkjs` commands are the ones already in
    `docs/defect-remediation-plan.md:152-171`.
    - `00-freeze.sh`: hashes of the circuit, r1cs, ptau and circom version → `transcript.json`.
@@ -566,5 +576,5 @@ Tests:
 | Dropping the extraction check weakens something unexpected | Phase 1a | Written theorem + the rational-witness regression test against the circuit; `verifyAuth` fail-closed without the SNARK commitment |
 | "Standard BBS" disputed because of the raw-scalar `ms` | Paper | One named extension, the same pattern as nym -05; Leg A verifies with a plain CFRG verifier (Phase 6 test) |
 | Benchmark unfairness (snarkjs wasm vs noble JS) | Phase 4, 11 | Same arithmetic for the BBS parts; a separate column that names library-bound costs |
-| The ceremony depends on outside people | Phase 9 | The dry run first; ceremony scheduling can start any time after Phase 1 |
+| The ceremony depends on outside people, and since the BLS12-381 port it includes a phase 1 of our own | Phase 9 | The dry run first (both phases); ceremony scheduling can start any time after Phase 1 |
 | Stage 5/6 needs keytar and all services | Phase 10 | In-process test harness with temp `HALP_DATA_DIR`; dev mode only in tests |

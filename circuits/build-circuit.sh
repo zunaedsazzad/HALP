@@ -2,6 +2,11 @@
 # HALP Circuit Build Script for Linux
 # This script compiles the circuit, runs trusted setup, and exports keys
 #
+# The circuit runs on BLS12-381 (circom --prime bls12381; docs/leg-b-curve-migration.md). It
+# includes the BLS12-381 circomlib fork in vendor/circomlib-bls12381 by relative path, so the
+# compile passes no -l library path and the stock BN254 circomlib in node_modules is never used.
+# The setup step makes DEV-ONLY single-party keys; deployment keys come from the R-3 ceremony.
+#
 # Prerequisites:
 #   1. Circom compiler installed (via Cargo):
 #      git clone https://github.com/iden3/circom.git && cd circom
@@ -9,9 +14,8 @@
 #   2. Node.js 18+ and npm installed
 #
 # Usage:
-#   ./build-circuit.sh              # Full build (local ptau)
-#   ./build-circuit.sh --hermez     # Use Hermez production ptau
-#   ./build-circuit.sh --skip-ptau  # Skip ptau generation
+#   ./build-circuit.sh              # Full build (local DEV-ONLY ptau, power 15)
+#   ./build-circuit.sh --skip-ptau  # Skip ptau generation (reuse build/pot_bls12381_dev-only.ptau)
 #   ./build-circuit.sh --clean      # Clean and rebuild
 
 set -e
@@ -27,7 +31,7 @@ CLEAN=false
 SKIP_SETUP=false
 SKIP_PTAU=false
 USE_HERMEZ=false
-PTAU_POWER=16
+PTAU_POWER=15
 
 for arg in "$@"; do
     case $arg in
@@ -46,8 +50,8 @@ for arg in "$@"; do
             echo "  --clean        Clean build directory before building"
             echo "  --skip-setup   Skip trusted setup (use existing ptau/zkey)"
             echo "  --skip-ptau    Skip Powers of Tau generation (use existing)"
-            echo "  --hermez       Download production Hermez Powers of Tau"
-            echo "  --power=N      Powers of Tau size 2^N (default: 16)"
+            echo "  --hermez       Refused: the Hermez ptau is BN254-only (the circuit is BLS12-381)"
+            echo "  --power=N      Powers of Tau size 2^N (default: 15)"
             echo "  --help         Show this help message"
             exit 0
             ;;
@@ -64,8 +68,14 @@ echo "Configuration:"
 echo "  Clean build:     $CLEAN"
 echo "  Skip setup:      $SKIP_SETUP"
 echo "  Skip PTAU:       $SKIP_PTAU"
-echo "  Use Hermez PTAU: $USE_HERMEZ"
 echo "  PTAU Power:      2^$PTAU_POWER"
+
+if [ "$USE_HERMEZ" = true ]; then
+    echo ""
+    echo "  ✗ --hermez is not available: the Hermez Powers of Tau is BN254-only and the circuit"
+    echo "    runs on BLS12-381. Production phase 1 comes from the R-3 ceremony (docs/leg-b-curve-migration.md §6)."
+    exit 1
+fi
 
 # Clean
 if [ "$CLEAN" = true ]; then
@@ -117,9 +127,9 @@ echo "[Compiling Circuit]"
 mkdir -p "$BUILD_DIR"
 
 echo "  Source: halp-auth.circom"
-echo "  Compiling with circom..."
+echo "  Compiling with circom (--prime bls12381)..."
 
-circom halp-auth.circom --r1cs --wasm --sym -o build -l node_modules
+circom halp-auth.circom --r1cs --wasm --sym --prime bls12381 -o build
 
 if [ -f "$BUILD_DIR/halp-auth.r1cs" ] && [ -d "$BUILD_DIR/halp-auth_js" ]; then
     R1CS_SIZE=$(du -k "$BUILD_DIR/halp-auth.r1cs" | cut -f1)
@@ -136,9 +146,7 @@ if [ "$SKIP_SETUP" = false ]; then
     echo "[Running Trusted Setup]"
 
     SETUP_ARGS=""
-    if [ "$USE_HERMEZ" = true ]; then
-        SETUP_ARGS="--hermez"
-    elif [ "$SKIP_PTAU" = true ]; then
+    if [ "$SKIP_PTAU" = true ]; then
         SETUP_ARGS="--skip-ptau"
     else
         SETUP_ARGS="--power=$PTAU_POWER"
@@ -161,8 +169,9 @@ echo ""
 echo "Generated files in circuits/build/:"
 echo "  - halp-auth.r1cs           (constraint system)"
 echo "  - halp-auth_js/halp-auth.wasm (witness calculator)"
-echo "  - halp-auth_final.zkey     (proving key)"
+echo "  - halp-auth_final.zkey     (proving key, DEV-ONLY single-party setup)"
 echo "  - verification_key.json    (verification key)"
+echo "  - setup-provenance.json    (what made the keys)"
 echo ""
 echo "Exported to services:"
 echo "  - wallet-sdk/circuits/     (wasm, zkey, vkey)"

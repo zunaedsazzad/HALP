@@ -5,16 +5,19 @@
  * so they can generate and verify SNARK proofs.
  * 
  * Files distributed:
- * - wallet-sdk: halp-auth.wasm (witness), halp-auth_final.zkey (proving), verification_key.json
- * - verifier-service: verification_key.json (for verification)
+ * - wallet-sdk: halp-auth.wasm (witness), halp-auth_final.zkey (proving), verification_key.json,
+ *   setup-provenance.json (who made the key; DEV-ONLY until the R-3 ceremony)
+ * - verifier-service: verification_key.json (for verification), setup-provenance.json
  *
  * Nothing is copied unless the build verifies first (verifyBuild):
+ * - the key is a BLS12-381 key (the circuit is compiled with --prime bls12381 since the 2026-12
+ *   port off BN254; docs/leg-b-curve-migration.md);
  * - R-3: the zkey embeds the same verification key as verification_key.json;
  * - Phase 1b: the zkey is well-formed (δ1, δ2 valid, non-identity, e(δ1,g2) = e(g1,δ2)),
  *   so the proofs it makes hide the witness;
  * - Phase 1b: snarkjs.zKey.verifyFromR1cs(r1cs, ptau, zkey) — the key belongs to THIS circuit and
- *   THIS powers-of-tau file (PTAU=<path>, else build/powersOfTau28_hez_final_16.ptau, else
- *   build/pot_final.ptau; no ptau → refuse).
+ *   THIS powers-of-tau file (PTAU=<path>, else build/pot_bls12381_dev-only.ptau from
+ *   trusted-setup.js; no ptau → refuse). The Hermez ptau is BN254-only and cannot verify this key.
  */
 
 const fs = require('fs');
@@ -24,20 +27,21 @@ const BUILD_DIR = path.join(__dirname, '..', 'build');
 const WALLET_SDK_DIR = path.join(__dirname, '..', '..', 'wallet-sdk', 'circuits');
 const VERIFIER_SERVICE_DIR = path.join(__dirname, '..', '..', 'verifier-service', 'circuits');
 const PTAU_CANDIDATES = [
-    path.join(BUILD_DIR, 'powersOfTau28_hez_final_16.ptau'),
-    path.join(BUILD_DIR, 'pot_final.ptau'),
+    path.join(BUILD_DIR, 'pot_bls12381_dev-only.ptau'), // trusted-setup.js (single party, dev only)
 ];
 
 // Files needed for proof generation (wallet-sdk)
 const FILES_FOR_WALLET = [
     { src: 'halp-auth_js/halp-auth.wasm', desc: 'WASM witness calculator' },
     { src: 'halp-auth_final.zkey', desc: 'Proving key (Groth16)' },
-    { src: 'verification_key.json', desc: 'Verification key (for local testing)' }
+    { src: 'verification_key.json', desc: 'Verification key (for local testing)' },
+    { src: 'setup-provenance.json', desc: 'Setup provenance (dev-only flag, hashes)', optional: true }
 ];
 
 // Files needed for proof verification (verifier-service)
 const FILES_FOR_VERIFIER = [
-    { src: 'verification_key.json', desc: 'Verification key' }
+    { src: 'verification_key.json', desc: 'Verification key' },
+    { src: 'setup-provenance.json', desc: 'Setup provenance (dev-only flag, hashes)', optional: true }
 ];
 
 function ensureDir(dir) {
@@ -47,8 +51,12 @@ function ensureDir(dir) {
     }
 }
 
-function copyFile(src, dest, desc) {
+function copyFile(src, dest, desc, optional = false) {
     if (!fs.existsSync(src)) {
+        if (optional) {
+            console.log(`  – ${path.basename(dest)} not in the build (optional, skipped)`);
+            return true;
+        }
         console.error(`  ✗ Source file not found: ${src}`);
         return false;
     }
@@ -85,8 +93,13 @@ async function verifyBuild(files = {}, log = console.log) {
         throw new Error(`no powers-of-tau file (set PTAU=<path>, or put one at ${PTAU_CANDIDATES.join(' or ')}); refusing to export an unverified key`);
     }
 
-    // R-3: the zkey and the vk belong together.
+    // The curve: BLS12-381 only (a BN254 key cannot verify proofs of this circuit).
     const vk = JSON.parse(fs.readFileSync(vkFile, 'utf8'));
+    if (vk.curve !== 'bls12381') {
+        throw new Error(`${path.basename(vkFile)} is a ${vk.curve} key, not a BLS12-381 (bls12381) key`);
+    }
+
+    // R-3: the zkey and the vk belong together.
     const hash = pin.vkHash(vk);
     const zkeyHash = await pin.zkeyVkHash(zkey);
     if (zkeyHash !== hash) {
@@ -141,7 +154,7 @@ async function main() {
     for (const file of FILES_FOR_WALLET) {
         const src = path.join(BUILD_DIR, file.src);
         const dest = path.join(WALLET_SDK_DIR, path.basename(file.src));
-        if (!copyFile(src, dest, file.desc)) {
+        if (!copyFile(src, dest, file.desc, file.optional)) {
             allSuccess = false;
         }
     }
@@ -152,7 +165,7 @@ async function main() {
     for (const file of FILES_FOR_VERIFIER) {
         const src = path.join(BUILD_DIR, file.src);
         const dest = path.join(VERIFIER_SERVICE_DIR, path.basename(file.src));
-        if (!copyFile(src, dest, file.desc)) {
+        if (!copyFile(src, dest, file.desc, file.optional)) {
             allSuccess = false;
         }
     }

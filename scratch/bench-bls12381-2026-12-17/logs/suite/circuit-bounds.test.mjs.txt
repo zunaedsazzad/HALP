@@ -1,0 +1,22 @@
+
+=== Port: the circuit is the BLS12-381 build of the current source ===
+  ✓ circuits/build/halp-auth.r1cs = fresh --prime bls12381 compile: 19,837 constraints, 19,856 wires, 8 public / 45 private inputs
+  ✓ every include is vendor/circomlib-bls12381; build-circuit.sh, build-circuit.ps1, package.json compile with --prime bls12381 and no -l node_modules
+  ✓ BASE_G / BASE_H = jubjub-noble G_J / H_J (GroupHash("G"/"H", "HALP_PC_")); HalpAuth(20, 129); r in 252 bits
+
+=== Honest users, including raw nullifier hashes ≥ 2^254 ===
+  ✓ an honest witness is generated and satisfies every r1cs constraint (wtns.check)
+  ✓ 20 random users accepted, 11 of them with a raw nullifier hash ≥ 2^254 (the stock 254-bit template rejects those)
+  ✓ the SDK's PoseidonHash equals the reference H, and a witness built from it (domainHash, nullifier, pseudonym) is accepted
+  ✓ a raw hash in (q − 1 − 2^254, 2^254) is accepted (the stock AliasCheck constant would reject it)
+
+=== G-7: Num2Bits(129) on masterSecret is what keeps Leg C sound ===
+  ✓ ms ∈ {0, 2^128, 2^129 − 1} accepted; ms = 2^129 and the ℓ_J aliases (same C_bj) rejected by the range check
+
+=== R-1: strict 255-bit decomposition of the nullifier ===
+  ✓ low252(H) accepted; low252(H + q) — a second nullifier for the same (ms, domain) — rejected
+
+=== Other negative cases (prototype witness-bench) ===
+  ✓ tampered pseudonym, tampered or foreign commitment, unmasked nullifier and a BN254-Poseidon pseudonym all rejected
+
+10 passed

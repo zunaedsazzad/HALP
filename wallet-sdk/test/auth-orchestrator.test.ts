@@ -6,7 +6,7 @@ import { strict as assert } from 'node:assert';
 import * as ao from '../src/auth-orchestrator';
 import * as bi from '../src/blind-issuance';
 import * as bits from '../src/crossgroup-eq-bits';
-import * as bj from '../src/babyjub-noble';
+import * as jj from '../src/jubjub-noble';
 import * as bbs from '../src/bbs-noble';
 import { FieldOperations } from '../src/crypto-utils';
 
@@ -165,7 +165,7 @@ function groups(label: string, legC: ao.LegCConfig): void {
     const pkg = ao.proveAuth(input);
     const legB = ao.snarkLegBInputs(pkg);
     // C_bj = ms·G_bj + r·H_bj recomputes to the SNARK commitment.
-    const recomputed = bj.toPt(bj.commit(input.ms, bbs.ser.scalarFromHex(legB.blindingFactor)));
+    const recomputed = jj.toPt(jj.commit(input.ms, bbs.ser.scalarFromHex(legB.blindingFactor)));
     assert.equal(recomputed.x.toString(16).padStart(64, '0'), legB.commitmentX, 'C_bj.x matches');
     assert.equal(recomputed.y.toString(16).padStart(64, '0'), legB.commitmentY, 'C_bj.y matches');
     ok('snarkLegBInputs (commitmentX/Y, blindingFactor) open to the same ms');
@@ -173,7 +173,7 @@ function groups(label: string, legC: ao.LegCConfig): void {
 }
 
 async function main(): Promise<void> {
-  await bits.init(); // the bits baseline needs its circomlibjs handle
+  await bits.init(); // the bits baseline builds its generator tables
 
   groups('bounded (PARAMS_DEFAULT)', BOUNDED);
   groups('bits (nbits=32, baseline)', BITS);

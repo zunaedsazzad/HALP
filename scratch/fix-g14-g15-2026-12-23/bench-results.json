@@ -1,0 +1,155 @@
+{
+  "generatedAt": "2026-12-22T19:37:46.944Z",
+  "platform": {
+    "node": "v22.22.1",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-1235U",
+    "cores": 12,
+    "memGiB": 15.3,
+    "runtime": "single-threaded JavaScript"
+  },
+  "config": {
+    "runs": 5,
+    "legC": {
+      "kind": "bounded",
+      "params": {
+        "t": 128,
+        "lc": 16,
+        "ls": 106,
+        "R": 8
+      }
+    },
+    "bitsBackend": null,
+    "msBits": 128,
+    "merkleLevels": 20,
+    "revealedAttributes": 1,
+    "constraints": 19837,
+    "curve": "bls12381"
+  },
+  "timings_ms": {
+    "issue": {
+      "n": 5,
+      "mean": 122.35120140000018,
+      "std": 5.593811353719837,
+      "p50": 119.8675760000001,
+      "p95": 132.19823499999984,
+      "raw": [
+        119.8675760000001,
+        119.54092100000025,
+        121.4470940000001,
+        132.19823499999984,
+        118.70218100000056
+      ]
+    },
+    "proveAC": {
+      "n": 5,
+      "mean": 104.52350140000017,
+      "std": 0.5929011708487075,
+      "p50": 104.45426599999973,
+      "p95": 105.42556499999955,
+      "raw": [
+        104.64861500000006,
+        103.80669100000068,
+        105.42556499999955,
+        104.45426599999973,
+        104.28237000000081
+      ]
+    },
+    "wtns": {
+      "n": 5,
+      "mean": 57.68411780000015,
+      "std": 1.0642805857244293,
+      "p50": 58.074771000000055,
+      "p95": 59.011773000000176,
+      "raw": [
+        58.074771000000055,
+        56.3329819999999,
+        56.899483000000146,
+        58.10158000000047,
+        59.011773000000176
+      ]
+    },
+    "snarkProve": {
+      "n": 5,
+      "mean": 902.9887245999996,
+      "std": 38.06766152461859,
+      "p50": 898.5432549999996,
+      "p95": 962.7699309999989,
+      "raw": [
+        886.4347120000002,
+        907.8567389999998,
+        898.5432549999996,
+        859.3389859999997,
+        962.7699309999989
+      ]
+    },
+    "snarkSelfVerify": {
+      "n": 5,
+      "mean": 12.680434199999855,
+      "std": 2.2057500715538,
+      "p50": 12.93543999999929,
+      "p95": 15.384587000000465,
+      "raw": [
+        14.144862999999987,
+        15.384587000000465,
+        10.190029000000322,
+        12.93543999999929,
+        10.747251999999207
+      ]
+    },
+    "verifyAC": {
+      "n": 5,
+      "mean": 90.54767539999985,
+      "std": 2.355644033388228,
+      "p50": 89.50999799999954,
+      "p95": 94.74389799999972,
+      "raw": [
+        89.20001199999979,
+        94.74389799999972,
+        89.4759009999998,
+        89.50999799999954,
+        89.80856800000038
+      ]
+    },
+    "verifySnark": {
+      "n": 5,
+      "mean": 10.543075599999975,
+      "std": 1.1048321900623084,
+      "p50": 10.03155599999991,
+      "p95": 11.763680999999451,
+      "raw": [
+        10.03155599999991,
+        11.666087999999945,
+        11.763680999999451,
+        9.317479999999705,
+        9.936573000000863
+      ]
+    }
+  },
+  "sizes_bytes": {
+    "legA": 656,
+    "legC": 1568,
+    "groth16": 1695,
+    "legCJson": 7482
+  },
+  "negativeTests": {
+    "spliceLegC": true,
+    "spliceLegA": true,
+    "foreignCbjRejected": true,
+    "publicValueTamper": true,
+    "foreignPublicSignalsRejected": true,
+    "wrongDomainRejected": true,
+    "forgedDomainSnarkRejected": true,
+    "forgedDomainTranscriptRejected": true,
+    "replayUnderNewChallengeRejected": true,
+    "wrongRegistryRootRejected": true,
+    "purposeMismatchRejected": true,
+    "wrongIssuerKeyRejected": true,
+    "unpinnedKeysRefused": true,
+    "malformedZkeyRefused": true,
+    "taggingZkeyRefused": true,
+    "aliasKeepsSameCbj": true,
+    "aliasYieldsNewNullifier": true,
+    "circuitRejectsAliasedMs": true
+  },
+  "note": "Every value measured in-process against the repository circuit artifacts. pi_C (Leg C) is included in every total."
+}

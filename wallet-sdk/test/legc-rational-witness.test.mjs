@@ -1,18 +1,19 @@
 /**
  * Phase 1a (D4) regression: the rational-witness forgery against Leg C, at the old (λs = 88)
- * and the new (λs = 105) parameters, and what stops it.
+ * and the new (λs = 106 on Jubjub; 105 on Baby JubJub before the 2026-12 port) parameters, and
+ * what stops it.
  *
  * The attack (audit 2026-11-24, G-7): commit to the rational a/b instead of an integer.
- *   P_bls holds a·b⁻¹ mod r, C_bj holds a·b⁻¹ mod ℓ_bj: two DIFFERENT integers, both ≈ the group
+ *   P_bls holds a·b⁻¹ mod r, C_bj holds a·b⁻¹ mod ℓ_J: two DIFFERENT integers, both ≈ the group
  *   order. Grind the first round until b divides every per-repetition challenge c_i, then answer
  *   z_i = κ_i + (c_i / b)·a. verifyCrossGroup accepts with probability b^-R = 2^-8 per attempt.
  *
- * Why the system is still sound, and why λs could rise to 105 (Phase 1a): Leg C is never
+ * Why the system is still sound, and why λs could rise to its ceiling (Phase 1a): Leg C is never
  * accepted on its own. verifyLogin requires the SNARK's public commitment to equal C_bj, and the
  * circuit range-checks the opening of C_bj with Num2Bits(129). Given an opening ms_bj < 2^129,
  * two accepting answers to one repetition give z − z' = Δc·ms_bj over ℤ whenever
- * 2^zBits + 2^(129+λc) < ℓ_bj — with no condition on 2λc. The forged C_bj has no opening below
- * 2^129 (finding one is a discrete log on Baby JubJub), so the circuit rejects it.
+ * 2^zBits + 2^(129+λc) < ℓ_J — with no condition on 2λc. The forged C_bj has no opening below
+ * 2^129 (finding one is a discrete log on Jubjub), so the circuit rejects it.
  *
  * This test asserts:
  *   1. the forgery IS accepted by verifyCrossGroup alone, at both parameter sets (documents G-7);
@@ -33,7 +34,7 @@ const SDK = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = resolve(SDK, '..');
 const require = createRequire(import.meta.url);
 const cg = require(resolve(SDK, 'dist/crossgroup-bounded.js'));
-const bj = require(resolve(SDK, 'dist/babyjub-noble.js'));
+const jj = require(resolve(SDK, 'dist/jubjub-noble.js'));
 const { PoseidonHash } = require(resolve(SDK, 'dist/poseidon-hash.js'));
 const { G_BLS, H_BLS, blsCommit, cR, randBits } = cg._internals;
 const wasm = { type: 'mem', data: new Uint8Array(readFileSync(resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm'))) };
@@ -42,7 +43,7 @@ let passed = 0;
 const ok = (n) => { console.log(`  ✓ ${n}`); passed++; };
 const quiet = async (fn) => { const l = console.log, w = console.warn, e = console.error; console.log = console.warn = console.error = () => {}; try { return await fn(); } finally { console.log = l; console.warn = w; console.error = e; } };
 
-const L = bj.L_BJ, R = cg.R_BLS;
+const L = jj.L_J, R = cg.R_BLS;
 const modpow = (b, e, m) => { let r = 1n; b %= m; while (e > 0n) { if (e & 1n) r = (r * b) % m; b = (b * b) % m; e >>= 1n; } return r; };
 const inv = (x, m) => modpow(((x % m) + m) % m, m - 2n, m);
 const randMod = (m) => (randBits(384) % m);
@@ -55,12 +56,12 @@ function forge(params) {
   const msBls = (a * inv(b, R)) % R;
   const rho = randMod(L), tau = randMod(R);
   const Pbls = blsCommit(msBls, tau);
-  const CbjP = bj.commit(msBj, rho);
-  const Cbj = bj.toPt(CbjP);
+  const CbjP = jj.commit(msBj, rho);
+  const Cbj = jj.toPt(CbjP);
   const kw = params.t + params.lc + params.ls;
   const reps = Array.from({ length: params.R }, () => {
     const kMs = randBits(kw), kRho = randMod(L), kTau = randMod(R);
-    return { kMs, kRho, kTau, Tbls: blsCommit(kMs, kTau), Tbj: bj.toPt(bj.commit(kMs, kRho)) };
+    return { kMs, kRho, kTau, Tbls: blsCommit(kMs, kTau), Tbj: jj.toPt(jj.commit(kMs, kRho)) };
   });
   const rhoMs = randMod(R); // the BBS-side nonce; the attacker's credential would hold msBls
   for (let attempt = 1; attempt <= 20000; attempt++) {
@@ -106,9 +107,9 @@ await PoseidonHash.init();
 const D = PoseidonHash.domainHash('bank.example');
 const OLD = { t: 128, lc: 16, ls: 88, R: 8 };
 const NEW = cg.PARAMS_DEFAULT;
-assert.deepEqual(NEW, { t: 128, lc: 16, ls: 105, R: 8 }, 'Phase 1a default');
+assert.deepEqual(NEW, { t: 128, lc: 16, ls: 106, R: 8 }, 'default (Phase 1a, +1 bit on Jubjub)');
 
-for (const [name, params] of [['old λs=88', OLD], ['new λs=105', NEW]]) {
+for (const [name, params] of [['old λs=88', OLD], ['new λs=106', NEW]]) {
   console.log(`\n=== rational witness a/2 at ${name} ===`);
   const f = await quiet(() => forge(params));
   assert.equal(await quiet(() => cg.verifyCrossGroup(f.proof, f.c, f.sMs, params)), true, 'Leg C alone accepts the forgery');

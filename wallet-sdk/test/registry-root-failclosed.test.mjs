@@ -26,6 +26,7 @@ let passed = 0;
 const ok = (n) => { console.log(`  ✓ ${n}`); passed++; };
 async function quiet(fn) { const l = console.log, e = console.error; console.log = console.error = () => {}; try { return await fn(); } finally { console.log = l; console.error = e; } }
 const PLACEHOLDER = createHash('sha256').update('HALP_EMPTY_TREE_ROOT_V1').digest('hex');
+const Q_HEX = '73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001'; // BLS12-381 scalar field q
 
 /** A stub registry whose /merkle/root behaves as `handler` says. */
 async function stub(handler) {
@@ -46,7 +47,10 @@ const cases = {
   'no root': async () => ({}),
   'root not hex': async () => ({ root: 'zz' }),
   'root wrong length': async () => ({ root: 'ab' }),
-  'root ≥ p_BN254 (the old placeholder)': async () => ({ root: PLACEHOLDER }),
+  // Was the old placeholder SHA256("HALP_EMPTY_TREE_ROOT_V1"), which is ≥ p_BN254 but < q, so it
+  // no longer tests the range check after the BLS12-381 port; q itself is the first value outside.
+  'root = q (not a field element)': async () => ({ root: Q_HEX }),
+  'root ≥ q (all ones)': async () => ({ root: 'f'.repeat(64) }),
   'uppercase root': async () => ({ root: 'A'.repeat(64) }),
   [`slower than ${REGISTRY_TIMEOUT_MS} ms`]: async () => { await new Promise((r) => setTimeout(r, REGISTRY_TIMEOUT_MS + 800)); return { root: '0'.repeat(64) }; },
 };

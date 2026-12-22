@@ -1,0 +1,12 @@
+banned in registry: true, leaves=4
+ERROR:  4 Error in template HalpAuth_168 line: 363
+
+ERROR Error: Error: Assert Failed. Error in template HalpAuth_168 line: 363
+
+    at /home/zunaed/Desktop/research/Halp_system/wallet-sdk/node_modules/circom_runtime/build/main.cjs:529:27
+    at Array.forEach (<anonymous>)
+    at WitnessCalculatorCircom2._doCalculateWitness (/home/zunaed/Desktop/research/Halp_system/wallet-sdk/node_modules/circom_runtime/build/main.cjs:500:14)
+    at WitnessCalculatorCircom2.calculateWTNSBin (/home/zunaed/Desktop/research/Halp_system/wallet-sdk/node_modules/circom_runtime/build/main.cjs:559:20)
+    at wtnsCalculate (/home/zunaed/Desktop/research/Halp_system/wallet-sdk/node_modules/snarkjs/build/main.cjs:1315:28)
+    at async Object.groth16FullProve [as fullProve] (/home/zunaed/Desktop/research/Halp_system/wallet-sdk/node_modules/snarkjs/build/main.cjs:1348:5)
+    at async /tmp/claude-1000/s/483034346841/scratchpad/poc-empty-leaf.cjs:51:36

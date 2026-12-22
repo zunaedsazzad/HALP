@@ -25,7 +25,6 @@ import { readFileSync, writeFileSync, mkdirSync } from 'fs';
 import { resolve } from 'path';
 import { cpus } from 'os';
 import * as snarkjs from 'snarkjs';
-import { buildPoseidon, buildBabyjub } from 'circomlibjs';
 import { sha256 } from '@noble/hashes/sha2.js';
 
 const require = createRequire(import.meta.url);
@@ -35,6 +34,8 @@ const cgb = require('./dist/crossgroup-bounded.js');
 const cgBits = require('./dist/crossgroup-eq-bits.js');
 const bbs = require('./dist/bbs-noble.js');
 const { PoseidonHash } = require('./dist/poseidon-hash.js');
+const { FieldOperations } = require('./dist/crypto-utils.js');
+const jj = require('./dist/jubjub-noble.js');
 
 const ROOT = resolve('..');
 // BENCH_OUT_DIR=<dir> writes the CSVs to <dir>/data instead of eval_figures/data (scratch reruns).
@@ -48,13 +49,11 @@ const N_BBS = Number(process.env.N_BBS || 50);
 const N_HYBRID = Number(process.env.N_HYBRID || 10);
 const N_PIC = Number(process.env.N_PIC || 20);
 const N_PIC_BITS = Number(process.env.N_PIC_BITS || 4);
-// Which arithmetic backend(s) to measure the bits baseline under. 'noble' is the
-// controlled comparison (same arithmetic as the bounded candidate) and feeds
-// pic_latency_bits.csv; 'circomlibjs' is the as-shipped cost and feeds a separate file.
-const BITS_BACKENDS = (process.env.BITS_BACKEND || 'both') === 'both'
-  ? ['noble', 'circomlibjs']
-  : [process.env.BITS_BACKEND];
-const BITS_CSV = { noble: 'pic_latency_bits.csv', circomlibjs: 'pic_latency_bits_circomlibjs.csv' };
+// The bits baseline runs on 'noble', the same arithmetic as the bounded candidate, and feeds
+// pic_latency_bits.csv. The 'circomlibjs' backend (as shipped, Baby JubJub/BN254, which fed
+// pic_latency_bits_circomlibjs.csv) has no Jubjub and was removed by the 2026-12 port.
+const BITS_BACKENDS = [process.env.BITS_BACKEND || 'noble'];
+const BITS_CSV = { noble: 'pic_latency_bits.csv' };
 const N_ATTR = Number(process.env.N_ATTR || 20);
 const NBITS = Number(process.env.NBITS || 250);   // baseline width only
 const LEVELS = 20;
@@ -66,9 +65,9 @@ const CG_PARAMS = cgb.PARAMS_DEFAULT;
 const MS_BITS = CG_PARAMS.t;
 const LEGC = { kind: 'bounded', params: CG_PARAMS };
 
-const F_BN = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
-const L_BJ = 2736030358979909402780800718157159386076813972158567259200215660948447373041n;
-const MASK = (1n << 252n) - 1n;
+/** q: the BLS12-381 scalar field (the SNARK's field); ℓ_J: the Jubjub subgroup order. */
+const F_Q = FieldOperations.FIELD_MODULUS;
+const L_J = jj.L_J;
 const hexToDec = (h) => BigInt('0x' + h).toString();
 
 const mean = (a) => a.reduce((p, c) => p + c, 0) / a.length;
@@ -88,18 +87,10 @@ async function main() {
   console.log(`  N_SNARK=${N_SNARK} N_BBS=${N_BBS} N_HYBRID=${N_HYBRID} N_PIC=${N_PIC}`);
   console.log('='.repeat(96) + '\n');
 
-  const poseidon = await buildPoseidon();
-  const F = poseidon.F;
-  const babyjub = await buildBabyjub();
-  const BF = babyjub.F;
-  const G = [BF.e(5299619240641551281634865583518297030282874472190772894086521144482721001553n),
-             BF.e(16950150798460657717958625567821834550301663161624707787222815936182638968203n)];
-  const H = [BF.e(17777552123799933955779906779655732241715742912184938656739573121738514868268n),
-             BF.e(2626589144620713026669568689430873010625803728049924121243784502389097019475n)];
-
-  let rootF = poseidon([F.e(0n), F.e(0n), F.e(0n)]);
-  for (let i = 0; i < LEVELS; i++) rootF = poseidon([rootF, F.e(0n)]);
-  const registryRoot = F.toObject(rootF).toString();
+  // Poseidon over q (the SDK's PoseidonHash = the circuit's function) and Jubjub commitments.
+  let root = PoseidonHash.hash3(0n, 0n, 0n);
+  for (let i = 0; i < LEVELS; i++) root = PoseidonHash.hash2(root, 0n);
+  const registryRoot = root.toString();
 
   const domainHash = await PoseidonHash.domainHashAsync('relying-party.example.com');
 
@@ -118,13 +109,13 @@ async function main() {
   console.log('[1/5] Groth16 (Leg B) ...');
   {
     const ms = 12345678901234567890123456789012345678901234567890n & ((1n << BigInt(MS_BITS)) - 1n);
-    const sn = 11111111111111111111111111111111111111111111111111n % F_BN;
-    const bf = 98765432109876543210987654321098765432109876543210n % L_BJ;
-    const C = babyjub.addPoint(babyjub.mulPointEscalar(G, ms % L_BJ), babyjub.mulPointEscalar(H, bf));
+    const sn = 11111111111111111111111111111111111111111111111111n % F_Q;
+    const bf = 98765432109876543210987654321098765432109876543210n % L_J;
+    const C = jj.toPt(jj.commit(ms, bf));
     const inputs = {
-      pseudonym: F.toObject(poseidon([F.e(ms), F.e(sn), F.e(domainHash)])).toString(),
-      nullifier: (F.toObject(poseidon([F.e(ms), F.e(domainHash)])) & MASK).toString(),
-      commitmentX: BF.toObject(C[0]).toString(), commitmentY: BF.toObject(C[1]).toString(),
+      pseudonym: PoseidonHash.hash3(ms, sn, domainHash).toString(),
+      nullifier: PoseidonHash.deriveNullifier(ms, domainHash).toString(),
+      commitmentX: C.x.toString(), commitmentY: C.y.toString(),
       registryRoot, challenge: '12345', sessionNonce: sn.toString(),
       masterSecret: ms.toString(), domainHash: domainHash.toString(), blindingFactor: bf.toString(),
       lowNullifier: '0', lowNullifierNextValue: '0', lowNullifierNextIdx: '0',
@@ -285,13 +276,13 @@ async function main() {
       const { msg, sPrimeHex } = bi.holderCommit(ms);
       const { partial } = bi.issuerBlindSign(skHex, msg, cred);
       const sigStored = bi.holderUnblind(pkHex, partial, sPrimeHex, ms, cred);
-      const sn = bbs.randScalar() % F_BN;
-      const pseudonym = F.toObject(poseidon([F.e(ms), F.e(sn), F.e(domainHash)]));
-      const nullifier = F.toObject(poseidon([F.e(ms), F.e(domainHash)])) & MASK;
+      const sn = bbs.randScalar() % F_Q;
+      const pseudonym = PoseidonHash.hash3(ms, sn, domainHash);
+      const nullifier = PoseidonHash.deriveNullifier(ms, domainHash);
 
       const pk = bbs.ser.g2FromHex(pkHex);
       // The verifier's challenge record (G-5): a challenge below p_BN254 and the registry root.
-      let chal; do { chal = bbs.randScalar() & ((1n << 254n) - 1n); } while (chal >= F_BN);
+      let chal; do { chal = bbs.randScalar() & ((1n << 255n) - 1n); } while (chal >= F_Q);
       const ctx = { challengeId: `ch_bench_${i}`, challenge: chal.toString(16).padStart(64, '0'),
         registryRoot: BigInt(registryRoot).toString(16).padStart(64, '0'), purpose: 'login' };
 

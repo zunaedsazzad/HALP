@@ -6,8 +6,9 @@
  * Build+run:  npx tsc -p tsconfig.test.json && node _tbuild/test/domain-binding.test.js
  */
 import { strict as assert } from 'node:assert';
-// @ts-ignore - circomlibjs has no type declarations
-import { buildPoseidon } from 'circomlibjs';
+import { poseidon } from '@noble/curves/abstract/poseidon.js';
+import { Field } from '@noble/curves/abstract/modular.js';
+import { POSEIDON_CONSTANTS, POSEIDON_FIELD_MODULUS } from '../src/poseidon-constants-bls12381';
 import * as ao from '../src/auth-orchestrator';
 import * as bi from '../src/blind-issuance';
 import * as bbs from '../src/bbs-noble';
@@ -19,8 +20,18 @@ const ok = (n: string) => { console.log(`  ✓ ${n}`); passed++; };
 
 async function main() {
   await PoseidonHash.init();
-  const poseidon = await buildPoseidon();
-  const F = poseidon.F;
+  // Reference Poseidon over q built here from the generated constants (circomlib convention:
+  // state = [0, ...inputs], output state[0]), not through PoseidonHash. Until the BLS12-381
+  // port the reference was circomlibjs's BN254 Poseidon.
+  const Fq = Field(POSEIDON_FIELD_MODULUS);
+  const refHash = (xs: bigint[]): bigint => {
+    const k = POSEIDON_CONSTANTS[xs.length + 1];
+    const perm = poseidon({
+      Fp: Fq, t: xs.length + 1, roundsFull: 8, roundsPartial: k.roundsPartial, sboxPower: 5,
+      mds: k.mds.map((r) => [...r]), roundConstants: k.roundConstants.map((r) => [...r]),
+    });
+    return perm([0n, ...xs])[0];
+  };
 
   console.log('\n=== Group 1: canonical domainHash ===');
   {
@@ -33,7 +44,7 @@ async function main() {
         b.copy(p, 0, i, Math.min(i + 31, b.length));
         parts.push(BigInt('0x' + p.toString('hex')) % FieldOperations.FIELD_MODULUS);
       }
-      return F.toObject(poseidon(parts.map((e) => F.e(e))));
+      return refHash(parts);
     };
     const short = 'relying-party.example.com'; // 25 bytes, one chunk
     const long = 'a-much-longer-relying-party-domain.example.org'; // 2 chunks

@@ -12,7 +12,7 @@ import { strict as assert } from 'node:assert';
 import * as ao from '../src/auth-orchestrator';
 import * as bi from '../src/blind-issuance';
 import * as bbs from '../src/bbs-noble';
-import * as bj from '../src/babyjub-noble';
+import * as jj from '../src/jubjub-noble';
 import { PoseidonHash } from '../src/poseidon-hash';
 import { FieldOperations } from '../src/crypto-utils';
 
@@ -64,10 +64,10 @@ async function main() {
   const other = login('shop.example');
   const rOther = ao.snarkLegBInputs(other).blindingFactor;
   const tag = (p: ao.AuthPackage, rh: string) =>
-    bj.fromPt({ x: BigInt('0x' + p.commitmentX), y: BigInt('0x' + p.commitmentY) }).subtract(bj.mul(bj.H_BJ, BigInt('0x' + rh)));
+    jj.fromPt({ x: BigInt('0x' + p.commitmentX), y: BigInt('0x' + p.commitmentY) }).subtract(jj.mul(jj.H_J, BigInt('0x' + rh)));
   assert.ok(tag(pkg, r).equals(tag(other, rOther)), 'sanity: WITH r the tag links the two logins');
-  assert.ok(!bj.fromPt({ x: BigInt('0x' + pkg.commitmentX), y: BigInt('0x' + pkg.commitmentY) })
-    .equals(bj.fromPt({ x: BigInt('0x' + other.commitmentX), y: BigInt('0x' + other.commitmentY) })));
+  assert.ok(!jj.fromPt({ x: BigInt('0x' + pkg.commitmentX), y: BigInt('0x' + pkg.commitmentY) })
+    .equals(jj.fromPt({ x: BigInt('0x' + other.commitmentX), y: BigInt('0x' + other.commitmentY) })));
   ok('what the field allowed (C_bj − r·H = ms·G_bj, one tag per holder) needs r, which is no longer sent');
 
   console.log('\n=== Group 2: wire round trip ===');

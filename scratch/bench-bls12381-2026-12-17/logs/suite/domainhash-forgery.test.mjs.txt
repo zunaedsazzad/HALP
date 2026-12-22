@@ -1,0 +1,9 @@
+[MerkleTree] Created with height 20
+
+=== G-11 regression: prover-chosen domainHash ===
+  ✓ control: honest login with a real registry non-membership witness is ACCEPTED
+  ✓ after the ban the honest path has no non-membership witness
+  ✓ 3/3 forgeries with circuit d_fake, transcript d_real → REJECTED (domain-snark)
+  ✓ 3/3 forgeries with circuit d_fake, transcript d_fake → REJECTED (domain-transcript)
+
+4 passed

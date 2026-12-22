@@ -10,62 +10,51 @@
  * that a new nullifier hasn't been seen before (preventing replay attacks).
  */
 
-// @ts-ignore - circomlibjs doesn't have proper TypeScript types
-import { buildPoseidon } from 'circomlibjs';
+// Poseidon over the BLS12-381 scalar field q: the SAME function as halp-auth.circom and the wallet
+// (wallet-sdk poseidon-hash.ts), so a root computed here is the root the circuit proves against.
+// Until the 2026-12 port this was circomlibjs's BN254 Poseidon; a tree built with it cannot be
+// carried over (docs/leg-b-curve-migration.md §4.3), so the registry starts fresh.
+import { PoseidonHash } from 'wallet-sdk';
 
 // Tree configuration
 const TREE_HEIGHT = 20; // Supports 2^20 = ~1M nullifiers
 
-// Circomlibjs Poseidon instance
-let poseidonInstance: any = null;
-let F: any = null;
-
 /**
- * Initialize Poseidon hash function (must be called before using the tree)
+ * Kept for callers that await it: the shared Poseidon needs no initialization.
  */
 export async function initPoseidon(): Promise<void> {
-  if (!poseidonInstance) {
-    poseidonInstance = await buildPoseidon();
-    F = poseidonInstance.F;
-    console.log('[MerkleTree] Poseidon hash initialized with circomlibjs');
-  }
+  await PoseidonHash.init();
 }
 
-/**
- * Poseidon hash of 2 elements - circuit compatible
- */
+/** Poseidon of 2 elements — circuit compatible. */
 function poseidonHash2(a: bigint, b: bigint): bigint {
-  if (!poseidonInstance) {
-    throw new Error('Poseidon not initialized - call initPoseidon() first');
-  }
-  const result = poseidonInstance([F.e(a), F.e(b)]);
-  return F.toObject(result);
+  return PoseidonHash.hash2(a, b);
 }
 
-/**
- * Poseidon hash of 3 elements - circuit compatible
- */
+/** Poseidon of 3 elements — circuit compatible. */
 function poseidonHash3(a: bigint, b: bigint, c: bigint): bigint {
-  if (!poseidonInstance) {
-    throw new Error('Poseidon not initialized - call initPoseidon() first');
-  }
-  const result = poseidonInstance([F.e(a), F.e(b), F.e(c)]);
-  return F.toObject(result);
+  return PoseidonHash.hash3(a, b, c);
 }
-
-// Empty leaf value: Poseidon(0, 0, 0) - computed at init time
-let EMPTY_LEAF_HASH: bigint = BigInt(0);
 
 /**
- * Compute the empty leaf hash once Poseidon is initialized
+ * Value of every EMPTY node, at every level: the field element 0 (G-14).
+ *
+ * An unused leaf slot used to hold Poseidon3(0, 0, 0). That is exactly the hash of the leaf
+ * (low = 0, next = 0, idx = 0), which the circuit accepts as "end of the list" for ANY
+ * nullifier > 0. So a banned holder could point the non-membership proof at any unused slot
+ * and get a valid Groth16 proof against the current root (wallet-sdk/test/registry-empty-slot.test.mjs).
+ *
+ * Now an empty slot holds 0, and so does every empty subtree. Opening an empty slot would need a
+ * Poseidon3 preimage of 0, which nobody can find, so the only leaves a proof can use are the
+ * real ones. The parent of a real node x and an empty subtree is Poseidon2(x, 0) (or (0, x)), and
+ * an all-empty subtree is 0. A side effect: the empty tree's root is now the root that
+ * e2e-halp.mjs and the circuit tests compute with all-zero siblings.
+ *
+ * The real head leaf (0, next, idx) at index 0 is unaffected: it is a stored leaf, hashed like
+ * any other. Changing this changes every root, so an audit log written before G-14 cannot be
+ * replayed (DomainRegistry.open refuses it).
  */
-function getEmptyLeafHash(): bigint {
-  if (EMPTY_LEAF_HASH === BigInt(0) && poseidonInstance) {
-    // Empty leaf: nullifier=0, nextValue=0, nextIdx=0
-    EMPTY_LEAF_HASH = poseidonHash3(BigInt(0), BigInt(0), BigInt(0));
-  }
-  return EMPTY_LEAF_HASH;
-}
+const EMPTY_NODE = 0n;
 
 // The one canonical nullifier key now lives in wallet-sdk (shared with the verifier, G-1a).
 import { canonicalNullifier, InvalidNullifierError, NULLIFIER_BOUND } from 'wallet-sdk';
@@ -165,20 +154,11 @@ export class IndexedMerkleTree {
   private emptySubtreeHashes: bigint[] = [];
   
   /**
-   * Compute empty subtree hashes for each level (lazy computation)
+   * Empty subtree value for each level: EMPTY_NODE (0) everywhere, never a hash (G-14).
    */
   private computeEmptySubtreeHashes(): void {
     if (this.emptySubtreeHashes.length > 0) return;
-    
-    const emptyLeaf = getEmptyLeafHash();
-    this.emptySubtreeHashes = [emptyLeaf];
-    
-    let currentHash = emptyLeaf;
-    for (let level = 0; level < this.height; level++) {
-      currentHash = poseidonHash2(currentHash, currentHash);
-      this.emptySubtreeHashes.push(currentHash);
-    }
-    console.log('[MerkleTree] Empty subtree hashes computed');
+    this.emptySubtreeHashes = Array(this.height + 1).fill(EMPTY_NODE);
   }
   
   /**
@@ -209,9 +189,9 @@ export class IndexedMerkleTree {
         nextLevel.push(poseidonHash2(left, right));
       }
       
-      // If odd number and more levels to go, the next level needs at least one node
+      // A level with no real node is one empty subtree (cannot happen: the head leaf always exists)
       if (nextLevel.length === 0) {
-        nextLevel.push(poseidonHash2(emptySubtree, emptySubtree));
+        nextLevel.push(EMPTY_NODE);
       }
       
       this.tree.push(nextLevel);
@@ -224,7 +204,7 @@ export class IndexedMerkleTree {
    */
   getRoot(): string {
     if (this.tree.length === 0 || this.tree[this.tree.length - 1].length === 0) {
-      return bigIntToHex(getEmptyLeafHash());
+      return bigIntToHex(EMPTY_NODE); // not initialized: a root nothing can be proven against
     }
     return bigIntToHex(this.tree[this.tree.length - 1][0]);
   }
@@ -234,7 +214,7 @@ export class IndexedMerkleTree {
    */
   getRootBigInt(): bigint {
     if (this.tree.length === 0 || this.tree[this.tree.length - 1].length === 0) {
-      return getEmptyLeafHash();
+      return EMPTY_NODE;
     }
     return this.tree[this.tree.length - 1][0];
   }

@@ -4,10 +4,12 @@
  */
 import { strict as assert } from 'node:assert';
 import * as cg from '../src/crossgroup-eq-bits';
+import * as cgb from '../src/crossgroup-bounded';
+import * as jj from '../src/jubjub-noble';
 import * as bbs from '../src/bbs-noble';
 
 const { fAdd, fMul } = bbs.curve;
-const cL = (x: bigint): bigint => ((x % cg.L_BJ) + cg.L_BJ) % cg.L_BJ;
+const cL = (x: bigint): bigint => ((x % cg.L_J) + cg.L_J) % cg.L_J;
 const randC = (): bigint => cL(bbs.randScalar());
 const sMsOf = (rhoMs: bigint, c: bigint, ms: bigint): bigint => fAdd(rhoMs, fMul(c, ms));
 
@@ -29,8 +31,8 @@ function cloneProof(p: cg.CrossGroupProof): cg.CrossGroupProof {
 }
 
 async function main(): Promise<void> {
-  // The functional suite runs on the default backend; the equivalence group below
-  // exercises both and proves they agree.
+  // One backend since the Jubjub port (circomlibjs has no Jubjub); Group 8 checks that the
+  // baseline and the candidate commit on the same curve with the same generators.
   await cg.init('noble');
 
   console.log('\n=== Group 1: honest proof (small, nbits=16) ===');
@@ -121,73 +123,33 @@ async function main(): Promise<void> {
     ok('cross-group rejects an sMs that is not the BBS+ one');
   }
 
-  console.log('\n=== Group 8: the two arithmetic backends are equivalent ===');
+  console.log('\n=== Group 8: same curve and generators as the circuit and the candidate ===');
   {
-    // Why this group exists: the bit decomposition is the BASELINE the bounded
-    // construction is measured against. If the baseline ran circomlibjs while the
-    // candidate ran @noble/curves, the reported speedup would fold in library choice
-    // as well as protocol. init('noble') removes that confound — but only if the two
-    // backends genuinely compute the same group, which is what this asserts.
-    //
-    // Whole proofs cannot be compared byte-for-byte across backends because the prover
-    // draws its own nonces internally and the module is frozen. Cross-verification is
-    // the equivalent guarantee: every verification equation, on both curves, holds
-    // against a proof the other backend produced.
+    // Why this group exists: the bit decomposition is the BASELINE the bounded construction is
+    // measured against, so both must commit on the same curve with the same generators and the
+    // same library. Until the 2026-12 port this group cross-checked a second backend
+    // (circomlibjs Baby JubJub); circomlibjs has no Jubjub, so that backend is gone and init()
+    // refuses it with a pointer to its last BN254 measurement.
+    await assert.rejects(cg.init('circomlibjs' as unknown as cg.ArithBackend), /does not exist since the port to Jubjub/);
+    assert.equal(cg._internals.currentBackend(), 'noble', 'a refused init leaves the backend as it was');
 
-    // (a) deterministic commitments agree, on fixed and derived points alike
-    const pairs: [bigint, bigint][] = [];
-    for (let i = 0; i < 40; i++) pairs.push([msBits(250), cL(bbs.randScalar())]);
-
-    await cg.init('circomlibjs');
-    assert.equal(cg._internals.currentBackend(), 'circomlibjs', 'backend switched');
-    const cjBj = pairs.map(([v, r]) => cg._internals.bjCommit(v, r));
-    const cjBls = pairs.map(([v, r]) => cg._internals.blsCommit(v, r).toHex(true));
-
-    await cg.init('noble');
-    assert.equal(cg._internals.currentBackend(), 'noble', 'backend switched back');
-    const nbBj = pairs.map(([v, r]) => cg._internals.bjCommit(v, r));
-    const nbBls = pairs.map(([v, r]) => cg._internals.blsCommit(v, r).toHex(true));
-
-    for (let i = 0; i < pairs.length; i++) {
-      assert.deepEqual(nbBj[i], cjBj[i], `Baby JubJub commitment ${i} differs between backends`);
-      assert.equal(nbBls[i], cjBls[i], `BLS commitment ${i} differs between backends`);
+    assert.equal(cg.L_J, jj.L_J, 'the baseline reduces mod ℓ_J');
+    assert.equal(cg.L_J, cgb.L_J, 'baseline and candidate share ℓ_J');
+    for (let i = 0; i < 40; i++) {
+      const v = msBits(250), r = cL(bbs.randScalar());
+      // bits' C_bj = v·G + r·H on Jubjub = jubjub-noble's commit = the candidate's commit (same G_J, H_J)
+      assert.deepEqual(cg._internals.bjCommit(v, r), jj.toPt(jj.commit(v, r)), `commitment ${i}: bits vs jubjub-noble`);
     }
-    ok(`${pairs.length} Pedersen commitments identical under both backends (both curves)`);
+    ok('40 Jubjub commitments of the baseline equal jubjub-noble\'s (G_J, H_J = the circuit\'s BASE_G, BASE_H)');
 
-    // (b) each backend verifies the other's proof, and the transcript bytes agree
-    const NB = 32; // small enough that circomlibjs finishes quickly, wide enough to be real
-    await cg.init('circomlibjs');
-    const fromCj = honest(NB);
-    const cjTranscript = Buffer.from(cg.transcriptFromProof(fromCj.proof)).toString('hex');
-    assert.equal(cg.verifyCrossGroup(fromCj.proof, fromCj.c, fromCj.sMs), true,
-      'circomlibjs verifies its own proof');
-
-    await cg.init('noble');
-    const fromNb = honest(NB);
-    assert.equal(cg.verifyCrossGroup(fromNb.proof, fromNb.c, fromNb.sMs), true,
-      'noble verifies its own proof');
-    assert.equal(cg.verifyCrossGroup(fromCj.proof, fromCj.c, fromCj.sMs), true,
-      'noble verifies a circomlibjs proof');
-    assert.equal(Buffer.from(cg.transcriptFromProof(fromCj.proof)).toString('hex'), cjTranscript,
-      'transcript bytes are backend-independent');
-
-    await cg.init('circomlibjs');
-    assert.equal(cg.verifyCrossGroup(fromNb.proof, fromNb.c, fromNb.sMs), true,
-      'circomlibjs verifies a noble proof');
-    // and both still reject a bad one, so the cross-checks above are not vacuous
-    const tampered = cloneProof(fromNb.proof);
-    tampered.bits[0].zA0 = fAdd(tampered.bits[0].zA0, 1n);
-    assert.equal(cg.verifyCrossGroup(tampered, fromNb.c, fromNb.sMs), false,
-      'circomlibjs rejects a tampered noble proof');
-    await cg.init('noble');
-    assert.equal(cg.verifyCrossGroup(tampered, fromNb.c, fromNb.sMs), false,
-      'noble rejects it too');
-    ok('each backend verifies the other\'s proofs and rejects the same tampering');
-
-    // (c) the port cannot have changed proof size — that is what makes the size
-    //     result in the paper purely protocol, independent of this whole question
-    assert.equal(fromCj.proof.bits.length, fromNb.proof.bits.length, 'same bit count');
-    ok('both backends emit the same proof shape (size is unaffected by library choice)');
+    // A baseline proof's C_bj opens like the candidate's: the SNARK would accept either.
+    const h = honest(32);
+    assert.deepEqual(h.Cbj, jj.toPt(jj.commit(h.ms, h.r)), 'bits C_bj = ms·G_J + r·H_J');
+    assert.equal(jj.fromPt(h.Cbj).isTorsionFree(), true, 'C_bj is in the prime-order subgroup');
+    const tampered = cloneProof(h.proof);
+    tampered.bits[0].zB0 = cL(tampered.bits[0].zB0 + 1n);
+    assert.equal(cg.verifyCrossGroup(tampered, h.c, h.sMs), false, 'a tampered Jubjub response is rejected');
+    ok('a baseline proof commits ms on Jubjub exactly as the circuit opens it; Jubjub-side tampering rejected');
   }
 
   console.log(`\n✅ ALL ${passed} CHECKS PASSED\n`);

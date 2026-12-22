@@ -1,0 +1,12 @@
+
+=== Poseidon / BLS12-381: pinned, reproducible constants ===
+  ✓ both generated files have the pinned SHA-256
+  ✓ gen-poseidon-constants.mjs --check regenerates both files byte-for-byte (reference digests t=2..17, BN254 control)
+  ✓ field q, widths t = 2..17, R_F = 8, R_P = circomlib table; every constant canonical in F_q
+  ✓ authors' x5_255_3 vector: perm([0,1,2]) matches all 3 outputs
+  ✓ authors' x5_255_5 vector: perm([0,1,2,3,4]) matches all 5 outputs
+  ✓ Poseidon([1,2]) = 0x28ce1942…2a78a, Poseidon([1,2,3]), Poseidon([0,0,0]) over q (prototype KATs)
+  ✓ differs from the BN254 value 0x115cc0f5…189a (the old field is really gone)
+  ✓ PoseidonHash / poseidonHash: the KATs, 1..16 inputs against the reference, input reduction, 252-bit nullifier
+
+8 passed

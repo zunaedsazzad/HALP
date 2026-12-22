@@ -1,0 +1,56 @@
+==================================================================================================
+ HALP OPTION 1 — END-TO-END MEASURED PATH (Legs A + B + C)
+ node v22.22.1 · 12th Gen Intel(R) Core(TM) i5-1235U · 12 cores · 15.3 GiB
+ runs=1  Leg C: bounded t=128 lc=16 ls=106 R=8
+==================================================================================================
+
+ VK_SHA256 pinned: 68512d2fbc7f3a1d… (zkey and vk match); proving key well-formed (δ1, δ2)
+
+  run 1/1: proveAC=105 ms  snark=929 ms  verifyAC=111 ms
+
+  running negative tests (mix-and-match must be rejected)...
+ERROR:  4 Error in template Num2Bits_147 line: 38
+Error in template JubjubPedersenCommitment_161 line: 246
+Error in template HalpAuth_168 line: 350
+
+    ✓ spliceLegC
+    ✓ spliceLegA
+    ✓ foreignCbjRejected
+    ✓ publicValueTamper
+    ✓ foreignPublicSignalsRejected
+    ✓ wrongDomainRejected
+    ✓ forgedDomainSnarkRejected
+    ✓ forgedDomainTranscriptRejected
+    ✓ replayUnderNewChallengeRejected
+    ✓ wrongRegistryRootRejected
+    ✓ purposeMismatchRejected
+    ✓ wrongIssuerKeyRejected
+    ✓ unpinnedKeysRefused
+    ✓ malformedZkeyRefused
+    ✓ aliasKeepsSameCbj
+    ✓ aliasYieldsNewNullifier
+    ✓ circuitRejectsAliasedMs
+
+ PROVER
+  Leg A + Leg C (proveAuth)            mean=     105.1 ms  std=     0.0  p50=     105.1
+    of which: witness gen (Leg B)      mean=      57.7 ms  std=     0.0  p50=      57.7
+  Leg B Groth16 prove                  mean=     871.3 ms  std=     0.0  p50=     871.3
+  TOTAL prover                         mean=    1034.1 ms
+
+ VERIFIER
+  Legs A + C (verifyLogin)             mean=     111.2 ms  std=     0.0  p50=     111.2
+  Leg B groth16.verify                 mean=      12.8 ms  std=     0.0  p50=      12.8
+  TOTAL verifier                       mean=     124.1 ms
+
+ ISSUANCE (one-time, off the auth path)
+  blind issue + unblind                mean=     121.6 ms  std=     0.0  p50=     121.6
+
+ PROOF SIZE (canonical encoding)
+   Leg A  BBS+ hidden-ms proof   : 656 B
+   Leg B  Groth16 + publicSignals: 1,695 B
+   Leg C  cross-group equality   : 1,568 B  (1.5 KiB)
+   TOTAL envelope                : 3,919 B
+   (Leg C as currently JSON-serialized: 7.3 KiB)
+
+  → wallet-sdk//tmp/claude-1000/s/467313775784/scratchpad/e2e-check/bench-results.json written
+==================================================================================================

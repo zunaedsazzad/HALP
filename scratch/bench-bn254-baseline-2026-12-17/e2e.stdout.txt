@@ -1,0 +1,56 @@
+==================================================================================================
+ HALP OPTION 1 — END-TO-END MEASURED PATH (Legs A + B + C)
+ node v22.22.1 · 12th Gen Intel(R) Core(TM) i5-1235U · 12 cores · 15.3 GiB
+ runs=5  Leg C: bounded t=128 lc=16 ls=105 R=8
+==================================================================================================
+
+ VK_SHA256 pinned: 8ae640daebede663… (zkey and vk match); proving key well-formed (δ1, δ2)
+
+  run 1/5: proveAC=107 ms  snark=684 ms  verifyAC=113 ms
+  run 2/5: proveAC=110 ms  snark=683 ms  verifyAC=115 ms
+  run 3/5: proveAC=106 ms  snark=642 ms  verifyAC=92 ms
+  run 4/5: proveAC=116 ms  snark=694 ms  verifyAC=105 ms
+  run 5/5: proveAC=105 ms  snark=650 ms  verifyAC=96 ms
+
+  running negative tests (mix-and-match must be rejected)...
+    ✓ spliceLegC
+    ✓ spliceLegA
+    ✓ foreignCbjRejected
+    ✓ publicValueTamper
+    ✓ foreignPublicSignalsRejected
+    ✓ wrongDomainRejected
+    ✓ forgedDomainSnarkRejected
+    ✓ forgedDomainTranscriptRejected
+    ✓ replayUnderNewChallengeRejected
+    ✓ wrongRegistryRootRejected
+    ✓ purposeMismatchRejected
+    ✓ wrongIssuerKeyRejected
+    ✓ unpinnedKeysRefused
+    ✓ malformedZkeyRefused
+    ✓ aliasKeepsSameCbj
+    ✓ aliasYieldsNewNullifier
+    ✓ circuitRejectsAliasedMs
+
+ PROVER
+  Leg A + Leg C (proveAuth)            mean=     109.1 ms  std=     4.3  p50=     107.3
+    of which: witness gen (Leg B)      mean=      55.8 ms  std=     0.7  p50=      55.4
+  Leg B Groth16 prove                  mean=     615.0 ms  std=    22.9  p50=     627.3
+  TOTAL prover                         mean=     779.9 ms
+
+ VERIFIER
+  Legs A + C (verifyLogin)             mean=     104.1 ms  std=    10.2  p50=     104.6
+  Leg B groth16.verify                 mean=      11.1 ms  std=     1.2  p50=      11.7
+  TOTAL verifier                       mean=     115.3 ms
+
+ ISSUANCE (one-time, off the auth path)
+  blind issue + unblind                mean=     127.0 ms  std=     4.3  p50=     126.5
+
+ PROOF SIZE (canonical encoding)
+   Leg A  BBS+ hidden-ms proof   : 656 B
+   Leg B  Groth16 + publicSignals: 1,384 B
+   Leg C  cross-group equality   : 1,568 B  (1.5 KiB)
+   TOTAL envelope                : 3,608 B
+   (Leg C as currently JSON-serialized: 7.3 KiB)
+
+  → wallet-sdk//home/zunaed/Desktop/research/Halp_system/.claude/worktrees/sweet-lehmann-e42536/scratch/bench-bn254-baseline-2026-12-17/bench-results.json written
+==================================================================================================

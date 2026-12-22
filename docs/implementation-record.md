@@ -1,6 +1,7 @@
 # HALP: what is implemented and tested (record for the paper)
 
-Date: 2026-12-09. Repository: commit `f869553` plus uncommitted work (§1).
+Date: 2026-12-09. Repository: commit `f869553` plus uncommitted work (§1). Updated 2026-12-17 on top of
+`d525cba`: Leg B moved to BLS12-381 (§13).
 
 This file lists the work done so far: what each piece does, where it is, how it is tested, and the measured
 numbers. It is written so that the paper can be drafted from it. Each number names its source file.
@@ -28,6 +29,7 @@ Contents:
 10. What the paper can say now, and what it cannot
 11. Open items
 12. Where things are
+13. Leg B on BLS12-381 (2026-12-17)
 
 ---
 
@@ -45,6 +47,8 @@ Contents:
 | PQ Phase 2: CFRG BBS -15 and Blind BBS -05 cores, with test vectors | **uncommitted**, 2026-12-09 | §6 |
 | PQ Phase 3: CFRG per-verifier pseudonyms -05 (the baseline), with test vectors | **uncommitted**, 2026-12-09 | §7 |
 | PQ Phases 4–11 (crossover benchmark, CFRG issuance and Leg A, hiding proof, BBS+ removal, ceremony, HTTP, final numbers) | not started | `pq-migration-plan.md` §2 |
+| Leg B curve study (BN254 → BLS12-381) | committed (`d525cba`) | `docs/leg-b-curve-migration.md` |
+| **Leg B on BLS12-381**: circuit, Poseidon, Jubjub, Leg C, services, dev-only key, benches, docs (**new circuit build and new dev zkey**) | **uncommitted**, 2026-12-17 | §13 |
 
 The full suite passes on the current tree (2026-12-09, after Phase 3): 29 test files with 329 checks, `e2e-halp.mjs` with
 17 rejection cases, and `tsc` for the four services (§8). The circuit and the zkey are unchanged since `1d08511`.
@@ -73,18 +77,20 @@ The transcript contains:
 - `P`, `Nf` and the session nonce.
 
 The Fiat–Shamir challenge is `SHA-256(transcript) mod ℓ_bj`. The SNARK's public `challenge` is
-`SHA-256("HALP_SNARK_BIND_V1" ‖ transcript) mod p_BN254`.
+`SHA-256("HALP_SNARK_BIND_V1" ‖ transcript) mod p_BN254`. *Since the BLS12-381 port (§13):* mod ℓ_J and
+mod q.
 
 | Leg | What it proves | Size (bench configuration) |
 |---|---|---|
 | **A** (BBS+ proof, CDL16 style) | Possession of an issuer signature with `ms` hidden; its response `sMs` for `ms` is shared with Leg C (link ①) | 656 B |
-| **B** (Groth16 on BN254, circuit `HalpAuth(20, 129)`) | `C_bj` opens to `ms` with `Num2Bits(129)`; `Nf = low252(Poseidon(ms, domainHash))`; `P = Poseidon(ms, nonce, domainHash)`; `Nf` is not in the domain's 20-level indexed Merkle tree of bans | ≈ 1,385 B as snarkjs JSON with the 8 public signals |
-| **C** (bounded-response cross-group equality, `crossgroup-bounded.ts`) | `P_bls = ms·G + τ·H` on BLS12-381 G1 and `C_bj = ms·G + ρ·H` on Baby JubJub commit to the **same integer** `ms`; R = 8 repetitions | 1,568 B (1,552 B before Phase 1) |
+| **B** (Groth16 on BN254, circuit `HalpAuth(20, 129)`; on BLS12-381 since 2026-12-17, §13) | `C_bj` opens to `ms` with `Num2Bits(129)`; `Nf = low252(Poseidon(ms, domainHash))`; `P = Poseidon(ms, nonce, domainHash)`; `Nf` is not in the domain's 20-level indexed Merkle tree of bans | ≈ 1,385 B as snarkjs JSON with the 8 public signals (1,695 B on BLS12-381) |
+| **C** (bounded-response cross-group equality, `crossgroup-bounded.ts`) | `P_bls = ms·G + τ·H` on BLS12-381 G1 and `C_bj = ms·G + ρ·H` on Baby JubJub (Jubjub since §13) commit to the **same integer** `ms`; R = 8 repetitions | 1,568 B (1,552 B before Phase 1) |
 
 Circuit facts:
 
-- 19,879 constraints: 13,159 non-linear and 6,720 linear (`pq-feasibility-report.md` §5).
-- Hermez powers of tau, 2^16.
+- 19,879 constraints: 13,159 non-linear and 6,720 linear (`pq-feasibility-report.md` §5). On BLS12-381:
+  19,837 (13,125 + 6,712), §13.
+- Hermez powers of tau, 2^16. On BLS12-381: a dev-only ptau of our own, 2^15 (§13.2).
 - Public signals, in order: `[pseudonym, nullifier, commitmentX, commitmentY, registryRoot, challenge,
   domainHash, sessionNonce]`.
 
@@ -186,12 +192,12 @@ The claim holds under four conditions:
 
 1. **Per target.** Finding *any one* of T holders in a domain costs ≈ √(2^128/T); for T = 2^30 that is ≈ 2^49.
 2. **Statistical terms.** Leg C leaks at most 8·2^-105 = 2^-102 per login, so Q·2^-102 over Q logins
-   (it was Q·2^-85 at λs = 88). Random scalars are 48 bytes reduced mod q, so "perfect" means ≈ 2^-128.
+   (it was Q·2^-85 at λs = 88; 8·2^-106 = 2^-103 at λs = 106 since §13). Random scalars are 48 bytes reduced mod q, so "perfect" means ≈ 2^-128.
 3. **Well-formed proving key.** Groth16 hides the witness for any CRS with δ ≠ 0, whoever ran the setup. The
    e2e prover checks this (Phase 1b), and the Stage 6 SDK prover must do the same. The ceremony is about
    soundness, not privacy.
-4. **Poseidon.** There is no published quantum analysis of circomlib BN254 Poseidon as a PRF; Grover is
-   assumed to be the best attack.
+4. **Poseidon.** There is no published quantum analysis of circomlib BN254 Poseidon as a PRF (since §13:
+   Poseidon over the BLS12-381 scalar field; the same holds); Grover is assumed to be the best attack.
 
 **Not claimed:**
 
@@ -723,7 +729,9 @@ How to read it:
 - The Groth16 JSON size varies by a few bytes with the values.
 - Shares after Phase 1 (`tables.log`): Legs A + C are 14.2% of the prover total and 90.3% of the verifier
   total; Leg C is 43.5% of the envelope.
-- **Report the after-Phase-1 column** as the current system.
+- **Report the after-Phase-1 column** as the current system. *Since 2026-12-17 the current system is the
+  BLS12-381 port:* its numbers, next to a BN254 rerun from the same day, are in §13.3 (a column added here
+  would compare runs eight days apart).
 
 The verifier-only bench (`bench-verifier-results.json`; Groth16 n = 50, Legs A + C n = 20):
 
@@ -818,17 +826,34 @@ CSVs.
 - **Nothing above is committed** except what §1 marks as committed. Commits happen only when you ask.
 - Plan Phases 4–11 are not started (`docs/pq-migration-plan.md` §2).
 - Stage 6 HTTP login is not wired. When it is:
-  - the SDK prover must call `assertZkeyPinned` and `assertZkeyWellFormed`, as `e2e-halp.mjs` does;
+  - the SDK prover must prove through `openPinnedProver` (pin, δ check and a self-check of every proof,
+    G-15, §14), as `e2e-halp.mjs` does;
   - wallet-service `/authenticate` must derive the domain with `loginDomain` (G-12).
 - R-2 option 2 (identity-bound `ms`) is a spec, not code.
 - The CFRG modules support SHA-256 only, are not exported from `index.ts`, and are not benchmarked.
 - Only the Blind BBS SHA-256 fixtures were fetched. The -15 and per-verifier fixtures were not.
 - The Phase 1 numbers are in `scratch/bench-phase1-2026-12-09/`. `paper/halp-eval-tables.tex` and
   `eval_figures/` were not regenerated; that needs your OK.
+- Since the BLS12-381 port (§13): the key is dev-only until the R-3 / Phase 9 ceremony, which now includes
+  a phase 1 of our own; the paper's tables and prose still describe BN254 and Baby JubJub (§13.6 lists the
+  statements); `registry-service/package.json` still lists circomlibjs and ffjavascript, which nothing
+  there imports any more.
 
 ---
 
 ## 12. Where things are
+
+Since 2026-12-17 (§13) also:
+
+| What | Path |
+|---|---|
+| Jubjub (replaces Baby JubJub) | `wallet-sdk/src/jubjub-noble.ts` |
+| Poseidon over q and its constants | `wallet-sdk/src/poseidon-hash.ts`, `wallet-sdk/src/poseidon-constants-bls12381.ts`, generator `circuits/scripts/gen-poseidon-constants.mjs` |
+| circomlib for BLS12-381 | `circuits/vendor/circomlib-bls12381/` (fork of 2.0.5, `circomlib-2.0.5.diff`) |
+| Dev-only setup and its record | `circuits/scripts/trusted-setup.js`, `circuits/build/setup-provenance.json` (copied next to the keys) |
+| Poseidon reference vectors | `wallet-sdk/test/vectors/hadeshash-208b5a16/` |
+| Tests added by the port | `wallet-sdk/test/groth16-bls12381.test.mjs`, `jubjub-noble.test.ts`, `poseidon-bls12381.test.mjs`, `circomlib-bls12381.test.mjs` (§13.5) |
+| Benchmark outputs and logs | `scratch/bench-bn254-baseline-2026-12-17/`, `scratch/bench-bls12381-2026-12-17/` (setup, export and suite logs in its `logs/`) |
 
 | What | Path |
 |---|---|
@@ -844,3 +869,279 @@ CSVs.
 | Benchmark outputs | `scratch/bench-baseline-2026-12-09/`, `scratch/bench-phase1-2026-12-09/` |
 | Claim, plan, analysis | `docs/pq-claim.md`, `docs/pq-migration-plan.md`, `docs/pq-feasibility-report.md` |
 | Security fixes | `docs/defect-remediation-plan.md`, `HALP_SYSTEM_OVERVIEW.md` |
+
+---
+
+## 13. Leg B on BLS12-381 (implemented and tested, 2026-12-17)
+
+**Why.** On 2026-12-06 the Ethereum Foundation advised treating BN254 as insecure. The study, its options
+and the prototype are in `docs/leg-b-curve-migration.md` (committed in `d525cba`). This section records the
+port itself, done in the study's order: §3 circuit, §4 TypeScript, §5 Leg C, §6 setup, §9 docs.
+
+**Status.** Uncommitted. The key in `circuits/build/` is a **dev-only** single-party key; the R-3 / Phase 9
+ceremony was not run. LegoGroth16 (study §8) is out of scope. `paper/` is unchanged (§13.6).
+
+### 13.1 What changed
+
+| Part | Before (BN254) | After (BLS12-381) | Where |
+|---|---|---|---|
+| SNARK field | p ≈ 2^253.6 | q = `0x73eda753…00000001` ≈ 2^254.86 | `circuits/build-circuit.sh`, `build-circuit.ps1`, `circuits/package.json` (`--prime bls12381`, no `-l node_modules`) |
+| Poseidon | circomlib / circomlibjs, BN254 constants | the reference generator's constants over q for t = 2..17 (`x5_255_3`, `x5_255_5` are the published instances); one generator writes the circom file and the TS file, whose SHA-256 a test pins | `circuits/scripts/gen-poseidon-constants.mjs`, `wallet-sdk/src/poseidon-constants-bls12381.ts`, `wallet-sdk/src/poseidon-hash.ts` (noble Poseidon, circomlib convention) |
+| circomlib | stock 2.0.5 from `node_modules` | vendored fork with the study's diff: Poseidon constants over q; 255-bit `Num2Bits_strict`, `AliasCheck`, `Bits2Num_strict`; `CompConstant` over q; Jubjub `BabyAdd`, `BabyCheck` | `circuits/vendor/circomlib-bls12381/` (`circomlib-2.0.5.diff`, `README.md`, `COPYING`) |
+| Embedded curve of `C_bj` | Baby JubJub, ℓ_bj ≈ 2^250.60; `H_jub` not reproducible | Jubjub, ℓ_J ≈ 2^251.86; `G_J`, `H_J` = Zcash GroupHash of "G", "H" (personalization `HALP_PC_`), recomputed at load | `wallet-sdk/src/jubjub-noble.ts` (replaces `babyjub-noble.ts`); the circuit's `BASE_G`, `BASE_H` |
+| Circuit | 19,879 constraints; blinding factor `Num2Bits(253)`; 254-bit `Num2Bits_strict` on the nullifier hash | **19,837** (13,125 non-linear + 6,712 linear), 19,856 wires, same statement, `HalpAuth(20, 129)`; blinding factor `Num2Bits(252)` (ℓ_J < 2^252); 255-bit `Num2Bits_strict` (the stock 254-bit one rejects 2^254/q ≈ 55% of honest users: every hash ≥ 2^254, ≈ 45%, and through its AliasCheck constant those in (q − 1 − 2^254, 2^254), ≈ 10%) | `circuits/halp-auth.circom`, `circuits/build/` |
+| Leg C | `L_BITS = 250`; λs = 105 / 113 / 120 | `L_BITS = 251`; λs = 106 / 114 / 121 (sizes unchanged: 1,568 / 2,976 / 22,688 B); the circuit-bound condition caps λc at 122; transcript label `HALP_CROSSGROUP_V3`; the global challenge is reduced mod ℓ_J | `wallet-sdk/src/crossgroup-bounded.ts` |
+| Bits baseline | noble and circomlibjs backends | noble only (circomlibjs has no Jubjub); `NBITS = 250` kept so the OR-proof count matches the earlier baseline; protocol and `HALP_CROSSGROUP_V1` transcript unchanged | `wallet-sdk/src/crossgroup-eq-bits.ts` |
+| Verifier challenges | uniform below p (254-bit mask) | uniform below q (255-bit mask, rejection sampling; acceptance ≈ q/2^255 ≈ 0.91) | `verifier-service/src/services/challenge-manager.ts` |
+| Registry tree | circomlibjs Poseidon | `PoseidonHash` from wallet-sdk; the empty-leaf and zero hashes are recomputed, so a registry starts fresh; replaying a pre-port log fails with that hint | `registry-service/src/services/indexed-merkle-tree.ts`, `domain-registry.ts` |
+| VK pin, CRS check | bn128 zkey header (n8q = 32), bn128 pairing | refuses any zkey that is not over BLS12-381 (n8q = 48, q = BLS12-381 Fp); the δ check uses the BLS12-381 pairing | `wallet-sdk/src/vk-pin.ts` |
+| Setup | Hermez BN254 ptau + one phase-2 contribution | single-party **dev-only** BLS12-381 ptau (power 15) + one phase-2 contribution, every contribution named "HALP DEV-ONLY …"; `setup-provenance.json` (`devOnly: true`, hashes) | `circuits/scripts/trusted-setup.js` |
+| Export | copies keys after `verifyBuild` | also refuses a non-BLS12-381 vk; reads the dev ptau (or `PTAU=`); copies `setup-provenance.json` next to the keys | `circuits/scripts/export-keys.js` |
+| Harness and benches | circomlibjs Poseidon and babyjub inline | `PoseidonHash` and `jubjub-noble`; the e2e reads the constraint count from the r1cs and the curve from the vk | `wallet-sdk/e2e-halp.mjs`, `bench-pic.js`, `bench-verifier.mjs`, `bench-emit-csv.mjs`; `gen-paper-tables.mjs` (two curve labels follow the data; prose unchanged) |
+| Other | `randomScalar` 32 B; security comment ~126 bits | `randomScalar` 48 B mod q; "~117–120-bit security by current estimates" for BLS12-381 | `wallet-sdk/src/crypto-utils.ts` |
+
+### 13.2 The dev key
+
+Sources: `circuits/build/setup-provenance.json` (copied to `scratch/bench-bls12381-2026-12-17/logs/`, with the setup, export and test logs).
+
+- Phase 1: `pot_bls12381_dev-only.ptau`, power 15, one contribution and a beacon, both named DEV-ONLY;
+  sha256 `158d8593…c0c7bf`.
+- Phase 2: one contribution, named DEV-ONLY; `halp-auth_final.zkey` sha256 `6ced9765…03d7fa`.
+- `snarkjs zKey.verifyFromR1cs` passed in the setup and again in `export-keys.js`.
+- **`VK_SHA256 = 68512d2fbc7f3a1d3328b45508ae4fb25ec55c9fd92ae9d105d9f1754c0a718c`**, in
+  `wallet-sdk/circuits/` and `verifier-service/circuits/verification_key.sha256` (tracked) and in
+  `circuits/build/` (ignored). The BN254 pin was `8ae640da…f5ff3c3`.
+- The whole setup took 5 min 49 s on the machine of §9.1 (`logs/trusted-setup.txt`). Its first run made the same
+  kind of key but crashed while writing the provenance (snarkjs's `package.json` is not in its `exports`);
+  the fix is in `trusted-setup.js` and the key in use comes from the second, complete run
+  (`logs/trusted-setup.first-run-crashed-after-verify.txt`).
+- Proving key size: 10,038,181 B (BN254, `git cat-file -s HEAD:circuits/build/halp-auth_final.zkey`) →
+  14,245,898 B (BLS12-381). The prepared ptau is 56,627,305 B and stays untracked (`circuits/build/` is
+  ignored).
+
+### 13.3 Measured: BN254 against BLS12-381, same day, same machine
+
+Both columns were run on 2026-12-17 with the same runner, one bench after another, with nothing else from
+this session running (§9.1 hardware). The 1-minute load at the start was 1.30 and 1.35 (`run-info.txt`); before the
+BLS12-381 run the 5-minute load was 4.87, left from the key setup and the key tests that had just finished.
+Its spreads are no wider than the BN254 run's (Groth16 prove sd 18.5 against 22.9 ms). The BN254 column is the tree at
+`d525cba` before the port; the BLS12-381 column is the ported tree with the dev key. Sources:
+`scratch/bench-bn254-baseline-2026-12-17/` (A) and `scratch/bench-bls12381-2026-12-17/` (B).
+
+**Composed login, `e2e-halp.mjs`, `RUNS=5`** (mean ± sd, ms; file `bench-results.json` in A and B):
+
+| | BN254 | BLS12-381 | Ratio |
+|---|---|---|---|
+| Constraints | 19,879 | 19,837 | ×1.00 |
+| Leg B witness generation | 55.8 ± 0.7 | 62.1 ± 3.6 | ×1.11 |
+| **Leg B Groth16 prove** | **615.0 ± 22.9** | **878.3 ± 18.5** | **×1.43** |
+| Legs A + C prove | 109.1 ± 4.3 | 106.5 ± 1.6 | ×0.98 |
+| **Prover total** | **779.9** | **1,046.8** | **×1.34** |
+| **Leg B `groth16.verify`** | **11.1 ± 1.2** | **11.9 ± 0.8** | ×1.07 |
+| Legs A + C verify | 104.1 ± 10.2 | 100.0 ± 6.1 | ×0.96 |
+| **Verifier total** | **115.3** | **111.8** | ×0.97 |
+| Issuance (one-time) | 127.0 ± 4.3 | 126.0 ± 2.9 | ×0.99 |
+| **Leg B proof + public signals (snarkjs JSON)** | **1,384 B** | **1,695 B** | +311 B |
+| Leg A / Leg C (canonical) | 656 / 1,568 B | 656 / 1,568 B | — |
+| **Envelope** | **3,608 B** | **3,919 B** | +311 B |
+| Rejection cases | 17 / 17 | 17 / 17 | — |
+
+Proof size on the wire, computed from the encodings (not measured): a compressed Groth16 proof is
+2 G1 + 1 G2 = 128 B on BN254 and 192 B on BLS12-381; the 8 public signals are 32 B each on both
+(q < 2^255). So 384 B → 448 B in binary, against the snarkjs JSON (decimal strings) of 1,384 → 1,695 B above.
+
+**Verifier alone, `bench-verifier.mjs`** (one valid login verified repeatedly; `bench-verifier-results.json`,
+`bench-verifier.stdout.txt` in A and B):
+
+| | BN254 | BLS12-381 |
+|---|---|---|
+| **Groth16 verify, n = 50** | **9.41 ± 1.92 ms** | **9.23 ± 0.98 ms** |
+| `verifyAuth` (Legs A + C), n = 20 | 94.6 ± 6.2 ms | 84.9 ± 1.4 ms |
+| Total cryptographic verification | 104.0 ms | 94.2 ms |
+
+Groth16 verification costs the same on both curves (within one sd). Legs A and C do not change with the
+port; their difference is run-to-run variance (the BN254 run has the larger sd).
+
+**Leg B alone, `bench-emit-csv.mjs`** (witness + prove, fixed witness, n = 50; `data/snark_latency.csv`
+in A and B): 702.6 ± 75.8 ms → 951.8 ± 57.0 ms (×1.35).
+
+**Leg C, `bench-pic.js`** (n = 5 per point; `bench-pic.json` in A and B). Leg C moved from Baby JubJub to
+Jubjub; on the same noble arithmetic its cost is unchanged within noise:
+
+| Point | BN254 / Baby JubJub: prove, verify | BLS12-381 / Jubjub: prove, verify | Size |
+|---|---|---|---|
+| default `{128,16,105→106,8}` | 16.1 ± 0.8, 20.0 ± 1.0 ms | 16.4 ± 1.1, 20.9 ± 3.4 ms | 1,568 B |
+| balanced `{128,8,113→114,16}` | 28.3 ± 0.3, 30.8 ± 0.4 ms | 27.6 ± 0.3, 30.4 ± 0.4 ms | 2,976 B |
+| conservative `{128,1,120→121,128}` | 206.5 ± 7.2, 146.5 ± 7.0 ms | 201.4 ± 4.7, 143.5 ± 3.3 ms | 22,688 B |
+| bits, 250-bit, noble | 2,031 ± 85, 3,447 ± 98 ms | 1,961 ± 23, 3,359 ± 12 ms | 100,160 B |
+| bits, 250-bit, circomlibjs | 12,864, 13,963 ms | — (no Jubjub in circomlibjs) | 100,160 B |
+
+Protocol effect (bounded default against the noble bits baseline): 126× prove, 173× verify, 64× size on
+BN254 and 119×, 160×, 64× on BLS12-381 (`bench-pic.stdout.txt` in A and B); the two differ by the noise of
+n = 5.
+
+### 13.4 Decisions made while porting
+
+- **The registry starts fresh.** Its empty-leaf and zero hashes are Poseidon over q now, so a log written
+  before the port cannot be replayed. `domain-registry.ts` says so when a replay fails at the first
+  record, instead of only reporting a root mismatch.
+- **The bits baseline keeps `NBITS = 250`** (Jubjub would allow 251), so its OR-proof count and size
+  (100,160 B) match the earlier baseline. Its circomlibjs backend is gone; `init('circomlibjs')` throws and
+  names the BN254 file with its last measurement.
+- **Leg C's transcript label is now `HALP_CROSSGROUP_V3`.** The encoding of `C_bj` changed (Jubjub,
+  Zcash encoding), so a V2 transcript can never be confused with a V3 one.
+- **`export-keys.js` and `vk-pin.ts` refuse BN254 keys** (vk `curve` ≠ `bls12381`, zkey n8q ≠ 48), so a
+  stale key cannot be exported, pinned or proved with.
+- **`gen-paper-tables.mjs`:** only the Leg B curve label and the embedded-curve name in the Table VII
+  caption follow the data. The prose is unchanged (§13.6).
+- **Line endings.** Four files that are CRLF in the repository (`build-circuit.ps1`, `circuits/package.json`,
+  `trusted-setup.js`, `poseidon-hash.ts`) are kept CRLF.
+
+### 13.5 Tests
+
+Full suite on 2026-12-17, 17:49–17:56, after the benches, in the order of §8. It covers `npm run build` and `tsc -p tsconfig.test.json`,
+every `_tbuild/test/*.test.js` and `test/*.test.mjs`, then `tsc --noEmit` in verifier-, registry-, wallet- and
+issuer-service. **32 files, 359 checks (✓ lines, counted as in §8), none failed. The four services type-check
+with no output.** `e2e-halp.mjs` ran in the bench run (`RUNS=5`, 17 / 17 rejection cases, `e2e.stdout.txt` in B)
+and once before it (`logs/e2e-first-login-RUNS1.txt`). Logs: `scratch/bench-bls12381-2026-12-17/logs/suite/`.
+
+Against the inventory of §8 (329 checks in 29 files):
+
+| Test | §8 | Now | What changed |
+|---|---|---|---|
+| `babyjub-noble.test.ts` | 7 | — | removed with `babyjub-noble.ts` |
+| `jubjub-noble.test.ts` (new) | — | 8 | Jubjub's parameters; `G_J`, `H_J` from GroupHash, coordinates pinned; arithmetic against a naive affine implementation; Zcash encoding round trips; the order-2 point flagged; off-curve, overlong and non-canonical inputs refused |
+| `poseidon-bls12381.test.mjs` (new) | — | 8 | the two generated constant files are pinned and regenerate byte for byte; the authors' `x5_255_3` and `x5_255_5` vectors (`test/vectors/hadeshash-208b5a16/`, the file downloaded with your OK on 2026-12-13, copied unchanged, with `SOURCE.json`); known answers; differs from BN254; `PoseidonHash` against the reference |
+| `circomlib-bls12381.test.mjs` (new) | — | 4 | the fork's 255-bit `Num2Bits_strict`, `AliasCheck` and `CompConstant` over q (stock 2.0.5 compiles silently and rejects 105 of 200 random elements, ≈ 55% expected); Jubjub `BabyAdd`, `BabyCheck` |
+| `groth16-bls12381.test.mjs` (new) | — | 9 | the dev key (vk, pin, δ, n8q = 48, provenance labelled DEV-ONLY); proof points in the G1 and G2 subgroups; a user with hash ≥ 2^254 proves; each public signal + 1, the unmasked nullifier and nullifier + q rejected; two sessions do not mix |
+| `circuit-bounds.test.mjs` | 2 | 10 | rewritten for the BLS12-381 circuit: the build equals a fresh compile; vendored includes only; the generators; honest witnesses (11 of 20 with hash ≥ 2^254); both alias ranges; tampering, including a BN254-Poseidon pseudonym |
+| `crossgroup-eq-bits.test.ts` | 13 | 12 | Group 8 compared the circomlibjs and noble backends. It now checks the baseline's Jubjub commitments against `jubjub-noble` and the circuit, and that `init('circomlibjs')` is refused |
+| `export-keys-verify.test.mjs` | 5 | 6 | a BN254 (`bn128`) verification key is refused |
+| the other 25 files | 302 | 302 | same checks; 13 of these files were edited for the port (Jubjub, Poseidon over q, challenges below q, the BLS12-381 key), the other 12 are unchanged |
+| **Total** | **329** (29 files) | **359** (32 files) | |
+
+### 13.6 What needs your decision
+
+**Paper prose (not changed; needs your OK).** `paper/halp-eval-tables.tex` is generated by
+`wallet-sdk/gen-paper-tables.mjs`; the scratch copy from the BLS12-381 run is
+`scratch/bench-bls12381-2026-12-17/halp-eval-tables.tex`. Its tables are correct for BLS12-381, but this
+prose in the generator still describes BN254 and Baby JubJub:
+
+| Generator line | Says | On BLS12-381 |
+|---|---|---|
+| 221 (operating-points caption) | ℓ_bj; ceiling λs = 249 − t − λc | ℓ_J; 250 − t − λc |
+| 289 ("Why it is expensive") | Baby JubJub, ℓ_bj ≈ 2^250.60 | Jubjub, ℓ_J ≈ 2^251.86 |
+| 322, 333 ("Concretely") | no-wrap ≤ 250; λs ≤ 249 − t − λc | ≤ 251; λs ≤ 250 − t − λc |
+| 343 (rational witness) | a discrete log on Baby JubJub | on Jubjub |
+| 354 ("Why a 128-bit secret is free") | BLS12-381 gives roughly 126-bit security | published estimates: about 117–120 bits |
+| 363–373 ("A soundness gap") | both Baby JubJub generators; 2^253/ℓ_bj ≈ 5.3; removes 21,918 − CONSTRAINTS constraints | Jubjub; the 253-bit history is BN254's; the subtraction now mixes the BN254 pre-fix count with the BLS12-381 count |
+| 383 (LegoGroth16) | "an engineering migration off BN254 … future work" | the migration is done; LegoGroth16 is still future work |
+| `tab:pic-comparison` caption | describes an "as shipped (circomlibjs)" row | that row no longer exists on Jubjub |
+
+Also not regenerated without your OK: `paper/halp-eval-tables.tex` and `eval_figures/`.
+
+**Ceremony.** The dev key must not be deployed. The R-3 / Phase 9 ceremony now runs phase 1 too
+(`docs/defect-remediation-plan.md` §5); it needs your OK and the contributors you choose.
+
+### 13.7 Open items from the port
+
+Noticed while porting, not changed:
+
+- `registry-service/package.json` still lists circomlibjs and ffjavascript; nothing in `registry-service/src`
+  imports them since the port.
+- The tracked `circuits/build/halp-auth_1.zkey` (5.9 MB, the BN254 intermediate) and
+  `powersOfTau28_hez_final_16.ptau` (the Hermez LFS pointer) belong to the BN254 setup. Removing them from
+  the repository is your call.
+- `trusted-setup.js` names its phase-1 intermediates `circuits/build/pot_0.ptau`, … and deletes them at the
+  end, which deletes the tracked empty `pot_0.ptau`. The behaviour predates the port; the file was restored
+  from HEAD after the run.
+- `verifier-service/src/services/snark-verifier.ts`: for a proof passed as a non-JSON string, `parseProof` (a demo
+  stub, not changed) cuts 64-hex-digit coordinates; a BLS12-381 coordinate has 96, so such a proof is rejected.
+  Nothing passes one: the routes verify through the SDK with `getVerificationKey()`, and the vk-pin test passes
+  proof objects.
+- `wallet-sdk/test/investigation/phase1-defects.mjs` loads the deleted `dist/babyjub-noble.js`. It is the
+  historical script of commit `1d08511` and was left as it is.
+- The commit will carry the dev key: `halp-auth_final.zkey` grows from 10.0 MB to 14.2 MB, and `circuits/build/`
+  and `wallet-sdk/circuits/` each track a copy.
+
+---
+
+## 14. G-14 and G-15: two defects from the full review (fixed and tested, 2026-12-23)
+
+Found in a read-only review of the whole system on 2026-12-23, each first shown with a working attack,
+then fixed the same day on the BLS12-381 port (this worktree, uncommitted). `main` (BN254) still has
+G-14; it never had the G-15 prover. Rows: `HALP_SYSTEM_OVERVIEW.md` §8. Source of every number below:
+`scratch/fix-g14-g15-2026-12-23/`.
+
+### 14.1 G-14: non-membership through an empty registry slot
+
+- **Defect.** `NonMembershipProof` accepts a low leaf (low = 0, next = 0, idx = 0) as "end of the list"
+  for any nullifier > 0. The registry filled every unused slot with `Poseidon3(0,0,0)`, the hash of exactly
+  that leaf. A banned holder used the first unused slot, its siblings and that leaf, and got a Groth16
+  proof that **verified** against the current root (real registry tree, dev key). Only the verifier's
+  registry lookup (`auth-checks.ts`, step 6) refused the login. So the SNARK did not enforce revocation,
+  and the paper could not say it did.
+- **Fix.** `registry-service/src/services/indexed-merkle-tree.ts`: every empty node, leaf or subtree, is
+  the field element 0 (`EMPTY_NODE`). An empty slot would need a Poseidon3 preimage of 0. The real head
+  leaf (0, next, idx) at index 0 is a stored leaf and is unaffected. No circuit or key change.
+- **Side effects.** The empty-tree root is now the all-zero-sibling root that `e2e-halp.mjs` and the circuit
+  tests compute, so those runs now prove against the registry's real empty root. Every root changed, so an
+  audit log written before the fix cannot be replayed: `DomainRegistry.open` refuses it (message updated),
+  as it already did for BN254 logs.
+- **Test.** `wallet-sdk/test/registry-empty-slot.test.mjs` (6 checks): empty-tree root and `DomainRegistry`
+  agree with the zero-sibling root; empty slots and subtrees are 0; an honest un-banned proof verifies; the
+  registry refuses a witness for the banned nullifier; the (0,0,0) leaf at unused slots 4, 5, 11 and
+  2^20 − 1 is rejected by the circuit; **positive control:** under the old encoding of the same leaves the
+  forged proof verifies. The review's PoC, rerun against the fixed registry, now fails at
+  `halp-auth.circom:363` (`nonMembership.root === registryRoot`; `old-poc-empty-leaf-after-fix.txt`).
+
+### 14.2 G-15: a proving key that passes both key checks but tags `ms`
+
+- **Defect.** `assertZkeyPinned` covers the verification key and `assertZkeyWellFormed` covers δ1 and δ2.
+  Neither covers the proving key's query sections. Replacing the L entry of `masterSecret` (wire 9, entry 0
+  of zkey section 8) by another valid point keeps the vk and δ, so both checks pass. Every proof then has
+  C' = C + ms·E: it fails `groth16.verify`, but
+  T = e(C', δ2)·e(α1, β2)·e(vk_x, γ2) / e(A, B) = e(E, δ2)^ms is a static tag from public data. In the
+  PoC, one holder had the same T at `bank.example` and `shop.example`, and a second holder a different one.
+  Whoever supplies a wallet's zkey could link all its logins, with no assumption broken.
+  `docs/pq-claim.md` condition 3 said δ ≠ 0 was enough; it is corrected.
+- **Why the fix is complete.** If a proof verifies under the pinned vk, C is fixed by A, B and the public
+  inputs; A and B are uniform when δ1, δ2 are well-formed. So a proof that verifies carries nothing about
+  the witness, whatever the rest of the proving key holds.
+- **Fix.** `wallet-sdk/src/vk-pin.ts`: `openPinnedProver(zkey, pin)` exports the zkey's vk, checks it
+  against the pin and checks δ once; `prove(witness)` runs `groth16.prove`, then `groth16.verify` under
+  that vk, and throws `VkPinError` without returning the proof if it fails. The module comment that said
+  δ alone made privacy setup-independent is rewritten. `e2e-halp.mjs` proves through it and adds the
+  rejection case `taggingZkeyRefused` (18 cases now). `gen-paper-tables.mjs` counts the self-check as
+  prover time (result files without it count 0).
+- **Test.** `wallet-sdk/test/zkey-query-tamper.test.mjs` (4 checks): keys with a tampered L or H section
+  pass both key checks; positive control without the self-check (raw snarkjs): proofs fail verification
+  and T links holder A across two domains and separates holder B, while the honest key gives T = 1;
+  `openPinnedProver` refuses both tampered keys and returns no proof; the honest key's proof is returned
+  and verifies.
+- **Still open.** The Stage 6 wallet prover must prove through `openPinnedProver` (§11). The benchmark
+  harnesses (`bench-emit-csv.mjs`, `bench-verifier.mjs`) still call `groth16.prove` directly: they measure
+  the primitive and send nothing.
+
+### 14.3 Measured cost (`RUNS=5`, n = 5, same machine as §9.1)
+
+| | mean ± sd |
+|---|---|
+| Leg B self-check (`groth16.verify` in the prover) | **12.7 ± 2.2 ms** |
+| Leg B Groth16 prove | 903.0 ± 38.1 ms |
+| Leg B witness | 57.7 ± 1.1 ms |
+| Legs A + C prove | 104.5 ± 0.6 ms |
+| **Prover total** (with the self-check) | **1,077.9 ms** |
+| Verifier total | 101.1 ms |
+| Envelope | 3,919 B (unchanged) |
+
+The self-check adds about 1.2% to the prover. Compared with the 2026-12-17 run (§13.3: 1,046.8 ms, 111.8 ms)
+this is a different day, so the other differences are run-to-run noise, not an effect of the fixes. The
+regenerated tables (`halp-eval-tables.tex` in the same folder) were not copied to `paper/`.
+
+### 14.4 Tests
+
+Full suite on 2026-12-23 after both fixes: `npm run build`, `tsc -p tsconfig.test.json`, every compiled
+`test/*.test.ts` and every `test/*.test.mjs`, then `tsc --noEmit` in the four services. **34 files, 369 checks,
+none failed; the four services type-check.** `e2e-halp.mjs` `RUNS=5`: 18 / 18 rejection cases. Against §13.5
+(359 checks in 32 files): the two new files add 6 + 4 checks; no other file changed its count.

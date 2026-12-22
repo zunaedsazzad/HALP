@@ -7,20 +7,21 @@
  *                                    (baseline — this is what the general construction
  *                                    costs when ms is not bounded)
  *
- * The bits baseline is measured under BOTH arithmetic backends, because a baseline
- * running circomlibjs against a candidate running @noble/curves would fold library
- * choice into the reported protocol speedup:
+ * The bits baseline runs on the same arithmetic as the candidate (@noble/curves), so the
+ * ratio is protocol only:
  *
- *   bits/<n>/noble        the controlled comparison — same arithmetic as the candidate.
- *                         THIS is the baseline the headline ratio must use.
- *   bits/<n>/circomlibjs  what HALP actually shipped and what the audit measured.
- *                         Reported separately, as a library-choice observation.
+ *   bits/<n>/noble        the controlled comparison — THIS is the baseline the headline
+ *                         ratio must use.
+ *
+ * Since the 2026-12 port the embedded curve is Jubjub (BLS12-381 scalar field). Until then a
+ * second row, bits/<n>/circomlibjs, measured what HALP originally shipped (circomlibjs Baby
+ * JubJub over BN254); circomlibjs has no Jubjub, so that row is gone. Its last measurement is
+ * in scratch/bench-bn254-baseline-2026-12-17/bench-pic.json.
  *
  * Run:  cd wallet-sdk && node bench-pic.js
  *       REPS=10 node bench-pic.js
  *       BITS_LIST=128,250 node bench-pic.js        # baseline widths to sweep
  *       BITS_LIST= node bench-pic.js               # bounded points only (fast)
- *       BITS_BACKEND=noble node bench-pic.js       # skip the slow circomlibjs run
  */
 const path = require('path');
 const DIST = path.resolve(__dirname, 'dist');
@@ -35,7 +36,7 @@ function stats(a) {
   return { mean: m, std: sd, p50: s[Math.floor(s.length * 0.5)], p95: s[Math.min(s.length - 1, Math.floor(s.length * 0.95))] };
 }
 
-const G1 = 48, BJ_UNCOMP = 64, BJ_COMP = 32, SC = 32;
+const G1 = 48, BJ_UNCOMP = 64, BJ_COMP = 32, SC = 32; // BJ_*: Jubjub points (32 B compressed)
 
 /** Wire size of a bits-baseline proof (the module has no serializer of its own). */
 function sizeOfBits(proof) {
@@ -64,9 +65,8 @@ async function main() {
   ];
   const BITS_LIST = (process.env.BITS_LIST === undefined ? '128,250' : process.env.BITS_LIST)
     .split(',').map((x) => x.trim()).filter(Boolean).map(Number);
-  const BITS_BACKENDS = (process.env.BITS_BACKEND || 'both') === 'both'
-    ? ['noble', 'circomlibjs']
-    : [process.env.BITS_BACKEND];
+  // One backend since the Jubjub port; BITS_BACKEND=circomlibjs is refused by cgBits.init.
+  const BITS_BACKENDS = [process.env.BITS_BACKEND || 'noble'];
 
   console.log('='.repeat(96));
   console.log(' Leg C (cross-group equality) REAL benchmark — node ' + process.version);
@@ -174,8 +174,8 @@ async function main() {
   }
 
   // ── comparison ──────────────────────────────────────────────────────────────
-  // The headline is measured against the PORTED baseline, so the ratio is protocol
-  // only. The circomlibjs row is reported beneath it as a library-choice effect.
+  // The headline is measured against the noble baseline, so the ratio is protocol only.
+  // (A circomlibjs row, when an old build still produced one, was a library-choice effect.)
   const widest = BITS_LIST.length ? Math.max(...BITS_LIST) : null;
   const base = rows.find((r) => r.label === `bits/${widest}/noble`);
   const shipped = rows.find((r) => r.label === `bits/${widest}/circomlibjs`);

@@ -25,14 +25,23 @@ Conditions the claim depends on:
    √(2^128 / T) evaluations; with T = 2^30 that is about 2^49. State it this way. Do not state "2^64 for every
    holder at once".
 2. **Statistical terms.** The leakage from all login components is at most about Q·2^-102 over Q logins (Leg C,
-   λs = 105 since plan Phase 1a; it was Q·2^-85 at λs = 88). Random scalars are drawn
+   λs = 105 since plan Phase 1a; it was Q·2^-85 at λs = 88). Since the Jubjub port (2026-12-17) λs = 106, so
+   the bound is about Q·2^-103; Q·2^-102 remains a valid, slightly loose statement. Random scalars are drawn
    wide (48 bytes mod q), so "perfect" hiding is really statistical at about 2^-128.
-3. **Well-formed proving key.** Groth16 hides the witness perfectly for every well-formed CRS (δ ≠ 0), no
-   matter who ran the setup. `assertZkeyWellFormed` checks this (plan Phase 1b). Today only the e2e prover
-   calls it; the Stage 6 SDK prover must call it too. The R-3 ceremony is about soundness, not privacy.
-4. **Assumption on Poseidon.** There is no published quantum (or post-quantum algebraic) analysis of the
-   circomlib BN254 Poseidon (width 3 and 4) as a PRF or one-way function. Grover is assumed to be the best
-   attack. This is an assumption, not a theorem.
+3. **Well-formed proving key, and a proof that verifies.** Groth16 hides the witness perfectly, no matter
+   who ran the setup, when (a) δ1 and δ2 are well-formed and (b) the proof verifies under the pinned
+   verification key. (a) makes A and B uniform; (b) is what makes C a function of A, B and the public
+   inputs. (a) alone is not enough (G-15, corrected 2026-12-23): a proving key with the pinned vk and a
+   shifted L entry for `masterSecret` passes both key checks, and every proof it makes carries
+   e(E, δ2)^ms, a static tag computable from public data (`wallet-sdk/test/zkey-query-tamper.test.mjs`).
+   `openPinnedProver` (`vk-pin.ts`) checks (a) once and (b) for every proof, and never returns a proof that
+   fails (b). Today only the e2e prover uses it; the Stage 6 SDK prover must use it too. The R-3 ceremony is
+   about soundness, not privacy.
+4. **Assumption on Poseidon.** There is no published quantum (or post-quantum algebraic) analysis of
+   Poseidon over the BLS12-381 scalar field (width 3 and 4: `x5_255_3` and its width-4 sibling, from the
+   reference generator; `docs/leg-b-curve-migration.md` §2) as a PRF or one-way function. Until the port of
+   2026-12-17 it was circomlib's BN254 Poseidon (width 3 and 4); the assumption is the same for both.
+   Grover is assumed to be the best attack. This is an assumption, not a theorem.
 
 ## 2. What HALP does NOT claim
 
@@ -158,3 +167,18 @@ Run of 2026-12-09, sequential, on an i5-1235U (12 threads), node 22.22.1, snarkj
 | Legs A + C | 114.2 ms | 99.4 ms | 656 + 1,552 B |
 | Leg B (witness + Groth16) | 56.6 + 620.1 ms | 11.2 ms | 1,387 B (JSON) |
 | **Total** | **791.0 ms** | **110.7 ms** | **3,595 B** |
+
+**After the BLS12-381 port (2026-12-17).** The baseline above stays frozen. Leg B moved to BLS12-381, so a
+before/after comparison of later phases must use the same-day pair below, `RUNS=5`, Leg C at the Phase 1
+parameters (λs = 105 on BN254, 106 on Jubjub). Files: `scratch/bench-bn254-baseline-2026-12-17/` and
+`scratch/bench-bls12381-2026-12-17/` (`bench-results.json`).
+
+| | BN254 (rerun) | BLS12-381 |
+|---|---|---|
+| Legs A + C prove / verify | 109.1 / 104.1 ms | 106.5 / 100.0 ms |
+| Leg B witness + Groth16 prove | 55.8 + 615.0 ms | 62.1 + 878.3 ms |
+| Leg B verify | 11.1 ms | 11.9 ms |
+| Sizes: Leg A + Leg C, Leg B (JSON) | 656 + 1,568 B, 1,384 B | 656 + 1,568 B, 1,695 B |
+| **Total** | **779.9 ms / 115.3 ms / 3,608 B** | **1,046.8 ms / 111.8 ms / 3,919 B** |
+
+The privacy claim does not depend on the curve and is unchanged.

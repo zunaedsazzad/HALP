@@ -83,6 +83,12 @@ const pct = (x, tot) => `${(100 * x / tot).toFixed(2)}\\%`;
 // Leg C parameters and sizes, read from the run rather than retyped.
 const CG = R.config.legC.params;          // { t, lc, ls, R } — from the measured run
 const CONSTRAINTS = R.config.constraints ?? 19879;
+// The SNARK curve and the embedded curve of C_bj, read from the run (results files from before
+// the 2026-12 port carry no curve field and were BN254 / Baby JubJub). Only these two labels
+// follow the data; the prose below is unchanged and still describes the BN254 build.
+const BLS = R.config.curve === 'bls12381';
+const SNARK_CURVE = BLS ? 'BLS12-381' : 'BN254';
+const EMBEDDED_CURVE = BLS ? 'Jubjub' : 'Baby JubJub';
 const BITS_NBITS = 250;                   // the width the baseline CSV was measured at
 
 // Baseline row labels now carry the arithmetic backend. 'noble' is the controlled
@@ -110,10 +116,13 @@ const OP = [
  */
 const standaloneAdv = (p) => -p.R;
 
-const proverTotal = T.proveAC.mean + T.wtns.mean + T.snarkProve.mean;
+// G-15: the wallet verifies its own Groth16 proof before sending it; that self-check is prover
+// work. Result files from before 2026-12-23 have no snarkSelfVerify and count it as 0.
+const selfCheck = T.snarkSelfVerify ? T.snarkSelfVerify.mean : 0;
+const proverTotal = T.proveAC.mean + T.wtns.mean + T.snarkProve.mean + selfCheck;
 const verifierTotal = T.verifyAC.mean + T.verifySnark.mean;
 const envelopeTotal = S.legA + S.groth16 + S.legC;
-const legBProve = T.wtns.mean + T.snarkProve.mean;
+const legBProve = T.wtns.mean + T.snarkProve.mean + selfCheck;
 
 // Shares must be computed WITHIN a single run, never by dividing a standalone pi_C
 // measurement by a composed-run total -- the two come from different invocations and
@@ -149,7 +158,7 @@ const tex = `%% ================================================================
 ${R.platform.cpu} (${R.platform.cores} cores, ${R.platform.memGiB}\\,GiB) under
 Node ${R.platform.node}, single-threaded JavaScript; $n=${T.proveAC.n}$ for the composed
 path. \\emph{The cross-group equality proof $\\pi_C$ is included.} Sizes use canonical
-encodings: 48\\,B compressed BLS12-381 $\\mathbb{G}_1$, 32\\,B compressed Baby JubJub,
+encodings: 48\\,B compressed BLS12-381 $\\mathbb{G}_1$, 32\\,B compressed ${EMBEDDED_CURVE},
 32\\,B scalars. The Leg C row is measured in a separate invocation from the composed
 A+C row, so the two differ by a few percent of run-to-run variance; percentages quoted in
 the text are always computed within a single run.}
@@ -160,7 +169,7 @@ the text are always computed within a single run.}
 \\textbf{Leg} & \\textbf{Mechanism} & \\multicolumn{1}{c}{(ms)} & \\multicolumn{1}{c}{(ms)} & \\\\
 \\midrule
 A & BBS+ hidden-$ms$ PoK (BLS12-381) & \\multicolumn{2}{c}{\\emph{composed with C}} & ${bytes(S.legA)} \\\\
-B & Groth16 (BN254, ${CONSTRAINTS.toLocaleString('en-US').replace(',', '{,}')} constraints) & ${plainMs(legBProve)} & ${plainMs(T.verifySnark.mean, T.verifySnark.std)} & ${bytes(S.groth16)} \\\\
+B & Groth16 (${SNARK_CURVE}, ${CONSTRAINTS.toLocaleString('en-US').replace(',', '{,}')} constraints) & ${plainMs(legBProve)} & ${plainMs(T.verifySnark.mean, T.verifySnark.std)} & ${bytes(S.groth16)} \\\\
 C & \\textbf{Cross-group equality $\\pi_C$} & \\textbf{${plainMs(mean(picProve), sd(picProve))}} & \\textbf{${plainMs(mean(picVerify), sd(picVerify))}} & \\textbf{${bytes(S.legC)}} \\\\
 \\midrule
 A+C & Legs A and C, one shared challenge & ${plainMs(T.proveAC.mean, T.proveAC.std)} & ${plainMs(T.verifyAC.mean, T.verifyAC.std)} & ${bytes(S.legA + S.legC)} \\\\

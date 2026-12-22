@@ -1,0 +1,13 @@
+[MerkleTree] Created with height 20
+
+=== G-12 regression: login domain from the verifier origin ===
+  ✓ control: genuine bank.example login is accepted
+  ✓ S1a: wallet at evil.example REFUSES a challenge naming bank.example (DomainMismatchError)
+  ✓ S1b: relayed bank challenge refused; with its domain stripped the proof is for evil.example and the bank rejects it
+  ✓ S1c: logging in at evil.example yields Nf_evil ≠ Nf_bank (no cross-site link)
+  ✓ S2: evil inserting Nf_evil into the registry does not ban the user at bank.example
+  ✓ S3: variants all map to bank.example; the banned user cannot get a fresh nullifier (4/4 rejected)
+  ✓ the bank refuses challenges for any other domain (400)
+  ✓ VERIFIER_DOMAIN: required (dev falls back to localhost), canonicalized, validated
+
+8 passed

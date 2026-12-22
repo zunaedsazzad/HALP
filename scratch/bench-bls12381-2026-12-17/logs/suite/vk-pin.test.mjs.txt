@@ -1,0 +1,21 @@
+[SnarkVerifier] ✗ VK_SHA256 is required (the published fingerprint of the trusted verification key; this key is 68512d2fbc7f3a1d3328b45508ae4fb25ec55c9fd92ae9d105d9f1754c0a718c) — every proof will be rejected
+
+=== R-3: the fingerprint ===
+  ✓ canonical SHA-256: matches the published file and the zkey; changes when any coordinate changes
+
+=== R-3: verifier ===
+  ✓ pinned key: ready, and a real proof verifies
+  ✓ a swapped key file → not ready, every proof rejected (before R-3 it was loaded silently)
+  ✓ no pin, a malformed pin, or no key → not ready (development without a pin trusts the key and prints its hash)
+  ✓ setVerificationKey refuses an unpinned replacement
+
+=== R-3: prover ===
+  ✓ assertZkeyPinned: the pinned zkey passes, any other pin refuses to prove
+
+=== Phase 1b: the proving key must be well-formed (privacy without trusting the setup) ===
+  ✓ the real zkey: δ1, δ2 parsed (δ2 equals the vk), valid, non-identity, e(δ1,g2) = e(g1,δ2)
+  ✓ δ1 = identity, δ2 = identity, δ1 ≠ δ2 (pairing), δ1 off the curve, not a zkey, not BLS12-381 → all refused
+  ✓ the VK_SHA256 pin does NOT notice a changed δ1 (δ1 is only in the zkey) — hence this check
+  ✓ with δ1 = identity, two proofs of one witness share A (re-randomisation lost) — the leak the check prevents
+
+10 passed

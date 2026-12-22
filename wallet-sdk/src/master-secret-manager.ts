@@ -176,7 +176,7 @@ class SecureStorage {
       throw new MasterSecretStorageError(`unknown master secret storage version ${data.version}`);
     }
 
-    // bytesToScalar reduces mod BN254 Fr, which is a no-op for an in-range secret but
+    // bytesToScalar reduces mod q (BLS12-381 Fr), which is a no-op for an in-range secret but
     // would silently rewrite a legacy 250-bit one. Check the bound here so the failure
     // names storage, rather than surfacing later as an unexplained Leg C rejection.
     const ms = FieldOperations.bytesToScalar(plain);
@@ -294,7 +294,7 @@ export class MasterSecretManager {
     }
 
     console.log('Step 1: Generating cryptographically secure random scalar');
-    console.log(`  Algorithm: Random ${FieldOperations.MS_BITS}-bit scalar (Baby JubJub / BN254 compatible)`);
+    console.log(`  Algorithm: Random ${FieldOperations.MS_BITS}-bit scalar (Jubjub / BLS12-381 compatible)`);
     console.log(`  Security: ${FieldOperations.MS_BITS}-bit entropy from crypto.randomBytes()`);
     // Generate cryptographically secure master secret.
     // Bounded to < 2^128 — the parameter `t` of Leg C's bounded-response cross-group

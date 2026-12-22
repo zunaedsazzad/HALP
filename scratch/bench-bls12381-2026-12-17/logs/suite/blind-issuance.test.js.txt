@@ -1,0 +1,22 @@
+
+=== Group 1: blind issuance round-trip ===
+  ✓ holderCommit → issuerBlindSign → holderUnblind → valid signature
+
+=== Group 2: issuer never sees ms (hiding) ===
+  ✓ commitment hides ms; issuer API takes no ms
+
+=== Group 3: bad PoK rejected by issuer ===
+  ✓ issuerBlindSign throws on invalid PoK
+
+=== Group 4: wrong ms at unblind fails ===
+  ✓ holderUnblind rejects a mismatched ms
+
+=== Group 5: attribute tamper detected ===
+  ✓ altered attribute breaks signature verification
+
+=== Group 6: issued credential is usable for Leg A (proveHidden) ===
+  ✓ issued credential drives a valid hidden-ms proof exposing sMs
+  ✓ selective disclosure of an attribute works on the issued credential
+
+✅ ALL 7 CHECKS PASSED
+

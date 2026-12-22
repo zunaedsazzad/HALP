@@ -2,9 +2,11 @@
  * Cryptographic Utilities
  * Provides low-level cryptographic primitives for commitment schemes
  * 
- * NOTE: FieldOperations now uses BN254 Fr (the scalar field for Groth16 / Baby JubJub).
- * BLS12-381 G1 operations are retained for BBS+ signature key management but are
- * NOT used for Pedersen commitments (Leg C commits on Baby JubJub via babyjub-noble.ts).
+ * NOTE: FieldOperations uses the BLS12-381 scalar field q: the field of the Groth16 circuit
+ * (compiled with --prime bls12381), of Jubjub's coordinates, and of BBS (Leg A). Until
+ * 2026-12 it was BN254 Fr (docs/leg-b-curve-migration.md). BLS12-381 G1 operations are
+ * retained for BBS+ key management but are NOT used for Pedersen commitments (Leg C
+ * commits on Jubjub via jubjub-noble.ts).
  */
 
 import { bls12_381 } from '@noble/curves/bls12-381.js';
@@ -19,27 +21,27 @@ const G1Point = G1.Point;
 type G1PointType = typeof G1Point.BASE;
 
 /**
- * Field Operations (BN254 scalar field)
- * 
- * The master secret and all commitment-related scalars live in this field
- * because Baby JubJub is embedded in BN254 and the Groth16 circuit runs on BN254.
+ * Field Operations (BLS12-381 scalar field q ≈ 2^254.86)
+ *
+ * The master secret, Poseidon inputs/outputs and the SNARK's public inputs live in this
+ * field because the Groth16 circuit runs on BLS12-381 and Jubjub is embedded in it.
  */
 export class FieldOperations {
-  // Field modulus for BN254 Fr (scalar field) — used by Baby JubJub and Groth16
-  static readonly FIELD_MODULUS = BigInt('21888242871839275222246405745257275088548364400416034343698204186575808495617');
+  // BLS12-381 Fr: the field of the Groth16 circuit, Jubjub coordinates and Poseidon
+  static readonly FIELD_MODULUS: bigint = bls12_381.fields.Fr.ORDER;
 
   /**
    * Bit length of the master secret: ms < 2^128.
    *
    * This is the parameter `t` of Leg C (crossgroup-bounded.ts, PARAMS_DEFAULT). Bounding
    * `ms` well below both group orders is what lets a single Schnorr response z = k + c·ms
-   * be well-defined in BLS12-381 (r ≈ 2^254.86) and Baby JubJub (ℓ ≈ 2^250.60) at once,
+   * be well-defined in BLS12-381 (r ≈ 2^254.86) and Jubjub (ℓ_J ≈ 2^251.86) at once,
    * which replaces the 250 per-bit OR-proofs of the earlier construction — the difference
    * between ~13.7 s / 97.8 KiB and ~12 ms / 844 B. See crossgroup-bounded.ts for the
    * no-wrap, extraction and soundness conditions the value has to satisfy.
    *
    * 128 bits costs nothing at the security level the system actually provides: BLS12-381
-   * gives ~126-bit security, and every use of `ms` here is either inside a perfectly
+   * gives ~117–120-bit security by current estimates, and every use of `ms` here is either inside a perfectly
    * hiding Pedersen commitment (C_bj, P_bls) or under a hash (Poseidon pseudonym and
    * nullifier, 2^128 preimage resistance).
    *
@@ -49,7 +51,7 @@ export class FieldOperations {
    * than exponentiating by `ms` directly. Keep it that way.
    *
    * halp-auth.circom range-checks masterSecret with Num2Bits(129), so the circuit and this
-   * bound agree; a witness ≥ 2^129 is rejected there rather than aliasing mod ℓ_bj.
+   * bound agree; a witness ≥ 2^129 is rejected there rather than aliasing mod ℓ_J.
    */
   static readonly MS_BITS = 128;
   static readonly MS_BOUND = 1n << 128n;
@@ -59,8 +61,8 @@ export class FieldOperations {
    *
    * halp-auth.circom's NonMembershipProof orders nullifiers with circomlib's
    * LessThan(252), which is only sound for inputs < 2^252 (and circomlib asserts n <= 252,
-   * so a wider comparator is not available). Poseidon outputs are uniform on [0, r) with
-   * r ≈ 2^253.5, so the raw hash overflows the comparator ~67% of the time. The circuit
+   * so a wider comparator is not available). Poseidon outputs are uniform on [0, q) with
+   * q ≈ 2^254.86, so the raw hash overflows the comparator ~86% of the time. The circuit
    * therefore constrains the public nullifier to the low 252 bits of the hash, and every
    * TypeScript derivation must apply the identical mask.
    */
@@ -68,10 +70,13 @@ export class FieldOperations {
   static readonly NULLIFIER_MASK = (1n << 252n) - 1n;
 
   /**
-   * Generate a random scalar in the field Fr
+   * Generate a random scalar in the field Fr.
+   *
+   * 48 random bytes reduced mod q: the bias is below 2^-128. (32 bytes mod q ≈ 2^254.86 would
+   * make the smallest ~21% of values, those below 2^256 − 2q, half again as likely as the rest.)
    */
   static randomScalar(): bigint {
-    const bytes = randomBytes(32);
+    const bytes = randomBytes(48);
     const scalar = BigInt('0x' + bytes.toString('hex'));
     return scalar % this.FIELD_MODULUS;
   }

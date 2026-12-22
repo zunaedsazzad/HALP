@@ -4,6 +4,8 @@ Date: 2026-12-13.
 
 **Status.** This is a study with a scratch prototype. Nothing in `wallet-sdk/src`, `circuits/`, the services or any other doc was changed. Nothing was committed. The only downloads are the Poseidon reference files you approved on 2026-12-13. They are in `P/downloads/` (§14).
 
+**Update 2026-12-17: the port is implemented** (uncommitted), following §3–§6 and §9; `docs/implementation-record.md` §13 records it. A full login runs end to end on BLS12-381 with a dev-only key (the R-3 ceremony has not run). Measured the same day against a BN254 rerun, `RUNS=5` [M: scratch/bench-bn254-baseline-2026-12-17/bench-results.json, scratch/bench-bls12381-2026-12-17/bench-results.json]: 19,879 → 19,837 constraints; Groth16 prove 615.0 → 878.3 ms (×1.43); `groth16.verify` 11.1 → 11.9 ms (n = 50 in `bench-verifier-results.json`: 9.4 → 9.2 ms); Leg B JSON 1,384 → 1,695 B; prover total 779.9 → 1,046.8 ms. The estimates below (×1.58, ≈ 1,098 ms) were close; the measured figures replace them.
+
 **Why.** On 2026-12-06 the Ethereum Foundation advised treating BN254 as insecure, even against classical attackers. It published no attack details (W13, W14).
 
 HALP's privacy does not depend on any curve (`docs/pq-claim.md`). Soundness and revocation do depend on Leg B:
@@ -549,18 +551,24 @@ LegoGroth16 is a redesign: a new prover stack, a custom link proof, new ceremony
 
 Basis: today's values plus the measured BLS12-381 deltas from T/results.json (prove +340.9 ms, verify +0.4 ms, JSON +309 B).
 
-| | Today (after Phase 1) | After the port |
-|---|---|---|
-| Groth16 prove | 593.0 ± 14.7 ms | ≈ 934 ms |
-| Prover total | 756.9 ms | ≈ 1,098 ms |
-| Groth16 verify | 10.9 ± 1.7 ms | ≈ 11 ms |
-| Verifier total | 112.6 ms | ≈ 113 ms |
-| Leg B proof JSON | 1,384 B | 1,693 B |
-| Envelope | 3,608 B | ≈ 3,917 B (656 + 1,568 + 1,693) |
+| | Today (after Phase 1) | After the port | Measured 2026-12-17: BN254 rerun → BLS12-381 |
+|---|---|---|---|
+| Groth16 prove | 593.0 ± 14.7 ms | ≈ 934 ms | 615.0 ± 22.9 → 878.3 ± 18.5 ms |
+| Prover total | 756.9 ms | ≈ 1,098 ms | 779.9 → 1,046.8 ms |
+| Groth16 verify | 10.9 ± 1.7 ms | ≈ 11 ms | 11.1 ± 1.2 → 11.9 ± 0.8 ms |
+| Verifier total | 112.6 ms | ≈ 113 ms | 115.3 → 111.8 ms |
+| Leg B proof JSON | 1,384 B | 1,693 B | 1,384 → 1,695 B |
+| Envelope | 3,608 B | ≈ 3,917 B (656 + 1,568 + 1,693) | 3,608 → 3,919 B |
+
+The last column is measured, `RUNS=5`, both runs on the same day and machine [M: scratch/bench-bn254-baseline-2026-12-17/bench-results.json, scratch/bench-bls12381-2026-12-17/bench-results.json]. The rest of the run (verifier alone, Leg C points, CSVs) is in `docs/implementation-record.md` §13.3.
 
 The "Today" column comes from `docs/implementation-record.md` §9.2 (700-716) [M: scratch/bench-phase1-2026-12-09/bench-results.json].
 
 ### What changes, by file
+
+*2026-12-17:* done for every file below except `paper/halp-eval-tables.tex`, whose prose waits for your OK
+(`docs/implementation-record.md` §13.6 lists the statements). Point-in-time documents (`pq-feasibility-report.md`,
+the frozen baseline in `pq-claim.md` §6) got dated notes instead of rewrites.
 
 **`docs/pq-migration-plan.md`**
 - D3 (14): the ceremony "runs once" only if the curve is fixed first.

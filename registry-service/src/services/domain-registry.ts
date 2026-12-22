@@ -121,7 +121,16 @@ export class DomainRegistry {
       const t = await reg.tree(e.domainHash, true);
       await quiet(() => t.addLeaf(e.nullifier));
       if (t.getRoot() !== e.root) {
-        throw new StorageError(`${reg.log.location}: record ${e.seq} says root ${e.root.slice(0, 12)}… but the replay gives ${t.getRoot().slice(0, 12)}…`);
+        // A log written before the 2026-12 port hashed with BN254 Poseidon, and one written before
+        // G-14 (2026-12-23) hashed empty slots as Poseidon3(0,0,0): every record fails here. The
+        // first kind cannot be recomputed on BLS12-381 without the holders' secrets
+        // (docs/leg-b-curve-migration.md §4.3), so neither is replayed silently.
+        throw new StorageError(
+          `${reg.log.location}: record ${e.seq} says root ${e.root.slice(0, 12)}… but the replay gives ${t.getRoot().slice(0, 12)}…` +
+            (e.seq <= 1
+              ? ' (a log from before the BLS12-381 port or before the G-14 empty-node change cannot be replayed; move it aside and start a fresh registry)'
+              : ''),
+        );
       }
     }
     return reg;

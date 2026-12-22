@@ -1,0 +1,17 @@
+
+=== Group 1: canonical domainHash ===
+  ✓ matches the circuit-side chunking for 1- and 2-chunk domains
+  ✓ differs from hashString for a ≤31-byte domain (hashString leaves one chunk unhashed)
+  ✓ distinct domains differ; variants canonicalize alike; empty and invalid domains are refused
+
+=== Group 2: verifyLogin public-signal checks ===
+  ✓ PUBLIC_SIGNAL_ORDER has domainHash at index 6 (old bbsFingerprint slot)
+  ✓ honest package + matching publicSignals verify
+  ✓ verifier of another domain rejects (domain-transcript)
+  ✓ public domainHash ≠ verifier domain rejects (domain-snark), even with the right transcript
+  ✓ transcript domainHash ≠ verifier domain rejects, even with the right public signal
+  ✓ SNARK pseudonym / nullifier / sessionNonce must equal the transcript values
+  ✓ SNARK C_bj and challenge must match this package's Leg C; another session's publicSignals are refused
+  ✓ wrong length or non-decimal publicSignals are refused
+
+11 passed

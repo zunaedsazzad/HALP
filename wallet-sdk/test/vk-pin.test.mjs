@@ -22,7 +22,7 @@ const require = createRequire(import.meta.url);
 const vsRequire = createRequire(resolve(ROOT, 'verifier-service/package.json'));
 vsRequire('ts-node').register({ transpileOnly: true, compilerOptions: { module: 'commonjs' } });
 const pin = require(resolve(SDK, 'dist/vk-pin.js'));
-const bj = require(resolve(SDK, 'dist/babyjub-noble.js'));
+const jj = require(resolve(SDK, 'dist/jubjub-noble.js'));
 const { PoseidonHash } = require(resolve(SDK, 'dist/poseidon-hash.js'));
 const { FieldOperations } = require(resolve(SDK, 'dist/crypto-utils.js'));
 const { SnarkVerifier } = vsRequire(resolve(ROOT, 'verifier-service/src/services/snark-verifier.ts'));
@@ -60,7 +60,7 @@ const ms = FieldOperations.randomMasterSecret();
 const D = PoseidonHash.domainHash('bank.example');
 let root = PoseidonHash.hash3(0n, 0n, 0n);
 for (let i = 0; i < 20; i++) root = PoseidonHash.hash2(root, 0n);
-const C = bj.toPt(bj.commit(ms, 99n));
+const C = jj.toPt(jj.commit(ms, 99n));
 const wtns = { type: 'mem' };
 await quiet(() => snarkjs.wtns.calculate({
   pseudonym: PoseidonHash.hash3(ms, 1n, D).toString(), nullifier: PoseidonHash.deriveNullifier(ms, D).toString(),
@@ -105,31 +105,37 @@ await assert.rejects(pin.assertZkeyPinned(zkey, 'f'.repeat(64)), /refusing to pr
 ok('assertZkeyPinned: the pinned zkey passes, any other pin refuses to prove');
 
 console.log('\n=== Phase 1b: the proving key must be well-formed (privacy without trusting the setup) ===');
-const { bn254 } = require('@noble/curves/bn254.js');
-const Q = bn254.fields.Fp.ORDER;
-const MONT = (1n << 256n) % Q;
-const enc = (x) => { let v = (x * MONT) % Q; const b = new Uint8Array(32); for (let i = 0; i < 32; i++) { b[i] = Number(v & 0xffn); v >>= 8n; } return b; };
+// BLS12-381 zkey: base-field elements are n8q = 48 bytes, little-endian Montgomery form (R = 2^384).
+const { bls12_381 } = require('@noble/curves/bls12-381.js');
+const Q = bls12_381.fields.Fp.ORDER;
+const N8Q = 48;
+const MONT = (1n << 384n) % Q;
+const enc = (x) => { let v = (x * MONT) % Q; const b = new Uint8Array(N8Q); for (let i = 0; i < N8Q; i++) { b[i] = Number(v & 0xffn); v >>= 8n; } return b; };
 const patched = (fn) => { const data = new Uint8Array(zkey.data); fn(data); return { type: 'mem', data }; };
 const d = pin.readZkeyDeltas(zkey.data);
 assert.deepEqual(
   [[d.delta2.x.c0, d.delta2.x.c1], [d.delta2.y.c0, d.delta2.y.c1]].map((r) => r.map(String)),
   vk.vk_delta_2.slice(0, 2), 'the parser reads the same δ2 as the verification key');
-assert.ok(bn254.G1.Point.fromAffine(d.delta1).is0() === false);
+assert.ok(bls12_381.G1.Point.fromAffine(d.delta1).is0() === false);
 pin.assertZkeyWellFormed(zkey);
 pin.assertZkeyWellFormed(resolve(ROOT, 'circuits/build/halp-auth_final.zkey'));
 ok('the real zkey: δ1, δ2 parsed (δ2 equals the vk), valid, non-identity, e(δ1,g2) = e(g1,δ2)');
 
 const o1 = d.offsets.delta1, o2 = d.offsets.delta2;
-const zeroD1 = patched((b) => b.fill(0, o1, o1 + 64));
-const zeroD2 = patched((b) => b.fill(0, o2, o2 + 128));
-const twoD1 = patched((b) => { const P = bn254.G1.Point.fromAffine(d.delta1).double().toAffine(); b.set(enc(P.x), o1); b.set(enc(P.y), o1 + 32); });
+const zeroD1 = patched((b) => b.fill(0, o1, o1 + 2 * N8Q));
+const zeroD2 = patched((b) => b.fill(0, o2, o2 + 4 * N8Q));
+const twoD1 = patched((b) => { const P = bls12_381.G1.Point.fromAffine(d.delta1).double().toAffine(); b.set(enc(P.x), o1); b.set(enc(P.y), o1 + N8Q); });
 const offCurve = patched((b) => b.set(enc(d.delta1.x + 1n), o1));
+// The Groth16 header starts n8q(4) ‖ q(48) ‖ n8r(4) ‖ r(32) ‖ nVars, nPublic, domainSize(12) before α1.
+const hdr = d.offsets.alpha1 - (4 + N8Q + 4 + 32 + 12);
+const bnSized = patched((b) => new DataView(b.buffer).setUint32(hdr, 32, true)); // claims a 32-byte (BN254-sized) base field
 assert.throws(() => pin.assertZkeyWellFormed(zeroD1), /δ1 is the identity.*refusing to prove/);
 assert.throws(() => pin.assertZkeyWellFormed(zeroD2), /δ2 is the identity.*refusing to prove/);
 assert.throws(() => pin.assertZkeyWellFormed(twoD1), /e\(δ1, g2\) ≠ e\(g1, δ2\).*refusing to prove/);
 assert.throws(() => pin.assertZkeyWellFormed(offCurve), /not a valid curve point.*refusing to prove/);
 assert.throws(() => pin.assertZkeyWellFormed({ type: 'mem', data: new Uint8Array(64) }), pin.VkPinError);
-ok('δ1 = identity, δ2 = identity, δ1 ≠ δ2 (pairing), δ1 off the curve, not a zkey → all refused');
+assert.throws(() => pin.assertZkeyWellFormed(bnSized), /zkey is not over BLS12-381/);
+ok('δ1 = identity, δ2 = identity, δ1 ≠ δ2 (pairing), δ1 off the curve, not a zkey, not BLS12-381 → all refused');
 
 // Why the hash pin alone is not enough: δ1 is not part of the verification key.
 await pin.assertZkeyPinned(zeroD1, PIN);

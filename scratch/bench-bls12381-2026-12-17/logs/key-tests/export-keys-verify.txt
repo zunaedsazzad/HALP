@@ -1,0 +1,14 @@
+
+=== Phase 1b: export-keys verifies the build first ===
+  ✓ the real build verifies (pin, δ well-formed, verifyFromR1cs) in 14.4 s and returns VK_SHA256
+(node:2911255) Warning: Closing file descriptor 81 on garbage collection
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2911255) [DEP0137] DeprecationWarning: Closing a FileHandle object on garbage collection is deprecated. Please close FileHandle objects explicitly using FileHandle.prototype.close(). In the future, an error will be thrown if a file descriptor is closed during garbage collection.
+  ✓ δ1 = identity: the old vk-hash check passes it; verifyBuild refuses
+A section is not identical
+  ✓ A-query points 0 and 1 swapped: pin and δ checks pass; verifyFromR1cs refuses
+  ✓ no ptau file → refuse to export (fail closed)
+  ✓ a verification key on another curve (bn128) → refuse to export
+  ✓ main() runs verifyBuild before the first copy, and exits on failure ("Nothing was exported")
+
+6 passed

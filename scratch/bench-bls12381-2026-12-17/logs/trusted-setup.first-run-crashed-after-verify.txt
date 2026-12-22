@@ -1,0 +1,46 @@
+======================================================================
+HALP Authentication Circuit - Groth16 Setup (DEV-ONLY, single party, bls12381)
+======================================================================
+
+Configuration:
+  Curve:           bls12381
+  Skip PTAU gen:   false
+  PTAU Power:      2^15
+
+[Circuit Information]
+  Curve:           bls12381
+  Constraints:     19,837
+  Private inputs:  45
+  Public inputs:   8
+  Total signals:   19856
+  Required PTAU:   2^15 (minimum for 19837 constraints)
+
+[Phase 1] Generating a DEV-ONLY Powers of Tau on bls12381 (2^15), single party
+  ⚠️  Development keys only: production phase 1 comes from the R-3 ceremony.
+  Resolving bls12381 curve...
+  Starting new accumulator...
+  Adding contribution (random entropy)...
+  Applying random beacon...
+  Preparing for phase 2 (several minutes at power 15)...
+  Cleaning up intermediate files...
+  ✓ Powers of Tau saved: /home/zunaed/Desktop/research/Halp_system/.claude/worktrees/sweet-lehmann-e42536/circuits/build/pot_bls12381_dev-only.ptau
+
+[Phase 2] Circuit-Specific Setup (Groth16), DEV-ONLY single contribution
+  Generating initial zkey from R1CS and PTAU...
+  ✓ Initial zkey generated
+  Adding phase 2 contribution...
+  ✓ Final zkey generated
+
+[Phase 3] Exporting Verification Key
+  ✓ Verification key exported: 6.1 KB (curve bls12381)
+
+[Phase 4] Verifying Setup
+  Verifying zkey against R1CS and PTAU...
+  ✓ Zkey verification PASSED
+
+✗ Setup failed: Package subpath './package.json' is not defined by "exports" in /home/zunaed/Desktop/research/Halp_system/.claude/worktrees/sweet-lehmann-e42536/circuits/node_modules/snarkjs/package.json
+
+real	5m53.895s
+user	45m50.951s
+sys	0m1.860s
+exit 1

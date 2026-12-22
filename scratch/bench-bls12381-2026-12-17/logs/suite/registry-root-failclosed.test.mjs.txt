@@ -1,0 +1,9 @@
+
+=== G-8: registry root fails closed ===
+  ✓ registry unreachable → RegistryUnavailableError (no placeholder root)
+  ✓ bad registry answers refused: HTTP 500; not JSON; no root; root not hex; root wrong length; root = q (not a field element); root ≥ q (all ones); uppercase root; slower than 2000 ms
+[MerkleTree] Created with height 20
+  ✓ control: a valid Poseidon root from the registry is used as-is
+  ✓ POST and GET /auth/challenge → 503 + Retry-After while the registry is down
+
+4 passed

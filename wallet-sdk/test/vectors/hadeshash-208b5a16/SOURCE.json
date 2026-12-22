@@ -1,0 +1,17 @@
+{
+  "repository": "https://extgit.isec.tugraz.at/krypto/hadeshash",
+  "commit": "208b5a164c6a252b137997694d90931b2bb851c5",
+  "commitDate": "2023-05-02",
+  "path": "code/test_vectors.txt",
+  "url": "https://extgit.isec.tugraz.at/krypto/hadeshash/-/raw/208b5a164c6a252b137997694d90931b2bb851c5/code/test_vectors.txt",
+  "alsoAt": "https://eips.ethereum.org/assets/eip-5988/test/poseidon/test_vectors.txt (byte-identical)",
+  "fetched": "2026-12-13T06:12:57Z, with the user's OK, for the Leg B curve-migration study (scratch/bls12381-legb-port-2026-12-13/downloads-manifest.txt). Copied here byte-for-byte.",
+  "why": "The Poseidon authors' permutation vectors. x5_255_3 and x5_255_5 are Poseidon over the BLS12-381 scalar field with t = 3 (R_P = 57) and t = 5 (R_P = 60), the widths and round numbers HALP's constants use there. test/poseidon-bls12381.test.mjs checks them against wallet-sdk/src/poseidon-constants-bls12381.ts.",
+  "files": {
+    "test_vectors.txt": {
+      "gitBlob": "ad3c348fc77ea580b8f3e3a890b588e4f83e4e01",
+      "sha256": "beeb045c494b6e5268826e1abfe8618d6dc81ff2e3e0e18fa42ba718bee25d5f",
+      "bytes": 3290
+    }
+  }
+}

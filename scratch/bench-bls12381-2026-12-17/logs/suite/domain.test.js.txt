@@ -1,0 +1,20 @@
+
+=== Group 1: canonical forms ===
+  ✓ case, one trailing dot, port, scheme, path, query and fragment are normalized away
+  ✓ the domain is the exact host: a subdomain is a different domain
+  ✓ IDN → punycode (Unicode and A-label agree); full-width characters fold
+  ✓ localhost and IPv4 / IPv6 literals normalize
+  ✓ 63-character labels and a 253-character name are accepted
+
+=== Group 2: rejected inputs ===
+  ✓ whitespace, paths, credentials, non-http schemes, empty labels, bad LDH, over-long names
+
+=== Group 3: wallet derives the domain from the verifier origin ===
+  ✓ https origins only; plain http only for loopback
+  ✓ a challenge naming the same domain (any spelling), or none, proves for the origin
+  ✓ a challenge naming another domain → DomainMismatchError with a clear message
+
+=== Group 4: domainHash canonicalizes ===
+  ✓ spelling variants share one domainHash; invalid domains throw
+
+10 passed

@@ -22,7 +22,7 @@ async function main() {
   const kp = bbs.keyGen();
   const scalars = [ms, bbs.randScalar(), bbs.randScalar()];
   const sig = bbs.sign(kp.sk, scalars);
-  const c1 = bbs.randScalar() % cg.L_BJ, c2 = bbs.randScalar() % cg.L_BJ;
+  const c1 = bbs.randScalar() % cg.L_J, c2 = bbs.randScalar() % cg.L_J;
 
   console.log('\n=== Group 1: bbs-noble ===');
   const a = bbs.proveHiddenCommit(sig, scalars, [2]);
@@ -51,7 +51,7 @@ async function main() {
   console.log('\n=== Group 4: fresh states still work ===');
   for (let i = 0; i < 3; i++) {
     const s = bbs.proveHiddenCommit(sig, scalars, []);
-    const c = bbs.randScalar() % cg.L_BJ;
+    const c = bbs.randScalar() % cg.L_J;
     const f = bbs.proveHiddenFinish(s.state, c);
     const cc = cg.proveCommit(ms, s.rhoMs);
     assert.equal(cg.verifyCrossGroup(cg.proveFinish(cc.state, c, f.sMs), c, f.sMs), true);

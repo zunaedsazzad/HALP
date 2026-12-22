@@ -1,0 +1,14 @@
+
+=== Group 1: bbs-noble ===
+  ✓ second proveHiddenFinish throws; the nonces (incl. ρ_ms) are dropped
+
+=== Group 2: crossgroup-bounded ===
+  ✓ second proveFinish throws; every k_ms,i / k_ρ,i / k_τ,i is dropped
+
+=== Group 3: crossgroup-eq-bits (baseline) ===
+  ✓ the bit-decomposition baseline is single-use too
+
+=== Group 4: fresh states still work ===
+  ✓ commit → finish on a new state each time verifies (the normal path is unchanged)
+
+4 passed

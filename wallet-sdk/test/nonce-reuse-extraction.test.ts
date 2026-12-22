@@ -27,13 +27,13 @@ import * as ao from '../src/auth-orchestrator';
 import * as bi from '../src/blind-issuance';
 import * as bbs from '../src/bbs-noble';
 import * as cg from '../src/crossgroup-bounded';
-import * as bj from '../src/babyjub-noble';
+import * as jj from '../src/jubjub-noble';
 import { FieldOperations } from '../src/crypto-utils';
 
 const N = Number(process.env.N || 50);
 const PARAMS = cg.PARAMS_DEFAULT;
 const R_BLS = cg.R_BLS;
-const L_BJ = cg.L_BJ;
+const L_J = cg.L_J;
 const { G_BLS, H_BLS } = cg._internals;
 const { mulG1 } = bbs.curve;
 
@@ -69,7 +69,7 @@ function serializePublic(pkg: ao.AuthPackage): string {
 }
 
 // ── the attacker: sees only the serialized string ─────────────────────────────
-interface Candidates { ms: { rel: string; v: bigint }[]; tau: { rel: string; v: bigint }[]; rho: { rel: string; v: bigint }[]; Pbls: ReturnType<typeof mulG1>; Cbj: bj.Pt }
+interface Candidates { ms: { rel: string; v: bigint }[]; tau: { rel: string; v: bigint }[]; rho: { rel: string; v: bigint }[]; Pbls: ReturnType<typeof mulG1>; Cbj: jj.Pt }
 
 function attack(wire: string, issuerPk: ReturnType<typeof bbs.ser.g2FromHex>): Candidates {
   const pkg = ao.parseAuthPackage(JSON.parse(wire), { kind: 'bounded', params: PARAMS });
@@ -89,7 +89,7 @@ function attack(wire: string, issuerPk: ReturnType<typeof bbs.ser.g2FromHex>): C
   for (let i = 0; i < R.length; i++) {
     const dc = c - ci[i];
     // Leg A (c) ↔ Leg C rep i (c_i): ms nonce shared?
-    for (const m of [R_BLS, L_BJ]) {
+    for (const m of [R_BLS, L_J]) {
       if (mod(dc, m) !== 0n) out.ms.push({ rel: `(sMs−z${i})/(c−c${i}) mod ${m === R_BLS ? 'r' : 'ℓ'}`, v: mod((sMs - R[i].zMs) * inv(dc, m), m) });
     }
     // link① τ-response (c) ↔ rep i τ-response (c_i)
@@ -102,7 +102,7 @@ function attack(wire: string, issuerPk: ReturnType<typeof bbs.ser.g2FromHex>): C
       if (dz % d === 0n) out.ms.push({ rel: `(z${i}−z${j})/(c${i}−c${j}) over ℤ`, v: dz / d });
       out.ms.push({ rel: `(z${i}−z${j})/(c${i}−c${j}) mod r`, v: mod(dz * inv(d, R_BLS), R_BLS) });
       out.tau.push({ rel: `(zτ${i}−zτ${j})/(c${i}−c${j})`, v: mod((R[i].zTau - R[j].zTau) * inv(d, R_BLS), R_BLS) });
-      out.rho.push({ rel: `(zρ${i}−zρ${j})/(c${i}−c${j})`, v: mod((R[i].zRho - R[j].zRho) * inv(d, L_BJ), L_BJ) });
+      out.rho.push({ rel: `(zρ${i}−zρ${j})/(c${i}−c${j})`, v: mod((R[i].zRho - R[j].zRho) * inv(d, L_J), L_J) });
     }
   }
   return out;
@@ -114,9 +114,9 @@ function hits(cand: Candidates, ms: bigint): string[] {
   for (const x of cand.ms) if (x.v === ms) found.push(`ms via ${x.rel}`);
   const msG = mulG1(G_BLS, ms);
   for (const x of cand.tau) if (cand.Pbls.subtract(mulG1(H_BLS, x.v)).equals(msG)) found.push(`τ via ${x.rel}`);
-  const C = bj.fromPt(cand.Cbj);
-  const msGj = bj.mul(bj.G_BJ, ms);
-  for (const x of cand.rho) if (C.subtract(bj.mul(bj.H_BJ, x.v)).equals(msGj)) found.push(`ρ via ${x.rel}`);
+  const C = jj.fromPt(cand.Cbj);
+  const msGj = jj.mul(jj.G_J, ms);
+  for (const x of cand.rho) if (C.subtract(jj.mul(jj.H_J, x.v)).equals(msGj)) found.push(`ρ via ${x.rel}`);
   return found;
 }
 
@@ -171,7 +171,7 @@ function proveAuthHooked(
   hook(st, a.rhoMs);
   for (const r of st.reps) {
     r.Tbls = mulG1(G_BLS, r.kMs).add(mulG1(H_BLS, r.kTau));
-    r.Tbj = bj.toPt(bj.commit(r.kMs, r.kRho));
+    r.Tbj = jj.toPt(jj.commit(r.kMs, r.kRho));
   }
   const revealedScalars: Record<number, string> = {};
   for (const i of input.revealedIdx) revealedScalars[i] = bbs.ser.scalarToHex(input.scalars[i]);

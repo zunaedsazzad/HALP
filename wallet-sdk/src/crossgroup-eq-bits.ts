@@ -11,16 +11,19 @@
  *
  * ⚠️  THE PROTOCOL IN THIS FILE IS FROZEN. Do not change the bit loop, the OR-proof,
  * the recomposition, or the transcript encoding; it would stop being a baseline. The
- * ONE thing that is selectable is the arithmetic library underneath (see ArithBackend
- * below), because a baseline running circomlibjs against a candidate running
- * @noble/curves measures library choice as well as protocol and confounds the
- * comparison. Both backends compute the same group elements and emit byte-identical
- * proofs; test/crossgroup-eq-bits.test.ts asserts exactly that.
+ * arithmetic underneath is @noble/curves, the same library and the same curves as the
+ * candidate (crossgroup-bounded.ts), so the comparison measures protocol, not library.
+ *
+ * Curve port (2026-12, docs/leg-b-curve-migration.md §4.2): the embedded curve is now
+ * Jubjub (over the BLS12-381 scalar field), as in the circuit and the candidate. Until
+ * then the module also had a 'circomlibjs' backend, the arithmetic HALP originally
+ * shipped (Baby JubJub over BN254). circomlibjs has no Jubjub, so that backend is gone;
+ * its last measurement is in scratch/bench-bn254-baseline-2026-12-17/bench-pic.json.
  *
  * Reachable via `AuthOrchestrator` with `legC: { kind: 'bits' }`.
  *
  * Proves that the master secret `ms` committed on the BLS12-381 side (P_bls,
- * tied to the BBS+ credential) equals the `ms` committed on Baby JubJub (C_bj,
+ * tied to the BBS+ credential) equals the `ms` committed on Jubjub (C_bj,
  * opened by the Groth16 SNARK), WITHOUT revealing `ms` or any constant value.
  * See option1_hidden_ms_link_proof.md §3.4.
  *
@@ -31,66 +34,48 @@
  *   ③ in-circuit:   C_bj opens to the pseudonym's `ms`  (Leg B / SNARK — not here)
  *
  * Cross-group equality (②) — Chase–Ganesh–Mohassel style, via bits:
- *   ms = Σ_{i<n} 2^i b_i  (n = 250, so ms < ℓ_bj ≤ r_BLS — unambiguous in both groups)
+ *   ms = Σ_{i<n} 2^i b_i  (n = 250, so ms < ℓ_J < r_BLS — unambiguous in both groups)
  *   A_i = b_i·G_bls + α_i·H_bls      (BLS12-381 G1)
- *   B_i = b_i·G_bj  + β_i·H_bj       (Baby JubJub)
+ *   B_i = b_i·G_bj  + β_i·H_bj       (Jubjub; G_bj, H_bj = jubjub-noble's G_J, H_J)
  *   t = Σ 2^i α_i,  r = Σ 2^i β_i   ⇒  Σ 2^i A_i = P_bls,  Σ 2^i B_i = C_bj  (verifier checks)
  *   Per bit: ONE OR-proof of  [clause0: A_i,B_i open to 0]  OR  [clause1: A_i,B_i open to 1].
  *     The shared clause index across both groups forces the SAME bit in both
  *     (booleanity + cross-group equality in a single gadget).
  *
- * Challenge space is Z_ℓ (ℓ = Baby JubJub subgroup order < r_BLS), so `c` and the
+ * Challenge space is Z_ℓ (ℓ = ℓ_J, the Jubjub subgroup order, < r_BLS), so `c` and the
  * OR sub-challenges are valid scalars in BOTH groups (passed unreduced to each
  * curve's scalar-mult, which reduces internally).
  */
 
 import { curve } from './bbs-noble';
-// @ts-ignore - circomlibjs has no type declarations
-import { buildBabyjub } from 'circomlibjs';
-import * as nbj from './babyjub-noble';
+import * as jj from './jubjub-noble';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { randomBytes } from '@noble/hashes/utils.js';
 
 const { bls, G1, g1: _g1, Fr, mulG1, fAdd, fMul, fSub, fNeg, fc } = curve;
 type G1Point = ReturnType<typeof mulG1>;
 
-/** Baby JubJub prime-subgroup order ℓ (both G_bj and H_bj have this order). */
-export const L_BJ = BigInt(
-  '2736030358979909402780800718157159386076813972158567259200215660948447373041',
-);
-/** Default bit length of ms (ms < 2^250 < ℓ_bj). */
+/** Jubjub prime-subgroup order ℓ_J (both G_bj and H_bj have this order). */
+export const L_J: bigint = jj.L_J;
+/**
+ * Default bit length of ms (ms < 2^250 < ℓ_J). Kept at 250 through the curve port so the
+ * baseline has the same number of OR-proofs as before; ℓ_J would admit 251.
+ */
 export const NBITS = 250;
 
 /**
- * Which arithmetic library backs the group operations.
- *
- * This selector exists ONLY so the protocol comparison against crossgroup-bounded.ts
- * is not confounded by library choice. The protocol is identical under both: same bit
- * loop, same OR-proof, same transcript bytes. `test/crossgroup-eq-bits.test.ts` asserts
- * the two backends produce byte-identical proofs from the same randomness, and that
- * each verifies the other's.
- *
- *   'circomlibjs' — as originally shipped and as measured in halp_pic_cost_audit.md:
- *                   circomlibjs Baby JubJub (~7.2 ms/mul) and BLS12-381 G1 with no
- *                   wNAF tables (~3.2 ms/mul). This is what HALP actually cost.
- *   'noble'       — the same protocol on the same arithmetic the bounded construction
- *                   uses: @noble/curves throughout, fixed-base precomputation on all
- *                   four generators. This is the correct baseline for a protocol-only
- *                   speedup claim.
+ * Which arithmetic library backs the group operations: only 'noble' since the curve port
+ * (see the header). @noble/curves throughout, fixed-base precomputation on all four
+ * generators — the same arithmetic the bounded construction uses, which is the correct
+ * baseline for a protocol-only speedup claim.
  */
-export type ArithBackend = 'circomlibjs' | 'noble';
+export type ArithBackend = 'noble';
 
-// ── Baby JubJub generators (MUST match halp-auth.circom BASE_G / BASE_H) ───────
-const BJ_G_COORDS = {
-  x: 5299619240641551281634865583518297030282874472190772894086521144482721001553n,
-  y: 16950150798460657717958625567821834550301663161624707787222815936182638968203n,
-};
-const BJ_H_COORDS = {
-  x: 17777552123799933955779906779655732241715742912184938656739573121738514868268n,
-  y: 2626589144620713026669568689430873010625803728049924121243784502389097019475n,
-};
+// ── Jubjub generators (MUST match halp-auth.circom BASE_G / BASE_H) ─────────────
+const BJ_G_COORDS = jj.G_J_COORDS;
+const BJ_H_COORDS = jj.H_J_COORDS;
 
-export interface Pt { x: bigint; y: bigint } // Baby JubJub point as bigint coords
+export interface Pt { x: bigint; y: bigint } // Jubjub point as bigint coords
 
 // Generators as bigint-coord points (Pt). bjMul/bjAdd convert internally.
 const BJ_G: Pt = BJ_G_COORDS;
@@ -98,18 +83,15 @@ const BJ_H: Pt = BJ_H_COORDS;
 
 // ── Mutable backend state ─────────────────────────────────────────────────────
 let backend: ArithBackend | null = null;
-let bj: any = null; // circomlibjs handle
-let F: any = null; // circomlibjs field
 
-// BLS generators are rebuilt by init() rather than being module constants, because
+// BLS generators are built by init() rather than being module constants, because
 // @noble/curves' precompute() is a persistent, irreversible mutation on the point
-// object. Fresh objects per init() are what let a single process measure 'circomlibjs'
-// (unprepared) and 'noble' (prepared) without the first run contaminating the second.
+// object, and init() is where the measured configuration is set up.
 let G_BLS!: G1Point;
 let H_BLS!: G1Point;
-// Baby JubJub generators as noble points, precomputed — only used by the 'noble' path.
-let nG!: nbj.BJP;
-let nH!: nbj.BJP;
+// Jubjub generators as noble points, precomputed.
+let nG!: jj.JP;
+let nH!: jj.JP;
 
 const hashG = (m: string): G1Point =>
   bls.G1.hashToCurve(new TextEncoder().encode(m), {
@@ -117,32 +99,28 @@ const hashG = (m: string): G1Point =>
   }) as unknown as G1Point;
 
 /**
- * Select the arithmetic backend and build its generators. Idempotent per backend;
- * calling it with a different backend switches and rebuilds.
- *
- * Defaults to 'noble'. The circomlibjs path is retained for the as-shipped measurement.
+ * Select the arithmetic backend and build its generators. Idempotent. Only 'noble'
+ * exists since the curve port; 'circomlibjs' (Baby JubJub/BN254) throws.
  */
 export async function init(which: ArithBackend = 'noble'): Promise<void> {
+  if ((which as string) !== 'noble') {
+    throw new Error(
+      `crossgroup-eq-bits.init: backend "${String(which)}" does not exist since the port to Jubjub ` +
+        '(circomlibjs has no Jubjub). Its last BN254 measurement: scratch/bench-bn254-baseline-2026-12-17/bench-pic.json.',
+    );
+  }
   if (backend === which) return;
 
   G_BLS = hashG('G');
   H_BLS = hashG('H');
-
-  if (which === 'noble') {
-    // Same treatment crossgroup-bounded.ts gives its generators. Tables are built
-    // lazily on first use, so declaring them here is free.
-    (G_BLS as unknown as { precompute(w: number): void }).precompute(8);
-    (H_BLS as unknown as { precompute(w: number): void }).precompute(8);
-    nG = nbj.fromPt(BJ_G_COORDS);
-    nH = nbj.fromPt(BJ_H_COORDS);
-    nG.precompute(8);
-    nH.precompute(8);
-    bj = null;
-    F = null;
-  } else {
-    bj = await buildBabyjub();
-    F = bj.F;
-  }
+  // Same treatment crossgroup-bounded.ts gives its generators. Tables are built
+  // lazily on first use, so declaring them here is free.
+  (G_BLS as unknown as { precompute(w: number): void }).precompute(8);
+  (H_BLS as unknown as { precompute(w: number): void }).precompute(8);
+  nG = jj.fromPt(BJ_G_COORDS);
+  nH = jj.fromPt(BJ_H_COORDS);
+  nG.precompute(8);
+  nH.precompute(8);
   backend = which;
 }
 
@@ -153,34 +131,27 @@ function ensure(): void {
   if (!backend) throw new Error('crossgroup-eq-bits: call await init() first');
 }
 
-// ── Baby JubJub helpers (bigint-coord Pt in, bigint-coord Pt out) ─────────────
-// Both branches compute exactly the same group elements — asserted over 1000 scalars
-// in test/babyjub-noble.test.ts and end-to-end in test/crossgroup-eq-bits.test.ts.
-const cL = (x: bigint): bigint => ((x % L_BJ) + L_BJ) % L_BJ; // reduce into [0, ℓ)
-const toArr = (P: Pt): any[] => [F.e(P.x), F.e(P.y)];
-const toPt = (P: any[]): Pt => ({ x: F.toObject(P[0]), y: F.toObject(P[1]) });
+// ── Jubjub helpers (bigint-coord Pt in, bigint-coord Pt out) ──────────────────
+const cL = (x: bigint): bigint => ((x % L_J) + L_J) % L_J; // reduce into [0, ℓ)
 const BJ_O: Pt = { x: 0n, y: 1n }; // twisted-Edwards identity
 
 /** The generators as noble points, so fixed-base multiplications hit the wNAF table. */
-function nobleBase(P: Pt): nbj.BJP {
+function nobleBase(P: Pt): jj.JP {
   if (P.x === BJ_G_COORDS.x && P.y === BJ_G_COORDS.y) return nG;
   if (P.x === BJ_H_COORDS.x && P.y === BJ_H_COORDS.y) return nH;
-  return nbj.fromPt(P); // a per-proof point: no table, and none would pay for itself
+  return jj.fromPt(P); // a per-proof point: no table, and none would pay for itself
 }
 
 function bjMul(P: Pt, s: bigint): Pt {
   const sc = cL(s);
   if (sc === 0n) return { ...BJ_O };
-  if (backend === 'noble') return nbj.toPt(nobleBase(P).multiply(sc));
-  return toPt(bj.mulPointEscalar(toArr(P), sc));
+  return jj.toPt(nobleBase(P).multiply(sc));
 }
 function bjAdd(P: Pt, Q: Pt): Pt {
-  if (backend === 'noble') return nbj.toPt(nbj.fromPt(P).add(nbj.fromPt(Q)));
-  return toPt(bj.addPoint(toArr(P), toArr(Q)));
+  return jj.toPt(jj.fromPt(P).add(jj.fromPt(Q)));
 }
 function bjNeg(P: Pt): Pt {
-  if (backend === 'noble') return nbj.toPt(nbj.fromPt(P).negate());
-  return { x: F.toObject(F.neg(F.e(P.x))), y: P.y }; // -(x,y) = (-x, y)
+  return jj.toPt(jj.fromPt(P).negate());
 }
 const bjSub = (P: Pt, Q: Pt): Pt => bjAdd(P, bjNeg(Q));
 const bjEq = (P: Pt, Q: Pt): boolean => P.x === Q.x && P.y === Q.y;
@@ -207,7 +178,7 @@ function bitsOf(ms: bigint, n: number): number[] {
 /** Per-bit OR-proof: clause j ∈ {0,1} = "A_i,B_i both open to bit j". c1 = c − c0 (mod ℓ). */
 export interface BitProof {
   Ai: G1Point; // BLS bit commitment
-  Bi: Pt; // Baby JubJub bit commitment
+  Bi: Pt; // Jubjub bit commitment
   TA0: G1Point; TB0: Pt; // clause-0 first-round commitments
   TA1: G1Point; TB1: Pt; // clause-1 first-round commitments
   c0: bigint; // clause-0 sub-challenge (clause-1 = c − c0 mod ℓ)
@@ -217,7 +188,7 @@ export interface BitProof {
 
 export interface CrossGroupProof {
   Pbls: G1Point; // BLS commitment to ms
-  Cbj: Pt; // Baby JubJub commitment to ms (== SNARK public commitmentX/Y)
+  Cbj: Pt; // Jubjub commitment to ms (== SNARK public commitmentX/Y)
   Tlink: G1Point; // link① first-round commitment (uses ρ_ms as the ms-nonce)
   zt: bigint; // link① response for the H_bls blinding t
   bits: BitProof[];
@@ -227,7 +198,7 @@ export interface CrossGroupProof {
 export interface ProveResult {
   proof: CrossGroupProof;
   Cbj: Pt; // surfaced for the SNARK public input
-  r: bigint; // Baby JubJub blinding = Σ 2^i β_i (feeds SNARK blindingFactor)
+  r: bigint; // Jubjub blinding = Σ 2^i β_i (feeds SNARK blindingFactor)
   t: bigint; // BLS blinding (secret)
 }
 
@@ -292,7 +263,7 @@ export function proveCommit(
     const Ai = blsCommit(BigInt(b), alpha);
     const Bi = bjCommit(BigInt(b), beta);
 
-    // X_j = A_i − j·G_bls (BLS) ; Y_j = B_i − j·G_bj (BJ)
+    // X_j = A_i − j·G_bls (BLS) ; Y_j = B_i − j·G_bj (Jubjub)
     const Xj = (j: number): G1Point => (j === 0 ? Ai : Ai.subtract(G_BLS));
     const Yj = (j: number): Pt => (j === 0 ? Bi : bjSub(Bi, BJ_G_pt()));
 

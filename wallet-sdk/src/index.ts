@@ -7,12 +7,13 @@
  *              Leg B = Groth16 over circuits/halp-auth.circom (snarkjs, caller-side)
  *
  * The legacy Stack L (mattr BBS+, static Baby JubJub commitment) was removed;
- * it is recoverable from the git tag `stack-l-final`.
+ * it is recoverable from the git tag `stack-l-final`. Leg B moved from BN254 / Baby JubJub
+ * to BLS12-381 / Jubjub in 2026-12 (docs/leg-b-curve-migration.md).
  */
 
 // ── Stack N protocol modules (namespaced) ────────────────────────────────────
 export * as BbsNoble from './bbs-noble';                 // BBS+ on BLS12-381: blind issuance + transcript PoK (Leg A)
-export * as BabyJub from './babyjub-noble';              // Baby JubJub over @noble/curves (generators match the circuit)
+export * as Jubjub from './jubjub-noble';                // Jubjub over @noble/curves (generators = GroupHash("G"/"H", "HALP_PC_") = circuit BASE_G/BASE_H)
 export * as CrossGroup from './crossgroup-bounded';      // Leg C: bounded-response cross-group equality (shipped)
 export * as CrossGroupBits from './crossgroup-eq-bits';  // Leg C baseline: bit decomposition (evaluation only)
 export * as BlindIssuance from './blind-issuance';       // blind BBS+ issuance (wallet ↔ issuer)
@@ -21,7 +22,7 @@ export * as AuthOrchestrator from './auth-orchestrator'; // Legs A + C under one
 // ── Supporting utilities ─────────────────────────────────────────────────────
 export { default as MasterSecretManager, MasterSecretManager as MasterSecretManagerClass } from './master-secret-manager'; // singleton instance (as before)
 export type { MasterSecretMetadata } from './master-secret-manager';
-export { PoseidonHash } from './poseidon-hash';          // circuit-matching Poseidon (nullifier masked to 252 bits)
+export { PoseidonHash, poseidonHash, POSEIDON_MAX_INPUTS } from './poseidon-hash'; // circuit-matching Poseidon over BLS12-381 Fr (nullifier masked to 252 bits)
 export { NullifierManager } from './nullifier-manager';
 export type { NullifierData } from './nullifier-manager';
 export { credentialToMessages, getMessageLabels } from './bbs-proof-utils';

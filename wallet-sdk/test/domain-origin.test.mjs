@@ -52,7 +52,7 @@ const vKey = JSON.parse(readFileSync(VK, 'utf8'));
 const wasm = { type: 'mem', data: new Uint8Array(readFileSync(WASM)) };
 const zkey = { type: 'mem', data: new Uint8Array(readFileSync(ZKEY)) };
 
-const F_BN = FieldOperations.FIELD_MODULUS;
+const F_Q = FieldOperations.FIELD_MODULUS;
 const hexToDec = (h) => BigInt('0x' + h).toString();
 const toHex = (x) => x.toString(16).padStart(64, '0');
 async function quiet(fn) {
@@ -123,7 +123,7 @@ function makeVerifier(configured) {
 
 /** Prove for a given domainHash (null if the holder is banned there: no witness). */
 async function prove(domainHash, ch) {
-  const sessionNonce = bbs.randScalar() % F_BN;
+  const sessionNonce = bbs.randScalar() % F_Q;
   const Nf = PoseidonHash.deriveNullifier(ms, domainHash);
   const pkg = ao.proveAuth({
     context: ctxOf(ch), issuerPk,

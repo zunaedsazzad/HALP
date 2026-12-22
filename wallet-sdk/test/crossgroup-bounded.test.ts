@@ -4,11 +4,11 @@
  */
 import { strict as assert } from 'node:assert';
 import * as cg from '../src/crossgroup-bounded';
-import * as bj from '../src/babyjub-noble';
+import * as jj from '../src/jubjub-noble';
 import * as bbs from '../src/bbs-noble';
 
 const { fAdd, fMul } = bbs.curve;
-const cL = (x: bigint): bigint => ((x % cg.L_BJ) + cg.L_BJ) % cg.L_BJ;
+const cL = (x: bigint): bigint => ((x % cg.L_J) + cg.L_J) % cg.L_J;
 const randC = (): bigint => cL(bbs.randScalar());
 const sMsOf = (rhoMs: bigint, c: bigint, ms: bigint): bigint => fAdd(rhoMs, fMul(c, ms));
 
@@ -50,9 +50,9 @@ function main(): void {
     const B = BigInt(cg.CIRCUIT_MS_BITS);
     for (const [name, p] of SETS) {
       cg.assertParams(p);
-      assert.ok(p.t + p.lc + p.ls + 1 <= 250, `${name}: no-wrap`);
-      // Binding with the circuit's range proof (Phase 1a): 2^zBits + 2^(B+λc) < ℓ_bj.
-      assert.ok((1n << BigInt(cg.zBits(p))) + (1n << (B + BigInt(p.lc))) < cg.L_BJ, `${name}: circuit-bound binding`);
+      assert.ok(p.t + p.lc + p.ls + 1 <= 251, `${name}: no-wrap`);
+      // Binding with the circuit's range proof (Phase 1a): 2^zBits + 2^(B+λc) < ℓ_J.
+      assert.ok((1n << BigInt(cg.zBits(p))) + (1n << (B + BigInt(p.lc))) < cg.L_J, `${name}: circuit-bound binding`);
       assert.ok(p.t <= cg.CIRCUIT_MS_BITS, `${name}: an honest ms passes the circuit's range check`);
       assert.ok(p.R * p.lc >= 128, `${name}: challenge space`);
       // λs is free up to the ceiling, so a shipped set below it is a defect, not a
@@ -65,24 +65,34 @@ function main(): void {
 
     // Phase 1a (D4): the old "extraction" condition t+2λc+λs+1 ≤ 249 is gone. It was an
     // argument for a STANDALONE extractor, which never held (rational-witness attack, G-7).
-    // Binding rests on the circuit's Num2Bits(129), so λs goes up to 249 − t − λc.
-    assert.deepEqual(cg.PARAMS_DEFAULT, { t: 128, lc: 16, ls: 105, R: 8 }, 'default is λs = 105');
-    assert.equal(cg.maxLambdaS(128, 16), 105);
+    // Binding rests on the circuit's Num2Bits(129), so λs goes up to L_BITS − 1 − t − λc.
+    // On Jubjub (ℓ_J ≈ 2^251.86, since the 2026-12 port) L_BITS = 251, one more than Baby JubJub's
+    // 250, so every ceiling rose by one: 105 → 106 at the default.
+    assert.equal(cg.L_BITS, 251, 'largest w with 2^w < ℓ_J');
+    assert.ok(1n << 251n < cg.L_J && cg.L_J < 1n << 252n, 'ℓ_J is a 252-bit number');
+    assert.deepEqual(cg.PARAMS_DEFAULT, { t: 128, lc: 16, ls: 106, R: 8 }, 'default is λs = 106');
+    assert.equal(cg.maxLambdaS(128, 16), 106);
+    assert.deepEqual(cg.PARAMS_BALANCED, { t: 128, lc: 8, ls: 114, R: 16 }, 'balanced is λs = 114');
+    assert.deepEqual(cg.PARAMS_CONSERVATIVE, { t: 128, lc: 1, ls: 121, R: 128 }, 'conservative is λs = 121');
     assert.equal(cg.proofSize(cg.PARAMS_DEFAULT), 1568, 'default proof is 1,568 B (z_ms 32 B per repetition)');
+    assert.equal(cg.proofSize(cg.PARAMS_BALANCED), 2976, 'balanced proof is 2,976 B');
+    assert.equal(cg.proofSize(cg.PARAMS_CONSERVATIVE), 22688, 'conservative proof is 22,688 B');
     cg.assertParams({ t: 128, lc: 32, ls: 85, R: 4 }); // rejected before by the old extraction rule
-    ok('PARAMS_DEFAULT = {t:128, λc:16, λs:105, R:8}, 1,568 B; the old extraction rule no longer rejects');
+    ok('PARAMS_DEFAULT = {t:128, λc:16, λs:106, R:8}, 1,568 B (sizes unchanged by the port); the old extraction rule no longer rejects');
 
-    // λs=90 with λc=32 — the parameter set this design was first proposed with —
-    // overruns ℓ_bj outright: 128+32+90+1 = 251 > 250.
-    assert.throws(() => cg.assertParams({ t: 128, lc: 32, ls: 90, R: 4 }), /wrap ℓ_bj/,
-      'λs=90 with λc=32 rejected (no-wrap)');
+    // λs=90 with λc=32 — the parameter set this design was first proposed with — overran
+    // Baby JubJub (128+32+90+1 = 251 > 250) but fits Jubjub exactly; one more bit wraps ℓ_J.
+    cg.assertParams({ t: 128, lc: 32, ls: 90, R: 4 });
+    assert.throws(() => cg.assertParams({ t: 128, lc: 32, ls: 91, R: 4 }), /wrap ℓ_J/,
+      'λs=91 with λc=32 rejected (no-wrap)');
     // A huge λc makes the circuit-bound condition fail even without wrapping:
-    // zBits = 1+121+127+1 = 250 and 2^(129+121) = 2^250, so 2^250 + 2^250 > ℓ_bj ≈ 2^250.6.
-    assert.throws(() => cg.assertParams({ t: 1, lc: 121, ls: 127, R: 2 }), /circuit-bound binding fails/,
-      'λc=121 rejected (circuit-bound binding)');
+    // zBits = 1+122+127+1 = 251 and 2^(129+122) = 2^251, so 2^251 + 2^251 = 2^252 > ℓ_J ≈ 2^251.86.
+    assert.throws(() => cg.assertParams({ t: 1, lc: 122, ls: 127, R: 2 }), /circuit-bound binding fails/,
+      'λc=122 rejected (circuit-bound binding)');
+    cg.assertParams({ t: 1, lc: 121, ls: 127, R: 2 }); // 2^250 + 2^250 = 2^251 < ℓ_J (rejected on Baby JubJub)
     assert.throws(() => cg.assertParams({ t: 130, lc: 16, ls: 88, R: 8 }), /circuit's range check/,
       't above the circuit bound rejected (honest provers would fail the circuit)');
-    assert.throws(() => cg.assertParams({ t: 200, lc: 32, ls: 48, R: 4 }), /wrap ℓ_bj|circuit's range check/,
+    assert.throws(() => cg.assertParams({ t: 200, lc: 32, ls: 48, R: 4 }), /wrap ℓ_J|circuit's range check/,
       't=200 rejected');
     assert.throws(() => cg.assertParams({ t: 128, lc: 8, ls: 40, R: 4 }), /challenge space is 2\^32/,
       'under-repeated parameters rejected');
@@ -96,7 +106,7 @@ function main(): void {
       assert.equal(cg.verifyCrossGroup(h.proof, h.c, h.sMs, p), true, `${name} honest proof verifies`);
       assert.equal(h.proof.reps.length, p.R, `${name} repetition count`);
       // C_bj is the commitment the SNARK will open.
-      assert.deepEqual(h.Cbj, bj.toPt(bj.commit(h.ms, h.r)), `${name} C_bj == ms·G + r·H`);
+      assert.deepEqual(h.Cbj, jj.toPt(jj.commit(h.ms, h.r)), `${name} C_bj == ms·G + r·H`);
       // z_ms never wrapped: it is a genuine integer identity, equal on both sides.
       for (const rp of h.proof.reps) {
         assert.ok(rp.zMs >= 0n && rp.zMs < cg.zBound(p), `${name} z_ms in range`);
@@ -126,13 +136,13 @@ function main(): void {
     neg.reps[0].zMs = -1n;
     assert.equal(cg.verifyCrossGroup(neg, h.c, h.sMs, p), false, 'negative z_ms rejected');
 
-    // The dangerous case: a z_ms that is correct mod ℓ but out of range. Adding ℓ_bj
-    // keeps the Baby JubJub equation satisfied while breaking the BLS one — and the
+    // The dangerous case: a z_ms that is correct mod ℓ but out of range. Adding ℓ_J
+    // keeps the Jubjub equation satisfied while breaking the BLS one — and the
     // range check catches it before either.
     const wrapped = clone(h.proof);
-    wrapped.reps[0].zMs = h.proof.reps[0].zMs + cg.L_BJ;
-    assert.equal(cg.verifyCrossGroup(wrapped, h.c, h.sMs, p), false, 'z_ms + ℓ_bj rejected');
-    ok('out-of-range, negative and ℓ_bj-shifted responses are all rejected');
+    wrapped.reps[0].zMs = h.proof.reps[0].zMs + cg.L_J;
+    assert.equal(cg.verifyCrossGroup(wrapped, h.c, h.sMs, p), false, 'z_ms + ℓ_J rejected');
+    ok('out-of-range, negative and ℓ_J-shifted responses are all rejected');
 
     for (const field of ['zMs', 'zRho', 'zTau'] as const) {
       const bad = clone(h.proof);
@@ -145,7 +155,7 @@ function main(): void {
     badT.reps[2].Tbls = badT.reps[2].Tbls.add(cg._internals.G_BLS);
     assert.equal(cg.verifyCrossGroup(badT, h.c, h.sMs, p), false, 'tampered T_bls rejected');
     const badTj = clone(h.proof);
-    badTj.reps[3].Tbj = bj.toPt(bj.fromPt(badTj.reps[3].Tbj).add(bj.G_BJ));
+    badTj.reps[3].Tbj = jj.toPt(jj.fromPt(badTj.reps[3].Tbj).add(jj.G_J));
     assert.equal(cg.verifyCrossGroup(badTj, h.c, h.sMs, p), false, 'tampered T_bj rejected');
     ok('tampered first-round commitments on either curve are rejected');
   }
@@ -156,7 +166,7 @@ function main(): void {
     const h = honest(p);
 
     const swapped = clone(h.proof);
-    swapped.Cbj = bj.toPt(bj.commit(h.ms + 1n, h.r));
+    swapped.Cbj = jj.toPt(jj.commit(h.ms + 1n, h.r));
     assert.equal(cg.verifyCrossGroup(swapped, h.c, h.sMs, p), false, 'C_bj on a different ms rejected');
 
     const other = honest(p);
@@ -216,7 +226,14 @@ function main(): void {
     const t2 = cg.transcriptFromProof(h.proof, cg.PARAMS_BALANCED);
     assert.notEqual(Buffer.from(t1).toString('hex'), Buffer.from(t2).toString('hex'),
       'transcript is parameter-dependent');
-    ok('challenge, sMs and parameter binding all hold in the transcript');
+    // V3 since the Jubjub port: the label changes with the curve and the point encoding.
+    assert.equal(Buffer.from(t1.subarray(0, 18)).toString('latin1'), 'HALP_CROSSGROUP_V3', 'transcript label');
+    // C_bj enters as its 32-byte Zcash encoding (y little-endian, top bit = x odd), after the
+    // label, the 16 parameter bytes and the 48-byte P_bls.
+    const cbjAt = 18 + 16 + 48;
+    assert.equal(Buffer.from(t1.subarray(cbjAt, cbjAt + 32)).toString('hex'),
+      Buffer.from(jj.pack(jj.fromPt(h.proof.Cbj))).toString('hex'), 'C_bj in the transcript is its Jubjub encoding');
+    ok('challenge, sMs and parameter binding all hold in the transcript (label HALP_CROSSGROUP_V3)');
   }
 
   // ── serialization ───────────────────────────────────────────────────────────
@@ -229,6 +246,9 @@ function main(): void {
       assert.equal(cg.verifyCrossGroup(back, h.c, h.sMs, p), true, `${name}: round-trip verifies`);
       assert.equal(Buffer.from(cg.serialize(back, p)).toString('hex'), Buffer.from(buf).toString('hex'),
         `${name}: re-serialize is byte-identical`);
+      // C_bj sits at bytes 48..80 of the header, Zcash-encoded.
+      assert.equal(Buffer.from(buf.subarray(48, 80)).toString('hex'), Buffer.from(jj.pack(jj.fromPt(h.proof.Cbj))).toString('hex'),
+        `${name}: C_bj on the wire is its 32-byte Jubjub encoding`);
       console.log(`      ${name.padEnd(44)} ${buf.length} B`);
     }
     assert.throws(() => cg.deserialize(new Uint8Array(10), cg.PARAMS_DEFAULT),

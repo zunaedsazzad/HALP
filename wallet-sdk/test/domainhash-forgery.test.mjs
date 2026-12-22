@@ -45,7 +45,7 @@ const WASM = resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm');
 const ZKEY = resolve(ROOT, 'circuits/build/halp-auth_final.zkey');
 const VK = resolve(ROOT, 'verifier-service/circuits/verification_key.json'); // the verifier's copy
 
-const F_BN = FieldOperations.FIELD_MODULUS;
+const F_Q = FieldOperations.FIELD_MODULUS;
 const hexToDec = (h) => BigInt('0x' + h).toString();
 const toHex = (x) => x.toString(16).padStart(64, '0');
 const quiet = async (fn) => { const l = console.log; console.log = () => {}; try { return await fn(); } finally { console.log = l; } };
@@ -83,13 +83,13 @@ await quiet(async () => {
 /** A verifier challenge record (G-5) against the CURRENT registry root. */
 let nCtx = 0;
 function newCtx() {
-  let x; do { x = bbs.randScalar() & ((1n << 254n) - 1n); } while (x >= F_BN);
+  let x; do { x = bbs.randScalar() & ((1n << 254n) - 1n); } while (x >= F_Q);
   return { challengeId: `ch_forgery_${++nCtx}`, challenge: x.toString(16).padStart(64, '0'), registryRoot: tree.getRoot(), purpose: 'login' };
 }
 
 /** One login: Legs A + C with `transcriptDomain`, Groth16 with `circuitDomain`. */
 async function login(circuitDomain, transcriptDomain) {
-  const sessionNonce = bbs.randScalar() % F_BN;
+  const sessionNonce = bbs.randScalar() % F_Q;
   const P = PoseidonHash.hash3(ms, sessionNonce, circuitDomain);
   const Nf = PoseidonHash.deriveNullifier(ms, circuitDomain);
   const ctx = newCtx();
@@ -141,7 +141,7 @@ ok('after the ban the honest path has no non-membership witness');
 
 // 3 + 4. forgeries.
 for (let i = 1; i <= 3; i++) {
-  const d_fake = (d_real + BigInt(i)) % F_BN;
+  const d_fake = (d_real + BigInt(i)) % F_Q;
   const a = await login(d_fake, d_real);
   assert.equal(a.groth16, true, 'forged proof is a valid Groth16 proof (the circuit cannot know the domain)');
   assert.equal(a.accepted, false, `forgery A #${i} must be rejected`);

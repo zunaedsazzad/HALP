@@ -51,7 +51,7 @@ async function main() {
   ];
   for (const c of badCtx) assert.throws(() => ao.proveAuth(input(c)), ao.LoginContextError, JSON.stringify(c));
   assert.throws(() => ao.proveAuth({ ...input(newCtx()), issuerPk: undefined as any }), /issuerPk/);
-  ok('missing context, challenge / root ≥ p_BN254 or not 64 lowercase hex, bad id or purpose, no issuer key → refused');
+  ok('missing context, challenge / root ≥ q or not 64 lowercase hex, bad id or purpose, no issuer key → refused');
 
   console.log('\n=== Group 2: verifyAuth recomputes the transcript from the VERIFIER\'s record ===');
   const ctx = newCtx();

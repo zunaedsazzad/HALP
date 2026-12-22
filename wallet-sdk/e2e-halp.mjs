@@ -5,14 +5,15 @@
  * under one shared Fiat-Schnorr challenge, in-process:
  *
  *   Leg A  bbs-noble hidden-ms proof of the blind-issued BBS+ credential   (BLS12-381)
- *   Leg B  Groth16 over halp-auth.circom: opens C_bj, derives pseudonym/nullifier  (BN254)
+ *   Leg B  Groth16 over halp-auth.circom: opens C_bj, derives pseudonym/nullifier  (BLS12-381;
+ *          C_bj on Jubjub — BN254 / Baby JubJub until the 2026-12 port)
  *   Leg C  cross-group equality: proves Leg A's ms == Leg B's C_bj ms
  *
  * LEGC selects the Leg C backend:
  *   LEGC=bounded (default)  crossgroup-bounded.ts, the shipped construction
  *   LEGC=bits               crossgroup-eq-bits.ts, the bit-decomposition baseline
- *                           BITS_BACKEND=noble|circomlibjs picks its arithmetic
- *                           (noble = the controlled comparison; circomlibjs = as shipped)
+ *                           (arithmetic: @noble/curves; the circomlibjs backend has no
+ *                           Jubjub and was removed by the port)
  * CGPARAMS selects the bounded parameter set: default | balanced | conservative.
  *
  * The HTTP demo services do NOT carry Leg C; see the evaluation section. Everything here
@@ -29,7 +30,6 @@ import { randomBytes } from 'crypto';
 import { resolve } from 'path';
 import { cpus, totalmem } from 'os';
 import * as snarkjs from 'snarkjs';
-import { buildPoseidon, buildBabyjub } from 'circomlibjs';
 
 const require = createRequire(import.meta.url);
 const ao = require('./dist/auth-orchestrator.js');
@@ -38,13 +38,16 @@ const cgb = require('./dist/crossgroup-bounded.js');
 const cgBits = require('./dist/crossgroup-eq-bits.js');
 const bbs = require('./dist/bbs-noble.js');
 const { PoseidonHash } = require('./dist/poseidon-hash.js');
+const { FieldOperations } = require('./dist/crypto-utils.js');
+const jj = require('./dist/jubjub-noble.js');
 const { loginDomain } = require('./dist/domain.js');
-const { assertZkeyPinned, assertVkPinned, assertZkeyWellFormed, readZkeyDeltas, VkPinError } = require('./dist/vk-pin.js');
+const { assertZkeyPinned, assertVkPinned, assertZkeyWellFormed, readZkeyDeltas, openPinnedProver, VkPinError } = require('./dist/vk-pin.js');
 
 const ROOT = resolve('..');
 const WASM = resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm');
 const ZKEY = resolve(ROOT, 'circuits/build/halp-auth_final.zkey');
 const VK = resolve(ROOT, 'circuits/build/verification_key.json');
+const R1CS = resolve(ROOT, 'circuits/build/halp-auth.r1cs');
 
 const RUNS = Number(process.env.RUNS || 3);
 const NBITS = Number(process.env.NBITS || 250);          // bits baseline only
@@ -92,7 +95,7 @@ const show = (label, st) =>
 
 // ─── proof-size accounting (canonical encodings, not JSON) ────────────────────
 const G1 = 48;        // compressed BLS12-381 G1
-const BJ = 32;        // compressed Baby JubJub point
+const BJ = 32;        // compressed Jubjub point (Zcash encoding)
 const SC = 32;        // 32-byte scalar
 
 /** Leg A (bbs-noble HiddenProof): 5 G1 commitments + 4 scalars + one scalar per hidden msg. */
@@ -111,11 +114,22 @@ function sizeLegC(p) {
 const jsonBytes = (o) => Buffer.byteLength(JSON.stringify(o, (k, v) => (typeof v === 'bigint' ? v.toString() : v)));
 
 // ─── field helpers ────────────────────────────────────────────────────────────
-const F_BN = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
-/** Baby JubJub prime-subgroup order. Both G_jub and H_jub have this order. */
-const L_BJ = 2736030358979909402780800718157159386076813972158567259200215660948447373041n;
-const NULLIFIER_MASK = (1n << 252n) - 1n;
+/** q: the BLS12-381 scalar field, the SNARK's field. */
+const F_Q = FieldOperations.FIELD_MODULUS;
+/** Jubjub prime-subgroup order ℓ_J. Both G_J and H_J have this order. */
+const L_J = jj.L_J;
 const hexToDec = (h) => BigInt('0x' + h).toString();
+/** Offset and size of one section of a snarkjs zkey ([type u32][size u64][data] after a 12-byte header). */
+function zkeySection(data, type) {
+  const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  let o = 12;
+  for (let i = 0, n = dv.getUint32(8, true); i < n; i++) {
+    const t = dv.getUint32(o, true), size = Number(dv.getBigUint64(o + 4, true));
+    if (t === type) return { off: o + 12, size };
+    o += 12 + size;
+  }
+  throw new Error(`zkey has no section ${type}`);
+}
 
 async function main() {
   console.log('='.repeat(98));
@@ -128,19 +142,13 @@ async function main() {
   console.log('='.repeat(98) + '\n');
 
   if (LEGC_KIND === 'bits') await cgBits.init(BITS_BACKEND);
-  const poseidon = await buildPoseidon();
-  const F = poseidon.F;
-  const babyjub = await buildBabyjub();
-  // Must match circuits/halp-auth.circom BASE_H and wallet-sdk/src/babyjub-noble.ts H_BJ.
-  const BJ_H = [
-    F.e(17777552123799933955779906779655732241715742912184938656739573121738514868268n),
-    F.e(2626589144620713026669568689430873010625803728049924121243784502389097019475n),
-  ];
+  // Poseidon over q: the SDK's PoseidonHash, the function the circuit computes (KATs in
+  // test/poseidon-bls12381.test.mjs). Until the port this harness used circomlibjs (BN254).
 
   // Registry root for an empty indexed Merkle tree (all-zero leaf + all-zero siblings).
-  let rootF = poseidon([F.e(0n), F.e(0n), F.e(0n)]);
-  for (let i = 0; i < MERKLE_LEVELS; i++) rootF = poseidon([rootF, F.e(0n)]);
-  const registryRoot = F.toObject(rootF);
+  let registryRoot = PoseidonHash.hash3(0n, 0n, 0n);
+  for (let i = 0; i < MERKLE_LEVELS; i++) registryRoot = PoseidonHash.hash2(registryRoot, 0n);
+  const r1csInfo = await snarkjs.r1cs.info(R1CS);
 
   const zkey = { type: 'mem', data: new Uint8Array(readFileSync(ZKEY)) };
   const wasm = { type: 'mem', data: new Uint8Array(readFileSync(WASM)) };
@@ -152,7 +160,10 @@ async function main() {
   assertVkPinned(vKey, VK_PIN);
   // Phase 1b: privacy must not depend on who ran the setup — refuse a malformed δ1/δ2.
   assertZkeyWellFormed(zkey);
-  console.log(` VK_SHA256 pinned: ${VK_PIN.slice(0, 16)}… (zkey and vk match); proving key well-formed (δ1, δ2)\n`);
+  // G-15: the wallet's only prover. It also verifies each proof under the pinned vk and never
+  // returns one that fails (a proving key with the pinned vk but other query sections tags ms).
+  const prover = await openPinnedProver(zkey, VK_PIN);
+  console.log(` VK_SHA256 pinned: ${VK_PIN.slice(0, 16)}… (zkey and vk match); proving key well-formed (δ1, δ2); every proof self-checked\n`);
 
   const sampleVC = () => ({
     '@context': ['https://www.w3.org/ns/credentials/v2'],
@@ -167,11 +178,11 @@ async function main() {
   const domainHash = await PoseidonHash.domainHashAsync(DOMAIN);
 
   // ── one full session ───────────────────────────────────────────────────────
-  /** A verifier challenge record, as ChallengeManager issues it (G-5): uniform below p_BN254. */
+  /** A verifier challenge record, as ChallengeManager issues it (G-5): uniform below q. */
   let ctxCounter = 0;
   function newContext(purpose = 'login') {
     let x;
-    do { const b = randomBytes(32); b[0] &= 0x3f; x = BigInt('0x' + b.toString('hex')); } while (x >= F_BN);
+    do { const b = randomBytes(32); b[0] &= 0x7f; x = BigInt('0x' + b.toString('hex')); } while (x >= F_Q);
     return { challengeId: `ch_e2e_${++ctxCounter}`, challenge: x.toString(16).padStart(64, '0'),
       registryRoot: registryRoot.toString(16).padStart(64, '0'), purpose };
   }
@@ -194,9 +205,9 @@ async function main() {
     if (!bi.verifyCredentialSig(pkHex, sigStored, ms, cred)) throw new Error('issued credential failed verification');
 
     // --- public values the SNARK will bind ---
-    const sessionNonce = bbs.randScalar() % F_BN;
-    const pseudonym = F.toObject(poseidon([F.e(ms), F.e(sessionNonce), F.e(domainHash)]));
-    const nullifier = F.toObject(poseidon([F.e(ms), F.e(domainHash)])) & NULLIFIER_MASK;
+    const sessionNonce = bbs.randScalar() % F_Q;
+    const pseudonym = PoseidonHash.hash3(ms, sessionNonce, domainHash);
+    const nullifier = PoseidonHash.deriveNullifier(ms, domainHash);
 
     // --- Legs A + C under one challenge, bound to the verifier's challenge record (G-5) ---
     const ctx = newContext();
@@ -238,9 +249,10 @@ async function main() {
     await snarkjs.wtns.calculate(circuitInputs, wasm, wtns);
     t.wtns = performance.now() - t0;
 
-    t0 = performance.now();
-    const { proof, publicSignals } = await snarkjs.groth16.prove(zkey, wtns);
-    t.snarkProve = performance.now() - t0;
+    // G-15: prove + self-check under the pinned vk; a proof that fails it is never returned.
+    const { proof, publicSignals, proveMs, selfVerifyMs } = await prover.prove(wtns);
+    t.snarkProve = proveMs;
+    t.snarkSelfVerify = selfVerifyMs;
 
     // --- verification ---
     t0 = performance.now();
@@ -299,14 +311,14 @@ async function main() {
     // G-11 forgery (the Phase 1 PoC): a banned holder feeds the circuit d_fake to get a
     // fresh nullifier. The Groth16 proof itself is valid; only the domain check stops it.
     async function forge(transcriptDomain) {
-      const dFake = (domainHash + 1n) % F_BN;
-      const sessionNonce = bbs.randScalar() % F_BN;
+      const dFake = (domainHash + 1n) % F_Q;
+      const sessionNonce = bbs.randScalar() % F_Q;
       const fctx = newContext();
       const pkg = ao.proveAuth({
         context: fctx, issuerPk: a.pk,
         sig: bi.deserializeSig(a.sigStored), ms: a.ms, scalars: bi.fullScalars(a.ms, a.cred), revealedIdx: [1],
-        pseudonym: F.toObject(poseidon([F.e(a.ms), F.e(sessionNonce), F.e(dFake)])),
-        nullifier: F.toObject(poseidon([F.e(a.ms), F.e(dFake)])) & NULLIFIER_MASK,
+        pseudonym: PoseidonHash.hash3(a.ms, sessionNonce, dFake),
+        nullifier: PoseidonHash.deriveNullifier(a.ms, dFake),
         domainHash: transcriptDomain === 'real' ? domainHash : dFake, sessionNonce, legC: LEGC,
       });
       const lb = ao.snarkLegBInputs(pkg, LEGC);
@@ -352,34 +364,47 @@ async function main() {
     // make A a deterministic function of the witness. The prover refuses it.
     const { delta1: o1 } = readZkeyDeltas(zkey.data).offsets;
     const badZkey = { type: 'mem', data: new Uint8Array(zkey.data) };
-    badZkey.data.fill(0, o1, o1 + 64);
+    badZkey.data.fill(0, o1, o1 + 96); // δ1: a BLS12-381 G1 point, 2 × 48 bytes
     let pinPasses = false, wellFormedRefused = false;
     try { await assertZkeyPinned(badZkey, VK_PIN); pinPasses = true; } catch { /* pin should pass */ }
     try { assertZkeyWellFormed(badZkey); } catch (e) { wellFormedRefused = e instanceof VkPinError; }
     out.malformedZkeyRefused = pinPasses && wellFormedRefused;
 
+    // G-15: a zkey with the pinned vk and well-formed δ, but whose L entry for masterSecret (the
+    // first private wire, entry 0 of section 8) is replaced by another valid point (entry 1).
+    // Its proofs fail verification yet carry e(E, δ2)^ms, a static tag of ms. Both key checks
+    // pass, so only the prover's self-check stops it. test/zkey-query-tamper.test.mjs shows the tag.
+    const lq = zkeySection(zkey.data, 8);
+    const tagZkey = { type: 'mem', data: new Uint8Array(zkey.data) };
+    tagZkey.data.copyWithin(lq.off, lq.off + 96, lq.off + 192); // G1 points: 2 × 48 bytes each
+    let tagPinPasses = false, tagWellFormed = false, tagRefused = false;
+    try { await assertZkeyPinned(tagZkey, VK_PIN); tagPinPasses = true; } catch { /* must pass */ }
+    try { assertZkeyWellFormed(tagZkey); tagWellFormed = true; } catch { /* must pass */ }
+    const tagWtns = { type: 'mem' };
+    await snarkjs.wtns.calculate(a.circuitInputs, wasm, tagWtns);
+    try { await (await openPinnedProver(tagZkey, VK_PIN)).prove(tagWtns); } catch (e) { tagRefused = e instanceof VkPinError; }
+    out.taggingZkeyRefused = tagPinPasses && tagWellFormed && tagRefused;
+
     // The multi-nullifier alias -- modelled as the attacker would actually mount it.
     //
-    // G_jub and H_jub both have order ell_jub, so ms' = ms + ell_jub opens the SAME
+    // G_J and H_J both have order ℓ_J, so ms' = ms + ℓ_J opens the SAME
     // commitment C_bj (which is all Leg C binds), while Poseidon is not periodic mod
-    // ell_jub and so yields a DIFFERENT pseudonym and nullifier. The attacker therefore
+    // ℓ_J and so yields a DIFFERENT pseudonym and nullifier. The attacker therefore
     // submits ms' together with the MATCHING pseudonym/nullifier public inputs: every
     // hash constraint is then satisfied, and one credential emits a second nullifier for
     // the same domain, evading a ban. With Num2Bits(253) that witness was accepted.
     // Num2Bits(129) is the only constraint that stops it.
-    const aliased = a.ms + L_BJ;
-    const cAlias = babyjub.addPoint(
-      babyjub.mulPointEscalar(babyjub.Base8, aliased % L_BJ),
-      babyjub.mulPointEscalar(BJ_H, BigInt('0x' + a.legB.blindingFactor)),
-    );
+    const aliased = a.ms + L_J;
+    // aliased·G_J + r·H_J: the group reduces aliased mod ℓ_J, as the circuit's EscalarMulFix does.
+    const cAlias = jj.toPt(jj.commit(aliased, BigInt('0x' + a.legB.blindingFactor)));
     // (a) the commitment really is unchanged -- otherwise the test proves nothing
     out.aliasKeepsSameCbj =
-      F.toObject(cAlias[0]).toString() === a.circuitInputs.commitmentX &&
-      F.toObject(cAlias[1]).toString() === a.circuitInputs.commitmentY;
+      cAlias.x.toString() === a.circuitInputs.commitmentX &&
+      cAlias.y.toString() === a.circuitInputs.commitmentY;
 
     // (b) the derived identifiers really do change -- this is the payoff being denied
-    const aliasNym = F.toObject(poseidon([F.e(aliased), F.e(BigInt(a.circuitInputs.sessionNonce)), F.e(domainHash)]));
-    const aliasNf = F.toObject(poseidon([F.e(aliased), F.e(domainHash)])) & NULLIFIER_MASK;
+    const aliasNym = PoseidonHash.hash3(aliased, BigInt(a.circuitInputs.sessionNonce), domainHash);
+    const aliasNf = PoseidonHash.deriveNullifier(aliased, domainHash);
     out.aliasYieldsNewNullifier = aliasNf.toString() !== a.circuitInputs.nullifier;
 
     // (c) and the circuit rejects it anyway, on the range check alone
@@ -417,7 +442,7 @@ async function main() {
   }
 
   // ── run ────────────────────────────────────────────────────────────────────
-  const acc = { issue: [], proveAC: [], wtns: [], snarkProve: [], verifyAC: [], verifySnark: [] };
+  const acc = { issue: [], proveAC: [], wtns: [], snarkProve: [], snarkSelfVerify: [], verifyAC: [], verifySnark: [] };
   let sizes = null;
 
   // One unmeasured session first: @noble/curves and snarkjs both build lazy tables on
@@ -443,7 +468,8 @@ async function main() {
   show('Leg A + Leg C (proveAuth)', S.proveAC);
   show('  of which: witness gen (Leg B)', S.wtns);
   show('Leg B Groth16 prove', S.snarkProve);
-  const proverTotal = S.proveAC.mean + S.wtns.mean + S.snarkProve.mean;
+  show('Leg B self-check (G-15)', S.snarkSelfVerify);
+  const proverTotal = S.proveAC.mean + S.wtns.mean + S.snarkProve.mean + S.snarkSelfVerify.mean;
   console.log(`  ${'TOTAL prover'.padEnd(36)} mean=${proverTotal.toFixed(1).padStart(10)} ms`);
 
   console.log('\n VERIFIER');
@@ -467,7 +493,11 @@ async function main() {
       node: process.version, cpu: cpus()[0].model.trim(), cores: cpus().length,
       memGiB: +(totalmem() / 2 ** 30).toFixed(1), runtime: 'single-threaded JavaScript',
     },
-    config: { runs: RUNS, legC: LEGC, bitsBackend: LEGC_KIND === 'bits' ? BITS_BACKEND : null, msBits: MS_BITS, merkleLevels: MERKLE_LEVELS, revealedAttributes: 1, constraints: 19879 },
+    config: {
+      runs: RUNS, legC: LEGC, bitsBackend: LEGC_KIND === 'bits' ? BITS_BACKEND : null, msBits: MS_BITS, merkleLevels: MERKLE_LEVELS, revealedAttributes: 1,
+      // read from the r1cs the run proved with, not typed in (BN254 build: 19,879)
+      constraints: r1csInfo.nConstraints, curve: vKey.curve,
+    },
     timings_ms: S,
     sizes_bytes: sizes,
     negativeTests: neg,

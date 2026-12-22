@@ -10,15 +10,17 @@
 #      cargo install --path circom
 #   3. Node.js 18+ and npm installed
 #
-# For production: Use Hermez Powers of Tau files from:
-# https://github.com/iden3/snarkjs#7-prepare-phase-2
+# The circuit runs on BLS12-381 (circom --prime bls12381; docs/leg-b-curve-migration.md). It
+# includes the BLS12-381 circomlib fork in vendor/circomlib-bls12381 by relative path, so the
+# compile passes no -l library path. The setup step makes DEV-ONLY single-party keys; deployment
+# keys come from the R-3 ceremony. The Hermez ptau is BN254-only, so -UseHermezPtau is refused.
 
 param(
     [switch]$Clean,
     [switch]$SkipSetup,
     [switch]$SkipPtau,
     [switch]$UseHermezPtau,
-    [int]$PtauPower = 16,
+    [int]$PtauPower = 15,
     [switch]$Help
 )
 
@@ -26,9 +28,6 @@ $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $BuildDir = Join-Path $ScriptDir "build"
 
-# Hermez trusted setup files (production-grade)
-$HermezPtauUrl = "https://hermez.s3-eu-west-1.amazonaws.com/powersOfTau28_hez_final_16.ptau"
-$HermezPtauFile = "powersOfTau28_hez_final_16.ptau"
 
 function Show-Help {
     Write-Host @"
@@ -41,8 +40,8 @@ Options:
     -Clean          Clean build directory before building
     -SkipSetup      Skip trusted setup (use existing ptau/zkey)
     -SkipPtau       Skip Powers of Tau generation (use existing)
-    -UseHermezPtau  Download production Hermez Powers of Tau (recommended)
-    -PtauPower N    Powers of Tau size 2^N (default: 16, supports ~65K constraints)
+    -UseHermezPtau  Refused: the Hermez ptau is BN254-only (the circuit is BLS12-381)
+    -PtauPower N    Powers of Tau size 2^N (default: 15, fits the 19,837-constraint circuit)
     -Help           Show this help message
 
 Prerequisites (IMPORTANT):
@@ -66,13 +65,14 @@ Steps performed:
     1. Check prerequisites (Node, npm, Circom)
     2. Install npm dependencies (circomlib, snarkjs)
     3. Compile Circom circuit to R1CS + WASM
-    4. Download/Generate Powers of Tau
-    5. Run Groth16 trusted setup (Phase 2)
+    4. Generate a DEV-ONLY Powers of Tau (single party, bls12381)
+    5. Run the Groth16 setup (Phase 2, DEV-ONLY single contribution)
     6. Export keys to wallet-sdk and verifier-service
 
 For Production:
-    Use -UseHermezPtau flag to download production-grade Powers of Tau
-    from the Hermez trusted setup ceremony (recommended for security).
+    The keys this script makes are for development only. Deployment keys come from the
+    R-3 multi-party ceremony (docs/defect-remediation-plan.md section 5), whose phase 1 is
+    HALP's own BLS12-381 Powers of Tau (docs/leg-b-curve-migration.md section 6).
 
 "@
 }
@@ -159,8 +159,8 @@ function Compile-Circuit {
     # --wasm: Generate WASM witness calculator  
     # --sym: Generate symbol file for debugging
     # -o build: Output directory
-    # -l node_modules: Library path for circomlib includes
-    $compileCmd = "circom halp-auth.circom --r1cs --wasm --sym -o build -l node_modules"
+    # --prime bls12381: the BLS12-381 scalar field (includes resolve to vendor/circomlib-bls12381)
+    $compileCmd = "circom halp-auth.circom --r1cs --wasm --sym --prime bls12381 -o build"
     Write-Host "  Command: $compileCmd" -ForegroundColor Gray
     
     Invoke-Expression $compileCmd
@@ -195,15 +195,12 @@ function Run-TrustedSetup {
     # Build the command with appropriate flags
     $setupArgs = @()
     
-    if ($UseHermezPtau) {
-        Write-Host "  Using Hermez production Powers of Tau (recommended for production)" -ForegroundColor Yellow
-        $setupArgs += "--hermez"
-    } elseif ($SkipPtau) {
+    if ($SkipPtau) {
         Write-Host "  Skipping PTAU generation (using existing file)" -ForegroundColor Yellow
         $setupArgs += "--skip-ptau"
     } else {
-        Write-Host "  Generating local Powers of Tau (2^$PtauPower)" -ForegroundColor Yellow
-        Write-Host "  Note: For production, use -UseHermezPtau flag" -ForegroundColor Gray
+        Write-Host "  Generating a DEV-ONLY local Powers of Tau (2^$PtauPower, bls12381)" -ForegroundColor Yellow
+        Write-Host "  Note: deployment keys come from the R-3 ceremony" -ForegroundColor Gray
         $setupArgs += "--power=$PtauPower"
     }
     
@@ -277,8 +274,13 @@ Write-Host "`nConfiguration:" -ForegroundColor White
 Write-Host "  Clean build:     $Clean"
 Write-Host "  Skip setup:      $SkipSetup"
 Write-Host "  Skip PTAU:       $SkipPtau"
-Write-Host "  Use Hermez PTAU: $UseHermezPtau"
 Write-Host "  PTAU Power:      2^$PtauPower"
+
+if ($UseHermezPtau) {
+    Write-Host "  -UseHermezPtau is not available: the Hermez Powers of Tau is BN254-only and the circuit runs on BLS12-381." -ForegroundColor Red
+    Write-Host "  Production phase 1 comes from the R-3 ceremony (docs/leg-b-curve-migration.md section 6)." -ForegroundColor Red
+    exit 1
+}
 
 if ($Clean) {
     Clean-Build

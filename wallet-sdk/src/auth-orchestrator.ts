@@ -15,7 +15,8 @@
  *
  *   G-5: the verifier's single-use challenge (and everything it issued with it) is inside c,
  *   and the SNARK's public `challenge` = SHA256("HALP_SNARK_BIND_V1" ‖ same transcript)
- *   mod p_BN254, so Legs A, B and C are all bound to ONE verifier challenge. A captured login
+ *   mod q (the BLS12-381 scalar field, which is also the SNARK's field since the 2026-12 port off
+ *   BN254), so Legs A, B and C are all bound to ONE verifier challenge. A captured login
  *   cannot be replayed under another challenge, to another verifier, or for another purpose.
  *
  * This module owns Legs A + C and the shared challenge, and surfaces (C_bj, r) so
@@ -106,8 +107,8 @@ const PURPOSE_TAG: Record<AuthPurpose, string> = { login: 'HALP_LOGIN', 'self-re
  */
 export interface LoginContext {
   challengeId: string;   // [A-Za-z0-9_.:-]{1,128}
-  challenge: string;     // 64 lowercase hex, < p_BN254
-  registryRoot: string;  // 64 lowercase hex, < p_BN254 (the root the non-membership proof is against)
+  challenge: string;     // 64 lowercase hex, < q (BLS12-381 Fr, the SNARK's field)
+  registryRoot: string;  // 64 lowercase hex, < q (the root the non-membership proof is against)
   purpose: AuthPurpose;
 }
 
@@ -131,7 +132,7 @@ export function validateLoginContext(ctx: unknown): LoginContext {
   const field = (name: string): string => {
     const v = c[name];
     if (typeof v !== 'string' || !/^[0-9a-f]{64}$/.test(v)) fail(`${name} must be 64 lowercase hex characters`);
-    if (BigInt('0x' + v) >= FieldOperations.FIELD_MODULUS) fail(`${name} must be below p_BN254`);
+    if (BigInt('0x' + v) >= FieldOperations.FIELD_MODULUS) fail(`${name} must be below q (the BLS12-381 scalar field)`);
     return v as string;
   };
   if (typeof c.challengeId !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(c.challengeId)) fail('challengeId must match [A-Za-z0-9_.:-]{1,128}');
@@ -188,7 +189,7 @@ export interface SnarkLegBInputs {
   /** PUBLIC circuit input (index 6) since G-11; the verifier pins it to its own domain. */
   domainHash: string;
   sessionNonce: string;
-  /** Value for the circuit's `challenge` input: SHA256("HALP_SNARK_BIND_V1" ‖ transcript) mod p, hex (G-5). */
+  /** Value for the circuit's `challenge` input: SHA256("HALP_SNARK_BIND_V1" ‖ transcript) mod q, hex (G-5). */
   challenge: string;
   /** Value for the circuit's `registryRoot` input: the root in the verifier's challenge (G-5). */
   registryRoot: string;
@@ -343,7 +344,7 @@ export function fiatShamirChallenge(
 }
 
 /**
- * The SNARK's `challenge` input (G-5): SHA256("HALP_SNARK_BIND_V1" ‖ transcript) mod p_BN254.
+ * The SNARK's `challenge` input (G-5): SHA256("HALP_SNARK_BIND_V1" ‖ transcript) mod q.
  * It binds Leg B to the verifier's challenge and to this session's Legs A and C. The verifier
  * recomputes it from its own challenge record.
  */

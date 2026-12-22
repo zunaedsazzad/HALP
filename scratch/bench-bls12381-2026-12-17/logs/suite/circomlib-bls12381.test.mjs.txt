@@ -1,0 +1,14 @@
+
+=== Num2Bits_strict: fork vs stock circomlib 2.0.5, both compiled with --prime bls12381 ===
+  ✓ fork decomposes 0, 1, 2^254 − 1, 2^254, q − 1 and 200 random elements; stock 2.0.5 compiles silently and rejects 105/200 (≈ 55.2% expected)
+
+=== Bits2Num_strict: aliases ===
+  ✓ bits of q − 1, 2^254 and x0 accepted; q, q + 1, x0 + q and 2^255 − 1 rejected
+
+=== CompConstant(ct): out == (x > ct) over 255-bit strings ===
+  ✓ 252 comparisons against 6 constants (q − 1, 2^254, 2^254 − 1, 0x55…, random, 0) all equal x > ct
+
+=== BabyAdd / BabyCheck: Jubjub's (a, d) ===
+  ✓ BabyAdd matches jubjub-noble (G_J + H_J, doubling); BabyCheck accepts G_J, rejects off-curve and Baby JubJub points
+
+4 passed

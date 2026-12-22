@@ -7,6 +7,12 @@ uncommitted R-3 pin work. No source, circuit or config file was changed. The scr
 - `scratch/circuits/halp-auth-2limb.circom` is a constraint-count copy of the circuit.
 - `scratch/nym-proxy-estimate.mjs` is a proxy cost model for the CFRG pseudonym baseline.
 
+> **Update 2026-12-17 — Leg B is on BLS12-381.** The circuit, Poseidon and the embedded curve moved off BN254
+> (`docs/leg-b-curve-migration.md`; measured numbers in `docs/implementation-record.md`). The analysis below
+> is the 2026-12-09 snapshot. Rows and sections it changes carry a dated note: §2 rows 7–10, the `C_bj` row of
+> §3, the constraint counts of §5, §8 route 1 and §9 risks 2 and 5. The privacy argument does not depend on
+> the curve and stands.
+
 Drafts read: `draft-irtf-cfrg-bbs-per-verifier-linkability-05`, `draft-irtf-cfrg-bbs-blind-signatures-05` and
 `draft-irtf-cfrg-bbs-signatures-15`. The zk-promises paper was read in its USENIX Security 2025 version.
 
@@ -66,10 +72,10 @@ Drafts read: `draft-irtf-cfrg-bbs-per-verifier-linkability-05`, `draft-irtf-cfrg
 | 4 | `ms` is generated as 128 bits | **True** | `FieldOperations.MS_BITS = 128`, `MS_BOUND = 2^128` (`wallet-sdk/src/crypto-utils.ts:54-55`). Masked uniform draw (`:85-89`). Generated at `master-secret-manager.ts:298`. Stored secrets with any other `msBits` are refused (`:179-183`) |
 | 5 | The circuit range-checks `ms` to 129 bits, not 128 | **True** | `Num2Bits(msBitWidth)` (`halp-auth.circom:245-246`), instantiated `HalpAuth(20, 129)` (`:390`). Pinned by `wallet-sdk/test/circuit-bounds.test.mjs:63-65` |
 | 6 | Leg C bounds `ms < 2^128` | **Partly** | `PARAMS_DEFAULT = {t:128, lc:16, ls:88, R:8}` (`crossgroup-bounded.ts:148`). `ms < 2^t` is a **prover-side** throw only (`:339-345`). The verifier checks only `0 ≤ z_ms < 2^233` (`:461`). The system bound is the circuit's 2^129 |
-| 7 | `assertParams` bounds | **True** | `L_BITS = 250` (`:174`); no-wrap `t+λc+λs+1 ≤ 250` (`:197`); extraction `t+2λc+λs+1 ≤ 249` (`:203`); `R·λc ≥ 128` (`:209`); `maxLambdaS = 248 − t − 2λc` (`:186`) = **88 at t=128, λc=16** (so λs is already at its ceiling) |
-| 8 | The group order that bounds Leg C is Baby JubJub's ℓ ≈ 2^250.6 | **True** | `L_BJ` (`babyjub-noble.ts:51-53`). `R_BLS` (`crossgroup-bounded.ts:115`) is larger and never binds. `z_ms` must stay below ℓ_bj, not r_BLS |
-| 9 | Largest `ms` the Leg C argument allows | **128 bits** (hiding), **129** (circuit) | Binding: given the circuit's knowledge-sound `ms < 2^B`, integer equality needs `2^zBits + 2^(B+λc) < ℓ_bj` (`crossgroup-bounded.ts:86-89`). At zBits = 233, λc = 16 that allows B ≤ 233. **Hiding is the real limit:** the 2^-λs statistical distance needs `c_i·ms < 2^(t+λc)` (`:57-58`), so any bit of `ms` above 128 costs one bit of λs. Aliasing caps B < 250.6 (`halp-auth.circom:237-243`). **A single-limb ms > ~216 bits cannot be hidden by this Leg C at all** |
-| 10 | Leg C standalone soundness is 2^-128 | **False** | It is 2^-8 per first-round attempt (rational-witness attack, `crossgroup-bounded.ts:76-85`). The system is sound only through the circuit's `Num2Bits(129)` (`:86-93`). Note: `bench-pic.js` still **prints** "soundness 2^-128" (run log) — do not copy that into the paper |
+| 7 | `assertParams` bounds | **True** | `L_BITS = 250` (`:174`); no-wrap `t+λc+λs+1 ≤ 250` (`:197`); extraction `t+2λc+λs+1 ≤ 249` (`:203`); `R·λc ≥ 128` (`:209`); `maxLambdaS = 248 − t − 2λc` (`:186`) = **88 at t=128, λc=16** (so λs is already at its ceiling). *2026-12-17:* since Phase 1a the circuit-bound condition replaces extraction (λs = 105); since the Jubjub port `L_BITS = 251`, no-wrap `t+λc+λs+1 ≤ 251`, `maxLambdaS = 250 − t − λc` = **106** |
+| 8 | The group order that bounds Leg C is Baby JubJub's ℓ ≈ 2^250.6 | **True** | `L_BJ` (`babyjub-noble.ts:51-53`). `R_BLS` (`crossgroup-bounded.ts:115`) is larger and never binds. `z_ms` must stay below ℓ_bj, not r_BLS. *2026-12-17:* now Jubjub's ℓ_J ≈ 2^251.86 (`jubjub-noble.ts` `L_J`); `babyjub-noble.ts` is gone |
+| 9 | Largest `ms` the Leg C argument allows | **128 bits** (hiding), **129** (circuit) | Binding: given the circuit's knowledge-sound `ms < 2^B`, integer equality needs `2^zBits + 2^(B+λc) < ℓ_bj` (`crossgroup-bounded.ts:86-89`). At zBits = 233, λc = 16 that allows B ≤ 233. **Hiding is the real limit:** the 2^-λs statistical distance needs `c_i·ms < 2^(t+λc)` (`:57-58`), so any bit of `ms` above 128 costs one bit of λs. Aliasing caps B < 250.6 (`halp-auth.circom:237-243`). **A single-limb ms > ~216 bits cannot be hidden by this Leg C at all**. *2026-12-17:* ℓ_bj → ℓ_J ≈ 2^251.86, so aliasing caps B < 251.86; the circuit bound stays 129 |
+| 10 | Leg C standalone soundness is 2^-128 | **False** | It is 2^-8 per first-round attempt (rational-witness attack, `crossgroup-bounded.ts:76-85`). The system is sound only through the circuit's `Num2Bits(129)` (`:86-93`). Note: `bench-pic.js` still **prints** "soundness 2^-128" (run log) — do not copy that into the paper. *2026-12-17:* unchanged by the port (2^-8 alone; the circuit still has `Num2Bits(129)`) |
 | 11 | `ms` is BBS message index 0 | **True** | Code index 0 → generator `h_1` (`bbs-noble.ts:25-27`). Layout `[ms, ...attrs]` (`blind-issuance.ts:12-14, 56-57`). Issuance commitment `C = s'·h0 + ms·h1` (`bbs-noble.ts:234-249`) |
 | 12 | Prompt: a 256-bit `ms` = "two limbs, two Leg C, a linear relation in Leg A" | **Partly wrong** | 256 bits fit neither one BLS12-381 scalar (`r_BLS` < 2^255, `bbs-noble.ts:41`) nor one BN254 field element (p < 2^254, `babyjub-noble.ts:46-48`). The natural design is **two hidden BBS messages**, one per limb, each with its own link ①, and **no linear relation**. A linear relation `m = lo + 2^128·hi` in one scalar works only if `ms` is capped at ~254 bits |
 | 13 | Every login value except P, Nf hides `ms` perfectly or statistically | **True, with caveats** | §3. Caveats: Leg C is statistical (2^-88/rep). Scalars come from 48-byte wide reduction, which is statistical ≈2^-128, not perfect. A legacy DL-based G1 pseudonym exists but is **not** sent at login (`crypto-utils.ts:231-254`, `master-secret-manager.ts:308`) |
@@ -91,7 +97,7 @@ judged against an **unbounded** adversary, so discrete log and pairings give no 
 | Leg A `C1, C2` + responses `ê, r̂2, r̂3, ŝ, m̂_i` | Perfect HVZK (statistical ≈2^-128 from wide reduction) | nonces `randScalar()` = 48 B mod r (`bbs-noble.ts:68-70, 371-376`) | Standard Schnorr-type: simulatable from the statement |
 | Leg A `sMs = ρ_ms + c·ms mod r` | Perfect | `ρ_ms` uniform | Shared with link ①. The joint system (`sMs`, `T_link`, `z_t`, `P_bls`) has one free unknown, so `ms` stays hidden |
 | Leg C `P_bls = ms·G + τ·H` (BLS G1) | Perfect Pedersen (≈2^-128) | `τ` = 48 B mod r (`crossgroup-bounded.ts:245`) | Binding needs DL; hiding does not |
-| Leg C `C_bj = ms·G + ρ·H` (Baby JubJub), also SNARK publics 2–3 | Perfect Pedersen (≈2^-133) | `ρ` = 48 B mod ℓ (`:246`) | Fresh every login (`:348-351`). `H_jub` is not a reproducible NUMS point (`halp-auth.circom:209-214`); that affects binding only |
+| Leg C `C_bj = ms·G + ρ·H` (Baby JubJub), also SNARK publics 2–3 | Perfect Pedersen (≈2^-133) | `ρ` = 48 B mod ℓ (`:246`) | Fresh every login (`:348-351`). `H_jub` is not a reproducible NUMS point (`halp-auth.circom:209-214`); that affects binding only. *2026-12-17:* fixed: `C_bj` is on Jubjub and `G_J`, `H_J` are Zcash GroupHash points of the strings "G" and "H" (`jubjub-noble.ts`), recomputed at load and pinned against the circuit's `BASE_G`/`BASE_H` |
 | Leg C `T_bls,i, T_bj,i, z_ρ,i, z_τ,i, T_link, z_t` | Perfect HVZK | uniform nonces mod ℓ / r | — |
 | Leg C `z_ms,i = k_ms,i + c_i·ms` over ℤ | **Statistical** | λs = 88: Δ ≤ 2^-88 per rep, ≤ 8·2^-88 ≈ 2^-85 per login, Q·2^-85 over Q logins (`crossgroup-bounded.ts:57-58`, `randBits` `:249-252`) | The only non-perfect component. Capped by the group order: at t = 128 the best available is 2^-104 (BALANCED, 2,960 B) or 2^-118 (CONSERVATIVE, 22,560 B). 2^-128 is **impossible** on Baby JubJub at t = 128 |
 | Groth16 proof `(πA, πB, πC)` | Perfect ZK given a well-formed CRS | `r, s ←$ Fr` (`main.cjs:1004-1005`) | Holds whoever ran the setup, as long as δ ≠ 0. The prover checks only the vk hash (`vk-pin.ts:74-80`), not well-formedness. So R-3 is a **soundness** issue, not a privacy one |
@@ -311,7 +317,7 @@ first, Stage 5 must be redone, so **do item 3 before Stage 5**.
 | | **Keep 128-bit** (recommended) | **Two-limb 256-bit** |
 |---|---|---|
 | Quantum linking cost | Grover ≈ 2^64 Poseidon evaluations per target (category 1, like AES-128). Multi-target ≈ √(2^128/T) | ≈ 2^128 (category 5 style); multi-target irrelevant |
-| Circuit | unchanged: 19,879 constraints (13,159 non-linear + 6,720 linear) | **22,184** (15,208 + 6,976), **+11.6%**, measured by compiling `scratch/circuits/halp-auth-2limb.circom` with circom 2.2.3. Changes: a second `Num2Bits(128)` + `EscalarMulFix(128, G'_jub)` + one `BabyAdd`; Poseidon(2) → Poseidon(3) for `Nf`; Poseidon(3) → Poseidon(4) for `P`. Fits the 2^16 ptau |
+| Circuit | unchanged: 19,879 constraints (13,159 non-linear + 6,720 linear); *2026-12-17:* 19,837 (13,125 + 6,712) on BLS12-381 | **22,184** (15,208 + 6,976), **+11.6%**, measured by compiling `scratch/circuits/halp-auth-2limb.circom` with circom 2.2.3. Changes: a second `Num2Bits(128)` + `EscalarMulFix(128, G'_jub)` + one `BabyAdd`; Poseidon(2) → Poseidon(3) for `Nf`; Poseidon(3) → Poseidon(4) for `P`. Fits the 2^16 ptau |
 | Groth16 prove | 620 ms (measured) | ≈ 690 ms (linear scaling; estimate) |
 | zkey / ceremony / pin | none | new zkey, new ceremony, new `VK_SHA256` |
 | Leg C | 1,552 B; prove 15.9 ms; verify 19.4 ms | two instances: ≈ 3,104 B (≈ 2,950 B if the 160 B header's link part is shared); ≈ 32 ms / ≈ 39 ms. Same parameters per limb, same 2^-88/rep |
@@ -461,6 +467,9 @@ routes.
 1. **Same field (simplest).** Port the zk-promises circuits to BN254, which Arkworks supports. Then the
    enrollment object commits to `ms`, and the enrollment proof opens HALP's per-session `C_bj` on Baby JubJub.
    No new link proof is needed, and `C_bj` is already fresh per session.
+   *2026-12-17:* HALP's Leg B is now on BLS12-381 with `C_bj` on Jubjub, so this route needs no port at all:
+   zk-promises (Groth16, Poseidon, Jubjub) and HALP share the field. The Poseidon parameters must still match
+   (HALP uses the reference generator's x5_255 family; `docs/leg-b-curve-migration.md` §2).
 2. **Keep BLS12-381.** Add a Jubjub Pedersen commitment `ms·G_J + r·H_J`, opened in the zk-promises
    circuit, and link it with a **Leg C-style bounded proof** to HALP's `P_bls` (BLS12-381 G1) or to
    `C_bj`. Jubjub's prime subgroup has order ≈ 2^251.9, which is similar to ℓ_bj ≈ 2^250.6. At t = 128 the
@@ -484,7 +493,8 @@ routes.
    `ms` maps to a 252-bit output. Claim **post-quantum computational unlinkability** that rests on Poseidon.
    Contrast it explicitly with CFRG's information-theoretic bound of at most N−1 contexts.
 2. **Poseidon under quantum attack.** There is no published analysis of circomlib BN254 Poseidon as a
-   quantum-secure PRF or preimage-resistant function. Algebraic (CICO-style) attacks with a 128-bit unknown
+   quantum-secure PRF or preimage-resistant function (*2026-12-17:* now Poseidon over the BLS12-381 scalar
+   field; the same holds for it). Algebraic (CICO-style) attacks with a 128-bit unknown
    are also unexplored. Grover is the assumed best attack.
 3. **Multi-target search.** Finding *some* user's `ms` among T users of one domain costs ≈ √(2^128/T). With
    T = 2^30 that is ≈ 2^49. Per-target category 1 still holds, but it must be stated. The 256-bit path
@@ -496,7 +506,8 @@ routes.
 
    The title's "revocable" needs a classical-only qualifier.
 5. **Leg C's statistical hiding is 2^-88 per repetition** (≈ 2^-85 per login, Q·2^-85 overall). It cannot
-   reach 2^-128 at t = 128 on Baby JubJub. The best is 2^-118, at 22.5 KB.
+   reach 2^-128 at t = 128 on Baby JubJub. The best is 2^-118, at 22.5 KB. *2026-12-17:* 2^-106 per
+   repetition since Phase 1a and the Jubjub port (2^-121 at the conservative point, 22.2 KB); still not 2^-128.
 6. **Leg C alone is only 2^-8 sound.** Soundness needs `Num2Bits(129)` in the circuit. The bench script
    prints "soundness 2^-128", which must not reach the paper.
 7. **Groth16 ZK needs a well-formed CRS (δ ≠ 0).** The prover checks only the vk hash. A malicious zkey with

@@ -1,0 +1,5 @@
+Run 2026-12-23 after the G-14 / G-15 fixes, worktree sweet-lehmann-e42536 (uncommitted).
+node v22.22.1, 12th Gen Intel(R) Core(TM) i5-1235U, 12 cores. e2e: RUNS=5 BENCH_OUT_DIR=<this dir>.
+halp-eval-tables.tex: gen-paper-tables.mjs with bench-results.json from this run and bench-pic.json,
+bench-verifier-results.json, data/ from scratch/bench-bls12381-2026-12-17/.
+old-poc-empty-leaf-after-fix.txt: the review PoC (empty-slot ban bypass) against the fixed registry: witness refused at halp-auth.circom:363.

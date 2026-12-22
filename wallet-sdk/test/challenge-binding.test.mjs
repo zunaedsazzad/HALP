@@ -5,7 +5,8 @@
  * challenge: a captured package + Groth16 proof was accepted under a NEW challenge on another
  * verifier instance or after a restart. Now the challenge record is in the HALP_AUTH_V2
  * transcript and in the SNARK binding value, challenges are consumed first and exactly once,
- * and they are sampled uniformly below p_BN254.
+ * and they are sampled uniformly below q (the BLS12-381 scalar field, the SNARK's field since the
+ * 2026-12 port off BN254).
  *
  * Drives the REAL verifier pipeline (auth-checks.verifyLoginRequest: §10 steps 2–6) with the
  * real ChallengeManager, a stub registry serving the real IndexedMerkleTree root, and a real
@@ -147,12 +148,12 @@ ok('ISSUER_PUBLIC_KEYS is required and validated (fail closed)');
 
 console.log('\n=== G-5: challenge sampling ===');
 const seq = [Buffer.alloc(32, 0xff), Buffer.from(toHex(P), 'hex'), Buffer.from(toHex(5n), 'hex')];
-assert.equal(sampleChallenge(() => Buffer.from(seq.shift())), 5n, 'values ≥ p (after the 254-bit mask) are rejected');
+assert.equal(sampleChallenge(() => Buffer.from(seq.shift())), 5n, 'values ≥ q (after the 255-bit mask) are rejected');
 for (let i = 0; i < 3000; i++) assert.ok(sampleChallenge() < P);
 const issued = await V.challenge();
 assert.match(issued.challenge, /^[0-9a-f]{64}$/);
 assert.ok(BigInt('0x' + issued.challenge) < P);
-ok('rejection sampling: 3000/3000 below p_BN254; issued challenges are valid BN254 field elements');
+ok('rejection sampling: 3000/3000 below q; issued challenges are valid BLS12-381 scalar-field elements');
 
 await stub.close();
 console.log(`\n${passed} passed`);

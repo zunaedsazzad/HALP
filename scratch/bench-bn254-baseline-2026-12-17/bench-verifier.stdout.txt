@@ -1,0 +1,19 @@
+====================================================================================================
+ HALP OPTION 1 — VERIFIER BENCHMARK
+ node v22.22.1 · 12th Gen Intel(R) Core(TM) i5-1235U · 12 cores · 15.3 GiB
+====================================================================================================
+
+  building one valid Option-1 authentication (Legs A + B + C)...
+  ✓ valid authentication built
+
+ VERIFIER COMPONENTS
+  Groth16 verify (Leg B)                 n= 50  mean=      9.414 ms  std=    1.915  p95=     13.957
+  verifyAuth (Legs A + C)                n= 20  mean=     94.631 ms  std=    6.177  p95=    107.043
+  C_bj vs SNARK public signals           n= 50  mean=      0.001 ms  std=    0.001  p95=      0.002
+  verifyLogin (A + C + G-11 checks)      n= 20  mean=     96.916 ms  std=   10.321  p95=    124.540
+
+  TOTAL cryptographic verification             mean=      104.0 ms
+  Legs A + C: 90.95% of verifier time.
+
+  → wallet-sdk/bench-verifier-results.json written
+====================================================================================================

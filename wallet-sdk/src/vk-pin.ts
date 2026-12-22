@@ -17,6 +17,7 @@
  * that key trustworthy.
  */
 import { createHash } from 'crypto';
+import { bls12_381 } from '@noble/curves/bls12-381.js';
 
 export class VkPinError extends Error {
   constructor(message: string) {
@@ -72,13 +73,24 @@ export async function zkeyVkHash(zkey: string | { type: 'mem'; data: Uint8Array 
 
 // ── Well-formedness of the proving key (plan Phase 1b) ───────────────────────────
 //
-// Groth16 hides the witness PERFECTLY for any well-formed proving key, whoever ran the setup:
-// A = α + A(x) + r·δ1 and B = β + B(x) + s·δ2 are uniform when δ1, δ2 ≠ 0 (r, s fresh), and C is
-// then fixed by the verification equation. A malicious key with δ1 or δ2 = identity would make
-// A or B a deterministic function of the witness. The VK_SHA256 pin fixes δ2 (it is in the vk)
-// but not δ1, which only the zkey holds. So the prover checks: δ1 ∈ G1 and δ2 ∈ G2 are valid,
-// non-identity points with e(δ1, g2) = e(g1, δ2). The trusted-setup ceremony (R-3) is about
-// SOUNDNESS; this check is what makes PRIVACY independent of who ran it.
+// Groth16 hides the witness PERFECTLY, whoever ran the setup, under two conditions:
+//
+//   (a) δ1, δ2 well-formed. A = α + A(x) + r·δ1 and B = β + B(x) + s·δ2 are uniform when
+//       δ1, δ2 ≠ 0 (r, s fresh). A malicious key with δ1 or δ2 = identity would make A or B a
+//       deterministic function of the witness. The VK_SHA256 pin fixes δ2 (it is in the vk) but
+//       not δ1, which only the zkey holds. assertZkeyWellFormed checks: δ1 ∈ G1 and δ2 ∈ G2 are
+//       valid, non-identity points with e(δ1, g2) = e(g1, δ2).
+//   (b) The proof VERIFIES under the pinned vk. Only then is C fixed by A, B and the public
+//       inputs through the verification equation. The pin covers the vk, not the proving key's
+//       query sections (A, B, L, H). A key with the pinned vk and an L entry for a private wire w
+//       shifted by a point E makes every proof carry C' = C + w·E: it fails verification, but
+//       e(C', δ2)·e(α1, β2)·e(vk_x, γ2) / e(A, B) = e(E, δ2)^w is a static tag of w, computable
+//       from public data (G-15; for w = masterSecret it links every login, across domains).
+//       openPinnedProver below checks (a) once and (b) for every proof, and never returns a proof
+//       that fails (b). Never send a Groth16 proof made any other way.
+//
+// The trusted-setup ceremony (R-3) is about SOUNDNESS; (a) and (b) are what make PRIVACY
+// independent of who ran it.
 
 type ZkeyInput = string | { type: 'mem'; data: Uint8Array };
 
@@ -112,7 +124,10 @@ const modpow = (b: bigint, e: bigint, m: bigint): bigint => {
  * Read δ1 and δ2 from a snarkjs Groth16 zkey (binary "zkey" v1: sections of
  * [type u32][size u64][data]; section 1 = protocol id, section 2 = Groth16 header with
  * n8q, q, n8r, r, nVars, nPublic, domainSize, α1, β1, β2, γ2, δ1, δ2, points in
- * little-endian Montgomery form).
+ * little-endian Montgomery form, R = 2^(8·n8q)).
+ *
+ * Only BLS12-381 keys are accepted (n8q = 48, q = the BLS12-381 base field): Leg B moved off
+ * BN254 in 2026-12 (docs/leg-b-curve-migration.md), and a BN254 key is refused here.
  */
 export function readZkeyDeltas(data: Uint8Array): ZkeyDeltas {
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -138,11 +153,9 @@ export function readZkeyDeltas(data: Uint8Array): ZkeyDeltas {
   p += n8q;
   const n8r = dv.getUint32(p, true);
   p += 4 + n8r + 12; // r, nVars, nPublic, domainSize
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { bn254 } = require('@noble/curves/bn254.js');
-  if (n8q !== 32 || q !== bn254.fields.Fp.ORDER) throw new VkPinError('zkey is not over BN254');
+  if (n8q !== 48 || q !== bls12_381.fields.Fp.ORDER) throw new VkPinError('zkey is not over BLS12-381');
   if (p + 16 * n8q > sec[2].off + sec[2].size) throw new VkPinError('truncated Groth16 header');
-  const Rinv = modpow((1n << 256n) % q, q - 2n, q);
+  const Rinv = modpow((1n << BigInt(8 * n8q)) % q, q - 2n, q);
   const fe = (off: number): bigint => (le(data.subarray(off, off + n8q)) * Rinv) % q;
   const zero = (off: number, len: number): boolean => data.subarray(off, off + len).every((b) => b === 0);
   const offsets = { alpha1: p, delta1: p + 12 * n8q, delta2: p + 14 * n8q };
@@ -166,20 +179,19 @@ export function assertZkeyWellFormed(zkey: ZkeyInput): void {
   };
   if (d.delta1IsZero) refuse('δ1 is the identity');
   if (d.delta2IsZero) refuse('δ2 is the identity');
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { bn254 } = require('@noble/curves/bn254.js');
-  const { Fp2, Fp12 } = bn254.fields;
+  const { Fp2, Fp12 } = bls12_381.fields;
   let D1, D2;
   try {
-    D1 = bn254.G1.Point.fromAffine(d.delta1);
+    // assertValidity checks the curve equation and, on BLS12-381, the prime-order subgroup.
+    D1 = bls12_381.G1.Point.fromAffine(d.delta1);
     D1.assertValidity();
-    D2 = bn254.G2.Point.fromAffine({ x: Fp2.create(d.delta2.x), y: Fp2.create(d.delta2.y) });
+    D2 = bls12_381.G2.Point.fromAffine({ x: Fp2.create(d.delta2.x), y: Fp2.create(d.delta2.y) });
     D2.assertValidity();
   } catch {
     return refuse('δ1 or δ2 is not a valid curve point');
   }
   if (D1.is0() || D2.is0()) refuse('δ1 or δ2 is the identity');
-  if (!Fp12.eql(bn254.pairing(D1, bn254.G2.Point.BASE), bn254.pairing(bn254.G1.Point.BASE, D2))) {
+  if (!Fp12.eql(bls12_381.pairing(D1, bls12_381.G2.Point.BASE), bls12_381.pairing(bls12_381.G1.Point.BASE, D2))) {
     refuse('e(δ1, g2) ≠ e(g1, δ2)');
   }
 }
@@ -191,4 +203,63 @@ export async function assertZkeyPinned(zkey: string | { type: 'mem'; data: Uint8
   if (got !== want) {
     throw new VkPinError(`proving key belongs to verification key ${got.slice(0, 16)}…, not the pinned VK_SHA256 ${want.slice(0, 16)}…; refusing to prove`);
   }
+}
+
+// ── The one Groth16 prover a wallet may use (G-15) ───────────────────────────────
+
+/** A Groth16 proof that already verified under the pinned verification key. */
+export interface CheckedProof {
+  proof: unknown;
+  publicSignals: string[];
+  /** wall-clock time of groth16.prove, ms (for the benchmarks) */
+  proveMs: number;
+  /** wall-clock time of the self-check, groth16.verify under the pinned vk, ms */
+  selfVerifyMs: number;
+}
+
+export interface PinnedProver {
+  /** The pinned verification key (the one embedded in the zkey, checked against the pin). */
+  readonly vk: object;
+  /**
+   * Prove from a computed witness (snarkjs `{ type: 'mem' }` after wtns.calculate, or a .wtns
+   * path). Throws VkPinError, and returns nothing, if the proof does not verify under the pinned
+   * vk: such a proof can carry a tag of the witness (G-15) and must never leave the wallet.
+   */
+  prove(witness: unknown): Promise<CheckedProof>;
+}
+
+/**
+ * Open a proving key for use by a wallet. Checks once that its embedded vk matches `pin`
+ * (assertZkeyPinned) and that δ1, δ2 are well-formed (assertZkeyWellFormed); then every
+ * `prove` call also verifies its own proof under that vk before returning it.
+ */
+export async function openPinnedProver(zkey: ZkeyInput, pin: string): Promise<PinnedProver> {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const snarkjs = require('snarkjs');
+  const vk = await snarkjs.zKey.exportVerificationKey(zkey);
+  assertVkPinned(vk, pin); // the same check as assertZkeyPinned, on the vk we keep for the self-check
+  assertZkeyWellFormed(zkey);
+  return {
+    vk,
+    async prove(witness: unknown): Promise<CheckedProof> {
+      let t0 = performance.now();
+      const { proof, publicSignals } = await snarkjs.groth16.prove(zkey, witness);
+      const proveMs = performance.now() - t0;
+      t0 = performance.now();
+      let verified = false;
+      try {
+        verified = await snarkjs.groth16.verify(vk, publicSignals, proof);
+      } catch {
+        verified = false;
+      }
+      const selfVerifyMs = performance.now() - t0;
+      if (verified !== true) {
+        throw new VkPinError(
+          'the Groth16 proof does not verify under the pinned verification key, so the proving key is not ' +
+            'the pinned setup (its query sections differ) and the proof may carry a tag of the witness; it is not returned (G-15)',
+        );
+      }
+      return { proof, publicSignals, proveMs, selfVerifyMs };
+    },
+  };
 }

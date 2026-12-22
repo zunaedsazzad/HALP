@@ -8,7 +8,9 @@
  *
  * Now verifyBuild runs first and throws on: vk/zkey mismatch, a malformed δ1/δ2
  * (assertZkeyWellFormed), a key that snarkjs.zKey.verifyFromR1cs rejects for this r1cs and ptau,
- * or a missing ptau. main() copies nothing when it throws.
+ * or a missing ptau; and, since the 2026-12 port, a verification key that is not BLS12-381.
+ * main() copies nothing when it throws. The ptau is the dev-only BLS12-381 one from
+ * trusted-setup.js (or PTAU=<path>).
  *
  * Run (needs `npm run build` and circuits/build/*):  node test/export-keys-verify.test.mjs
  */
@@ -33,6 +35,7 @@ const BUILD = resolve(ROOT, 'circuits/build');
 const ZKEY = join(BUILD, 'halp-auth_final.zkey');
 const PIN = readFileSync(join(BUILD, 'verification_key.sha256'), 'utf8').trim();
 const real = new Uint8Array(readFileSync(ZKEY));
+const VK = JSON.parse(readFileSync(join(BUILD, 'verification_key.json'), 'utf8'));
 const dir = mkdtempSync(join(tmpdir(), 'halp-export-'));
 const write = (name, data) => { const f = join(dir, name); writeFileSync(f, data); return f; };
 
@@ -50,13 +53,16 @@ function section(data, type) {
 
 console.log('\n=== Phase 1b: export-keys verifies the build first ===');
 assert.equal(typeof verifyBuild, 'function', 'export-keys exports verifyBuild and does not run main() on require');
+const N8Q = new DataView(real.buffer).getUint32(section(real, 2).off, true);
+assert.equal(N8Q, 48, 'the build is a BLS12-381 zkey (48-byte base field)');
+assert.equal(VK.curve, 'bls12381', 'the build is a BLS12-381 verification key');
 const t0 = Date.now();
 assert.equal(await verifyBuild({}, silent), PIN);
 ok(`the real build verifies (pin, δ well-formed, verifyFromR1cs) in ${((Date.now() - t0) / 1000).toFixed(1)} s and returns VK_SHA256`);
 
 // δ1 = identity: same vk (δ1 is not in it), so the R-3 check alone exported it.
 const d = pin.readZkeyDeltas(real);
-const zeroD1 = new Uint8Array(real); zeroD1.fill(0, d.offsets.delta1, d.offsets.delta1 + 64);
+const zeroD1 = new Uint8Array(real); zeroD1.fill(0, d.offsets.delta1, d.offsets.delta1 + 2 * N8Q);
 const zeroD1File = write('zeroD1.zkey', zeroD1);
 assert.equal(await pin.zkeyVkHash(zeroD1File), PIN, 'before: the only export check (vk hash) passes');
 await assert.rejects(verifyBuild({ zkey: zeroD1File }, silent), /δ1 is the identity.*refusing to prove/);
@@ -64,7 +70,7 @@ ok('δ1 = identity: the old vk-hash check passes it; verifyBuild refuses');
 
 // Swap two points of the A query (section 5): vk and δ unchanged, but not this circuit's key.
 const A = section(real, 5);
-const n = 64; // G1 affine, 2 × 32 bytes
+const n = 2 * N8Q; // G1 affine, 2 × 48 bytes
 let i = -1, j = -1;
 for (let k = 0; k * n < A.size && j < 0; k++) {
   const p = real.subarray(A.off + k * n, A.off + (k + 1) * n);
@@ -84,6 +90,10 @@ ok(`A-query points ${i} and ${j} swapped: pin and δ checks pass; verifyFromR1cs
 
 await assert.rejects(verifyBuild({ ptau: join(dir, 'missing.ptau') }, silent), /no powers-of-tau file.*refusing to export/);
 ok('no ptau file → refuse to export (fail closed)');
+
+const bnVk = write('bn-vk.json', JSON.stringify({ ...VK, curve: 'bn128' }));
+await assert.rejects(verifyBuild({ vk: bnVk }, silent), /is a bn128 key, not a BLS12-381/);
+ok('a verification key on another curve (bn128) → refuse to export');
 
 const src = readFileSync(resolve(ROOT, 'circuits/scripts/export-keys.js'), 'utf8');
 const main = src.slice(src.indexOf('async function main()'));

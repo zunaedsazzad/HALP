@@ -154,6 +154,12 @@ Recommendation: **1 now** (cheap, documents the limit honestly) and **2 as the r
 1. **Freeze inputs.** Tag the commit; publish `sha256` of `halp-auth.circom`, `halp-auth.r1cs`, the
    circom version, and the phase-1 file (`powersOfTau28_hez_final_16.ptau`, checked against the
    published Hermez hash).
+   *Since the BLS12-381 port (2026-12-17, `docs/leg-b-curve-migration.md` §6):* the Hermez file is BN254-only
+   and cannot serve this circuit. Phase 1 is HALP's own Powers of Tau, run by the same parties before step 2:
+   `snarkjs powersoftau new bls12381 15 pot_0000.ptau`, one `powersoftau contribute` per party (about 15 s
+   each at power 15), `powersoftau beacon`, `powersoftau prepare phase2` (about 5 min, once), then
+   `powersoftau verify`. Publish that transcript and the final ptau's hash with the inputs above. The r1cs is
+   the `--prime bls12381` build.
 2. **Initial zkey.** Coordinator: `snarkjs groth16 setup halp-auth.r1cs pot.ptau halp_0000.zkey`; publish its hash.
 3. **Contributions (≥ 3 independent parties, at least one outside the project).** Sequentially, each
    party downloads the latest zkey, runs `snarkjs zkey contribute prev.zkey next.zkey --name="<party>"`
@@ -170,7 +176,9 @@ Recommendation: **1 now** (cheap, documents the limit honestly) and **2 as the r
 7. **Publish** the transcript: all intermediate hashes, names, beacon source, verify output.
 
 Soundness then holds if **one** contributor was honest. The current single-party key stays for
-development only.
+development only. Since 2026-12-17 it is the BLS12-381 key from `circuits/scripts/trusted-setup.js` (phase 1
+and phase 2 by one party, power 15), labelled DEV-ONLY in every contribution name and in
+`circuits/build/setup-provenance.json`.
 
 **Implementation to add (planned, not done):** `snark-verifier.ts` computes the vk hash at load and
 compares it with `VK_SHA256` (required outside `NODE_ENV=development`); `export-keys.js` writes the hash
@@ -363,3 +371,15 @@ partial evaluations), `ms = low128(Poseidon(k·P_id))`, a new `halp-issue.circom
 binding the committed `ms` to the vetted identity plus the existing Leg C link; the login circuit is
 unchanged. The decisive trade (§5.1 of the spec): `ms` becomes only as secret as identity proofing at
 `t` key holders. Option 1 remains the mitigation in force.
+
+**G-14 and G-15 — found in the full review of 2026-12-23 and fixed the same day** (on the BLS12-381 port,
+not on BN254 `main`). Details, tests and the measured cost: `docs/implementation-record.md` §14; rows in
+`HALP_SYSTEM_OVERVIEW.md` §8.
+
+- **G-14, registry empty slots.** Unused slots held `Poseidon3(0,0,0)`, the leaf the circuit accepts as
+  "end of the list", so a banned holder got a valid non-membership proof through any unused slot. Every
+  empty node is now 0 (`indexed-merkle-tree.ts`). No circuit or key change. Test:
+  `test/registry-empty-slot.test.mjs`.
+- **G-15, proving-key query sections.** The pin and the δ check (R-3, PQ 1b) do not cover them; a key with
+  a shifted L entry for `masterSecret` tags `ms` in every proof. `openPinnedProver` (`vk-pin.ts`) now
+  verifies every proof under the pinned vk before returning it. Test: `test/zkey-query-tamper.test.mjs`.

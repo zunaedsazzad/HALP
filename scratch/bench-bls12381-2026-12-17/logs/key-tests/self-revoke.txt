@@ -1,0 +1,13 @@
+[SnarkVerifier] ✓ Verification key pinned (VK_SHA256 68512d2fbc7f3a1d…)
+
+=== G-2: self-revocation requires proof of possession ===
+  ✓ the Phase 1 request (someone else's nullifier, no proof) → 401; nothing revoked
+  ✓ a LOGIN proof cannot be used to self-revoke (purpose is bound) → 401
+  ✓ no ISSUER_PUBLIC_KEYS → 503 (fail closed)
+  ✓ a fresh self-revoke proof → 200, and exactly the prover's own nullifier is now in the registry
+  ✓ replaying the self-revoke request → 401 (challenge consumed)
+
+=== G-2: success only when the registry write happened ===
+  ✓ admin revoke: 200 when written (signed, own domain); invalid nullifier or foreign domain → 400; registry outage → 502 success:false
+
+6 passed

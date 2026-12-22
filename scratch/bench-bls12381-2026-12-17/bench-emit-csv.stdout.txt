@@ -1,0 +1,46 @@
+================================================================================================
+ HALP — emitting REAL measurement CSVs for eval_figures
+ 12th Gen Intel(R) Core(TM) i5-1235U · 12 cores · node v22.22.1
+  N_SNARK=50 N_BBS=50 N_HYBRID=10 N_PIC=20
+================================================================================================
+
+[1/5] Groth16 (Leg B) ...
+  → eval_figures/data/snark_latency.csv  (50 rows)
+[2/5] BBS+ selective disclosure (Leg A, bbs-noble) ...
+  → eval_figures/data/bbs_latency.csv  (50 rows)
+      disclosed= 1  mean=219.44 ms
+      disclosed= 2  mean=218.15 ms
+      disclosed= 4  mean=216.66 ms
+      disclosed= 8  mean=207.33 ms
+      disclosed=12  mean=189.30 ms
+      disclosed=16  mean=178.93 ms
+      disclosed=24  mean=153.88 ms
+      disclosed=32  mean=129.91 ms
+  → eval_figures/data/scale_attrs.csv  (8 rows)
+[3/5] Leg C bounded (t=128 lc=16 ls=106 R=8), 20 samples ...
+  → eval_figures/data/pic_latency.csv  (20 rows)
+      wire size: 1568 B
+[3b/5] Leg C bit-decomposition baseline (nbits=250, noble), 4 samples ...
+      1/4  prove=2009 ms  verify=3445 ms
+      2/4  prove=2002 ms  verify=3419 ms
+      3/4  prove=1991 ms  verify=3408 ms
+      4/4  prove=2003 ms  verify=3411 ms
+  → eval_figures/data/pic_latency_bits.csv  (4 rows)
+[4/5] complete hybrid (Legs A+B+C), 10 samples ...
+      1/10  prove=1000 ms
+      2/10  prove=1044 ms
+      3/10  prove=1028 ms
+      4/10  prove=1010 ms
+      5/10  prove=1050 ms
+      6/10  prove=1031 ms
+      7/10  prove=1051 ms
+      8/10  prove=991 ms
+      9/10  prove=1045 ms
+      10/10  prove=1170 ms
+  → eval_figures/data/hybrid_latency.csv  (10 rows)
+[5/5] verifier breakdown ...
+  → eval_figures/data/verifier_breakdown.csv  (2 rows)
+
+================================================================================================
+ Done. eval_figures/halp_eval_figures.py will now plot measurements.
+================================================================================================

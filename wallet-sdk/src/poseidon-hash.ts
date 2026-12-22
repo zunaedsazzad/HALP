@@ -1,82 +1,98 @@
 /**
- * Poseidon Hash Implementation for HALP Authentication
- * 
- * Uses circomlibjs to ensure exact compatibility with circomlib circuits.
- * This is critical for ZK-SNARK proof generation.
+ * Poseidon over the BLS12-381 scalar field q, for HALP.
+ *
+ * halp-auth.circom (compiled with --prime bls12381) hashes with the vendored circomlib fork's
+ * Poseidon (circuits/vendor/circomlib-bls12381). This module computes the same function with
+ * @noble/curves' `poseidon` and the constants that circuits/scripts/gen-poseidon-constants.mjs
+ * generates (poseidon-constants-bls12381.ts; the circuit gets the same constants in circomlib's
+ * optimized layout). Convention is circomlib's: state = [0, ...inputs], output state[0], with
+ * 1..16 inputs (widths t = 2..17).
+ *
+ * Every off-circuit Poseidon value — pseudonym, nullifier, domain hash, the registry's indexed
+ * tree — comes from here, so wallet, verifier and registry agree with the circuit.
+ * test/poseidon-bls12381.test.mjs checks the authors' x5_255_3 / x5_255_5 vectors and the KATs;
+ * test/circuit-bounds.test.mjs checks agreement with the circuit's witness generator.
+ *
+ * Until 2026-12 this was circomlibjs's BN254 Poseidon (docs/leg-b-curve-migration.md §2, §4.2).
  */
 
+import { bls12_381 } from '@noble/curves/bls12-381.js';
+import { poseidon } from '@noble/curves/abstract/poseidon.js';
 import { FieldOperations, CryptoUtils } from './crypto-utils';
 import { canonicalizeDomain } from './domain';
-// @ts-ignore - circomlibjs has no type declarations
-import { buildPoseidon } from 'circomlibjs';
+import {
+  POSEIDON_CONSTANTS,
+  POSEIDON_FIELD_MODULUS,
+  POSEIDON_ROUNDS_FULL,
+  POSEIDON_SBOX_POWER,
+} from './poseidon-constants-bls12381';
 
-// Cached Poseidon instance
-let poseidonInstance: any = null;
+const Fr = bls12_381.fields.Fr;
+if (Fr.ORDER !== POSEIDON_FIELD_MODULUS || FieldOperations.FIELD_MODULUS !== POSEIDON_FIELD_MODULUS) {
+  throw new Error('poseidon-hash: the Poseidon constants, FieldOperations and BLS12-381 Fr disagree on the field');
+}
 
-/**
- * Initialize Poseidon hash function from circomlibjs
- */
-async function getPoseidon(): Promise<any> {
-  if (!poseidonInstance) {
-    poseidonInstance = await buildPoseidon();
+/** Most inputs one Poseidon call takes (circomlib's limit; constants exist for t = 2..17). */
+export const POSEIDON_MAX_INPUTS = 16;
+
+type Permutation = (state: bigint[]) => bigint[];
+const permutations = new Map<number, Permutation>();
+
+function permutation(t: number): Permutation {
+  let p = permutations.get(t);
+  if (!p) {
+    const k = POSEIDON_CONSTANTS[t];
+    if (!k) throw new Error(`Poseidon: no constants for state width ${t}`);
+    p = poseidon({
+      Fp: Fr,
+      t,
+      roundsFull: POSEIDON_ROUNDS_FULL,
+      roundsPartial: k.roundsPartial,
+      sboxPower: POSEIDON_SBOX_POWER,
+      mds: k.mds.map((row) => [...row]),
+      roundConstants: k.roundConstants.map((row) => [...row]),
+    });
+    permutations.set(t, p);
   }
-  return poseidonInstance;
+  return p;
 }
 
 /**
- * Poseidon Hash Functions
- * Uses circomlibjs for exact circuit compatibility
+ * Poseidon(inputs) over q: circomlib's `Poseidon(n)` for n = inputs.length in 1..16.
+ * Inputs are reduced mod q (negative values included), as circomlibjs's `F.e` did.
+ */
+export function poseidonHash(inputs: readonly bigint[]): bigint {
+  const n = inputs.length;
+  if (n < 1 || n > POSEIDON_MAX_INPUTS) {
+    throw new Error(`Poseidon: ${n} inputs, expected 1..${POSEIDON_MAX_INPUTS}`);
+  }
+  const state: bigint[] = [0n];
+  for (const x of inputs) {
+    if (typeof x !== 'bigint') throw new TypeError('Poseidon: inputs must be bigints');
+    state.push(Fr.create(x));
+  }
+  return permutation(n + 1)(state)[0];
+}
+
+/**
+ * Poseidon Hash Functions. The API predates the BLS12-381 port; the hash is now synchronous,
+ * so init() only exists for callers that still await it.
  */
 export class PoseidonHash {
-  private static poseidon: any = null;
-  private static initialized = false;
-  private static initPromise: Promise<void> | null = null;
+  /** Kept for compatibility: nothing to initialize any more. */
+  static async init(): Promise<void> {}
 
-  /**
-   * Ensure Poseidon is initialized (call this before using hash functions)
-   */
-  static async init(): Promise<void> {
-    if (this.initialized) return;
-    
-    if (!this.initPromise) {
-      this.initPromise = (async () => {
-        this.poseidon = await buildPoseidon();
-        this.initialized = true;
-      })();
-    }
-    
-    await this.initPromise;
-  }
-
-  /**
-   * Get or initialize Poseidon
-   */
-  private static async getPoseidon(): Promise<any> {
-    if (!this.initialized) {
-      await this.init();
-    }
-    return this.poseidon;
-  }
-
-  /**
-   * Hash two field elements (synchronous - requires prior init)
-   * H(a, b) - most common usage
-   */
+  /** H(a, b) — the most common usage. */
   static hash2(a: bigint, b: bigint): bigint {
-    if (!this.poseidon) {
-      throw new Error('PoseidonHash not initialized. Call PoseidonHash.init() first.');
-    }
-    const F = this.poseidon.F;
-    const result = this.poseidon([F.e(a), F.e(b)]);
-    return F.toObject(result);
+    return poseidonHash([a, b]);
   }
-  
+
   /**
    * Derive the static per-domain nullifier: Nf = Poseidon(ms, domainHash) mod 2^252.
    *
    * MUST be the single source of truth for nullifier derivation — halp-auth.circom
    * constrains the public `nullifier` signal to the low 252 bits of the Poseidon output
-   * (see the Num2Bits_strict mask there), because the indexed-tree ordering uses
+   * (see the 255-bit Num2Bits_strict there), because the indexed-tree ordering uses
    * circomlib's LessThan(252), which is unsound for wider inputs. A caller that uses a
    * raw hash2() here will produce a witness the circuit rejects.
    */
@@ -84,13 +100,15 @@ export class PoseidonHash {
     return FieldOperations.maskNullifier(this.hash2(masterSecret, domainHash));
   }
 
-  /** circomlibjs Poseidon takes at most 16 inputs, so a domain is at most 16 chunks of 31 bytes. */
-  static readonly DOMAIN_MAX_BYTES = 16 * 31;
+  /** Poseidon takes at most 16 inputs, so a domain is at most 16 chunks of 31 bytes. */
+  static readonly DOMAIN_MAX_BYTES = POSEIDON_MAX_INPUTS * 31;
 
   /**
    * Field elements of an ALREADY-CANONICAL domain string. No canonicalization happens here;
-   * use domainHash. UTF-8 bytes in 31-byte chunks, each left-aligned in
-   * 32 bytes (zero-padded on the right) and read big-endian, reduced mod p_BN254.
+   * use domainHash. UTF-8 bytes in 31-byte chunks, each left-aligned in 32 bytes
+   * (zero-padded on the right) and read big-endian, reduced mod q. The map from chunk to
+   * field element stays injective: two chunks that collide mod q would differ by a multiple
+   * of q that is also a multiple of 256, and no such multiple is below 2^256.
    */
   static domainChunks(domain: string): bigint[] {
     const bytes = Buffer.from(domain, 'utf-8');
@@ -124,89 +142,51 @@ export class PoseidonHash {
     return this.hashMany(this.domainChunks(canonicalizeDomain(domain)));
   }
 
-  /** Async version of domainHash (auto-initializes). */
+  /** Async version of domainHash. */
   static async domainHashAsync(domain: string): Promise<bigint> {
-    await this.init();
     return this.domainHash(domain);
   }
 
-  /**
-   * Hash three field elements (synchronous - requires prior init)
-   * H(a, b, c)
-   */
+  /** H(a, b, c). */
   static hash3(a: bigint, b: bigint, c: bigint): bigint {
-    if (!this.poseidon) {
-      throw new Error('PoseidonHash not initialized. Call PoseidonHash.init() first.');
-    }
-    const F = this.poseidon.F;
-    const result = this.poseidon([F.e(a), F.e(b), F.e(c)]);
-    return F.toObject(result);
+    return poseidonHash([a, b, c]);
   }
 
-  /**
-   * Async version of hash2 (auto-initializes)
-   */
+  /** Async version of hash2. */
   static async hash2Async(a: bigint, b: bigint): Promise<bigint> {
-    const poseidon = await this.getPoseidon();
-    const F = poseidon.F;
-    const result = poseidon([F.e(a), F.e(b)]);
-    return F.toObject(result);
+    return this.hash2(a, b);
   }
 
-  /**
-   * Async version of hash3 (auto-initializes)
-   */
+  /** Async version of hash3. */
   static async hash3Async(a: bigint, b: bigint, c: bigint): Promise<bigint> {
-    const poseidon = await this.getPoseidon();
-    const F = poseidon.F;
-    const result = poseidon([F.e(a), F.e(b), F.e(c)]);
-    return F.toObject(result);
+    return this.hash3(a, b, c);
   }
 
-  /**
-   * Hash variable number of field elements
-   */
+  /** Hash 1..16 field elements; an empty list hashes to 0 (as before the port). */
   static hashMany(inputs: bigint[]): bigint {
-    if (!this.poseidon) {
-      throw new Error('PoseidonHash not initialized. Call PoseidonHash.init() first.');
-    }
     if (inputs.length === 0) {
       return 0n;
     }
-    const F = this.poseidon.F;
-    const result = this.poseidon(inputs.map(i => F.e(i)));
-    return F.toObject(result);
+    return poseidonHash(inputs);
   }
 
-  /**
-   * Async version of hashMany (auto-initializes)
-   */
+  /** Async version of hashMany. */
   static async hashManyAsync(inputs: bigint[]): Promise<bigint> {
-    const poseidon = await this.getPoseidon();
-    if (inputs.length === 0) {
-      return 0n;
-    }
-    const F = poseidon.F;
-    const result = poseidon(inputs.map(i => F.e(i)));
-    return F.toObject(result);
+    return this.hashMany(inputs);
   }
-  
+
   /**
    * Hash arbitrary byte data into a single Poseidon field element.
-   * 
-   * Splits data into 31-byte chunks (fitting BN128/BLS12-381 field),
-   * then iteratively hashes in batches of up to 15 elements
-   * (Merkle-Damgård style) until a single field element remains.
-   * 
+   *
+   * Splits data into 31-byte chunks (each fits below q), then iteratively hashes in
+   * batches of up to 15 elements (Merkle-Damgård style) until a single field element
+   * remains.
+   *
    * This is used for the BBS+ proof fingerprint binding — the same
    * function must be used by both the wallet (proof generation) and
    * the verifier (proof verification) to produce matching fingerprints.
    */
   static hashBytes(data: Uint8Array): bigint {
-    if (!this.poseidon) {
-      throw new Error('PoseidonHash not initialized. Call PoseidonHash.init() first.');
-    }
-
     if (data.length === 0) {
       return 0n;
     }
@@ -220,8 +200,7 @@ export class PoseidonHash {
       elements.push(FieldOperations.bytesToScalar(padded));
     }
 
-    // Iteratively hash in batches of up to 15 elements
-    // (circomlibjs Poseidon supports up to 16 inputs; we use 15 for safety)
+    // Iteratively hash in batches of up to 15 elements (Poseidon takes at most 16)
     const BATCH_SIZE = 15;
     while (elements.length > 1) {
       const nextLevel: bigint[] = [];
@@ -239,7 +218,6 @@ export class PoseidonHash {
     return elements[0];
   }
 
-  
   /**
    * Hash a string to a field element. NOT the domain hash: use domainHash() for that
    * (this returns the unhashed chunk for strings of 31 bytes or less).
@@ -249,24 +227,17 @@ export class PoseidonHash {
     return this.hashBytes(bytes);
   }
 
-  /**
-   * Async version of hashString
-   */
+  /** Async version of hashString. */
   static async hashStringAsync(str: string): Promise<bigint> {
-    await this.init();
     return this.hashString(str);
   }
-  
-  /**
-   * Convert field element to hex string
-   */
+
+  /** Convert field element to hex string (64 hex digits). */
   static toHex(value: bigint): string {
     return CryptoUtils.bytesToHex(FieldOperations.scalarToBytes(value));
   }
-  
-  /**
-   * Convert hex string to field element
-   */
+
+  /** Convert hex string to field element (reduced mod q). */
   static fromHex(hex: string): bigint {
     return FieldOperations.bytesToScalar(CryptoUtils.hexToBytes(hex));
   }
