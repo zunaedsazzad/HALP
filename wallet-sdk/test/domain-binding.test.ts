@@ -82,7 +82,6 @@ async function main() {
   const CTX: ao.LoginContext = {
     challengeId: 'ch_test', purpose: 'login',
     challenge: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
-    registryRoot: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
   };
 
   const OTHER = PoseidonHash.domainHash('other-party.example.org');
@@ -101,7 +100,7 @@ async function main() {
     const signals: Record<ao.PublicSignalName, string> = {
       pseudonym: dec(lb.pseudonym), nullifier: dec(lb.nullifier),
       commitmentX: dec(lb.commitmentX), commitmentY: dec(lb.commitmentY),
-      registryRoot: dec(lb.registryRoot), challenge: dec(lb.challenge),
+      challenge: dec(lb.challenge),
       domainHash: dec(lb.domainHash), sessionNonce: dec(lb.sessionNonce),
     };
     return { pkg, publicSignals: ao.PUBLIC_SIGNAL_ORDER.map((n) => signals[n]) };
@@ -111,8 +110,8 @@ async function main() {
   const reason = (pkg: ao.AuthPackage, ps: string[], d = D) => ao.verifyLogin(pk, pkg, ps, { ...CTX, domainHash: d }).reason;
 
   assert.deepEqual([...ao.PUBLIC_SIGNAL_ORDER],
-    ['pseudonym', 'nullifier', 'commitmentX', 'commitmentY', 'registryRoot', 'challenge', 'domainHash', 'sessionNonce']);
-  ok('PUBLIC_SIGNAL_ORDER has domainHash at index 6 (old bbsFingerprint slot)');
+    ['pseudonym', 'nullifier', 'commitmentX', 'commitmentY', 'challenge', 'domainHash', 'sessionNonce']);
+  ok('PUBLIC_SIGNAL_ORDER is the circuit\'s seven public inputs, domainHash sixth');
 
   const a = session(D);
   const b = session(D);
@@ -140,7 +139,7 @@ async function main() {
   assert.equal(reason(a.pkg, b.publicSignals), 'pseudonym');
   ok("SNARK C_bj and challenge must match this package's Leg C; another session's publicSignals are refused");
 
-  assert.equal(reason(a.pkg, a.publicSignals.slice(0, 7)), 'publicSignals-shape');
+  assert.equal(reason(a.pkg, a.publicSignals.slice(0, 6)), 'publicSignals-shape');
   assert.equal(reason(a.pkg, withSignal(a.publicSignals, 'pseudonym', '0x12')), 'publicSignals-shape');
   ok('wrong length or non-decimal publicSignals are refused');
 

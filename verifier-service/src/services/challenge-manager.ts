@@ -6,13 +6,15 @@
  * The verifier generates a cryptographic challenge that:
  * 1. Is uniform below q, the BLS12-381 scalar field (rejection sampling, G-5), so it is a
  *    valid field element for the SNARK as well as for the Fiat–Shamir transcript
- * 2. Includes the current registry Merkle root for state binding
- * 3. Has a TTL to prevent stale challenge attacks
- * 4. Is bound to a specific service domain
+ * 2. Has a TTL to prevent stale challenge attacks
+ * 3. Is bound to a specific service domain
+ *
+ * Bans are not part of the challenge: the ban list is consulted when the login is verified
+ * (auth-checks.ts), so a ban takes effect at once and an unrelated ban disturbs no one.
  */
 
 import { randomBytes } from 'crypto';
-import { AppendLog, FieldOperations, MemoryLog, PoseidonHash, canonicalizeDomain } from 'wallet-sdk';
+import { AppendLog, FieldOperations, MemoryLog, canonicalizeDomain } from 'wallet-sdk';
 import { storeLog } from './stores';
 
 /** Challenge store events (G-4): replaying them gives the outstanding challenges after a restart. */
@@ -36,13 +38,12 @@ export function sampleChallenge(rand: (n: number) => Buffer = randomBytes): bigi
 
 // Configuration
 const CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const CIRCUIT_ID = 'halp-auth-v1'; // SNARK circuit identifier
+const CIRCUIT_ID = 'halp-auth-v2'; // SNARK circuit identifier
 
 export interface AuthChallenge {
   challengeId: string;
   challenge: string;
   domain: string;
-  registryRoot: string;
   circuitId: string;
   createdAt: number;
   expiresAt: number;
@@ -106,32 +107,17 @@ class ChallengeStore {
   }
 }
 
-/** q: a registry root is a Poseidon output, so it must be an element of the SNARK's field. */
+/** q: a challenge must be an element of the SNARK's field. */
 const SNARK_FIELD: bigint = FieldOperations.FIELD_MODULUS;
-export const REGISTRY_TIMEOUT_MS = 2000;
-
-/**
- * The registry could not supply a valid root (G-8). No challenge is issued; routes answer 503.
- * There is deliberately no fallback root: a login must be proven against the registry's real
- * revocation tree, or not at all.
- */
-export class RegistryUnavailableError extends Error {
-  constructor(detail: string) {
-    super(`Registry unavailable: ${detail}`);
-    this.name = 'RegistryUnavailableError';
-  }
-}
 
 /**
  * Challenge Manager
  */
 export class ChallengeManager {
   private store: ChallengeStore;
-  private registryServiceUrl: string;
   
-  constructor(registryServiceUrl: string = 'http://localhost:3003', log?: AppendLog<ChallengeEvent>) {
+  constructor(log?: AppendLog<ChallengeEvent>) {
     this.store = new ChallengeStore(log);
-    this.registryServiceUrl = registryServiceUrl;
   }
   
   /**
@@ -158,14 +144,7 @@ export class ChallengeManager {
     const challenge = sampleChallenge().toString(16).padStart(64, '0');
     console.log(`  Challenge: ${challenge.substring(0, 32)}...`);
     
-    // Step 3: Query registry for current Merkle root
-    console.log('\nStep 3: Query nullifier registry for current Merkle root');
-    // G-1b: the root of THIS domain's tree in the registry.
-    const domainHashHex = (await PoseidonHash.domainHashAsync(domain)).toString(16).padStart(64, '0');
-    const registryRoot = await this.getRegistryRoot(domainHashHex);
-    console.log(`  Registry root: ${registryRoot.substring(0, 32)}...`);
-    
-    // Step 4: Set timestamps
+    // Step 3: Set timestamps
     console.log('\nStep 4: Set challenge expiration');
     const createdAt = Date.now();
     const expiresAt = createdAt + CHALLENGE_TTL_MS;
@@ -178,14 +157,13 @@ export class ChallengeManager {
       challengeId,
       challenge,
       domain,
-      registryRoot,
       circuitId: CIRCUIT_ID,
       createdAt,
       expiresAt
     };
     
     // Step 5: Store challenge
-    console.log('\nStep 5: Store challenge for verification');
+    console.log('\nStep 4: Store challenge for verification');
     this.store.store(authChallenge);
     console.log('  ✓ Challenge stored');
     
@@ -276,32 +254,6 @@ export class ChallengeManager {
   }
   
   /**
-   * Current Merkle root from the registry service. Fails closed (G-8): unreachable, slow
-   * (> REGISTRY_TIMEOUT_MS), non-200, or a root that is not 64 lowercase hex below q
-   * throws RegistryUnavailableError. There is no placeholder root.
-   */
-  private async getRegistryRoot(domainHashHex: string): Promise<string> {
-    let response: Response;
-    try {
-      response = await fetch(`${this.registryServiceUrl}/merkle/root?domainHash=${domainHashHex}`, { signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS) });
-    } catch (error) {
-      throw new RegistryUnavailableError(error instanceof Error ? error.message : 'fetch failed');
-    }
-    if (!response.ok) throw new RegistryUnavailableError(`HTTP ${response.status}`);
-    let data: any;
-    try {
-      data = await response.json();
-    } catch {
-      throw new RegistryUnavailableError('response is not JSON');
-    }
-    const root = data?.root;
-    if (typeof root !== 'string' || !/^[0-9a-f]{64}$/.test(root) || BigInt('0x' + root) >= SNARK_FIELD) {
-      throw new RegistryUnavailableError('response has no valid root');
-    }
-    return root;
-  }
-  
-  /**
    * Generate unique challenge ID
    */
   private generateChallengeId(): string {
@@ -320,10 +272,7 @@ let _sharedInstance: ChallengeManager | null = null;
 
 export function getSharedChallengeManager(): ChallengeManager {
   if (!_sharedInstance) {
-    _sharedInstance = new ChallengeManager(
-      process.env.REGISTRY_SERVICE_URL || 'http://localhost:3003',
-      storeLog<ChallengeEvent>('challenges'),
-    );
+    _sharedInstance = new ChallengeManager(storeLog<ChallengeEvent>('challenges'));
   }
   return _sharedInstance;
 }

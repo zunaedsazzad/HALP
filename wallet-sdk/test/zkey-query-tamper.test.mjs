@@ -62,9 +62,9 @@ function section(data, type) {
 }
 const G1_BYTES = 96; // uncompressed BLS12-381 G1 point, 2 × 48 bytes
 
-// Section 8 holds one L point per private wire, from wire nPublic + 1 on; wire 9 is masterSecret.
-assert.ok(/^9,9,\d+,main\.masterSecret$/m.test(sym), 'wire 9 is main.masterSecret');
-assert.equal(vk.nPublic, 8);
+// Section 8 holds one L point per private wire, from wire nPublic + 1 on; wire 8 is masterSecret.
+assert.ok(/^8,8,\d+,main\.masterSecret$/m.test(sym), 'wire 8 is main.masterSecret');
+assert.equal(vk.nPublic, 7);
 
 /** A copy of the honest key with entry `from` of section `type` copied over entry `to`. */
 function tampered(type, to, from) {
@@ -76,19 +76,15 @@ function tampered(type, to, from) {
 const tagKey = tampered(8, 0, 1);   // L(masterSecret) := L(blindingFactor)
 const hKey = tampered(9, 0, 1);     // an H entry replaced
 
-// Honest witness on the empty registry tree (all-zero siblings = the registry's empty root, G-14).
-let root = PoseidonHash.hash3(0n, 0n, 0n);
-for (let i = 0; i < 20; i++) root = PoseidonHash.hash2(root, 0n);
+// Honest witness.
 async function witness(ms, domain, nonce, r) {
   const dh = PoseidonHash.domainHash(domain);
   const C = jj.toPt(jj.commit(ms, r));
   const s = (x) => x.toString();
   const input = {
     pseudonym: s(PoseidonHash.hash3(ms, nonce, dh)), nullifier: s(PoseidonHash.deriveNullifier(ms, dh)),
-    commitmentX: s(C.x), commitmentY: s(C.y), registryRoot: s(root), challenge: '99', domainHash: s(dh),
+    commitmentX: s(C.x), commitmentY: s(C.y), challenge: '99', domainHash: s(dh),
     sessionNonce: s(nonce), masterSecret: s(ms), blindingFactor: s(r),
-    lowNullifier: '0', lowNullifierNextValue: '0', lowNullifierNextIdx: '0',
-    merkleSiblings: Array(20).fill('0'), merklePathIndices: Array(20).fill(0),
   };
   const w = { type: 'mem' };
   await snarkjs.wtns.calculate(input, wasm, w);

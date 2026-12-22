@@ -3,14 +3,13 @@
  *
  * circuit-bounds.test.mjs checks the circuit by witness generation alone. This test proves and
  * verifies with circuits/build/halp-auth_final.zkey and verification_key.json:
- *   - the key is a BLS12-381 Groth16 key for this r1cs (vk.curve, n8q = 48, nPublic = 8, pinned
+ *   - the key is a BLS12-381 Groth16 key for this r1cs (vk.curve, n8q = 48, nPublic = 7, pinned
  *     VK_SHA256) and setup-provenance.json says whether it is DEV-ONLY (single party, trusted-setup.js)
  *     or comes from a ceremony;
- *   - honest proofs verify, including a user whose raw nullifier hash H(ms, d) is ≥ 2^254 (the users
- *     circomlib's stock 254-bit Num2Bits_strict rejects) — the port's new case, now through the prover;
+ *   - honest proofs verify, including a user whose nullifier H(ms, d) is ≥ 2^254;
  *   - the proof's points are on BLS12-381 (G1 / G2, prime-order subgroup);
- *   - a changed public signal fails: nullifier, pseudonym, domainHash, challenge, registryRoot,
- *     commitment; and a signal ≥ q is refused rather than reduced.
+ *   - a changed public signal fails: nullifier, pseudonym, domainHash, challenge, commitment; and
+ *     a signal ≥ q is refused rather than reduced.
  *
  * Run (needs `npm run build`, circuits/build/* and the key from circuits/scripts/trusted-setup.js):
  *   node test/groth16-bls12381.test.mjs
@@ -43,22 +42,17 @@ const zkey = { type: 'mem', data: new Uint8Array(readFileSync(ZKEY)) };
 const wasm = { type: 'mem', data: new Uint8Array(readFileSync(resolve(BUILD, 'halp-auth_js/halp-auth.wasm'))) };
 
 // Public signal order = the circuit's `main {public [...]}` list.
-const PUB = ['pseudonym', 'nullifier', 'commitmentX', 'commitmentY', 'registryRoot', 'challenge', 'domainHash', 'sessionNonce'];
-
-let root = PoseidonHash.hash3(0n, 0n, 0n);
-for (let i = 0; i < 20; i++) root = PoseidonHash.hash2(root, 0n);
+const PUB = ['pseudonym', 'nullifier', 'commitmentX', 'commitmentY', 'challenge', 'domainHash', 'sessionNonce'];
 
 function inputs(ms, d, r = 987654321n) {
   const C = jj.toPt(jj.commit(ms, r));
   const sessionNonce = 0x5e55n;
   const o = {
     pseudonym: PoseidonHash.hash3(ms, sessionNonce, d), nullifier: PoseidonHash.deriveNullifier(ms, d),
-    commitmentX: C.x, commitmentY: C.y, registryRoot: root, challenge: 0xc0ffeen, domainHash: d, sessionNonce,
+    commitmentX: C.x, commitmentY: C.y, challenge: 0xc0ffeen, domainHash: d, sessionNonce,
     masterSecret: ms, blindingFactor: r,
-    lowNullifier: 0n, lowNullifierNextValue: 0n, lowNullifierNextIdx: 0n,
-    merkleSiblings: Array(20).fill(0n), merklePathIndices: Array(20).fill(0n),
   };
-  return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v.map(String) : String(v)]));
+  return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]));
 }
 async function prove(inp) {
   const w = { type: 'mem' };
@@ -72,7 +66,7 @@ console.log('\n=== The key: BLS12-381 Groth16 for this circuit ===');
 {
   assert.equal(vk.protocol, 'groth16');
   assert.equal(vk.curve, 'bls12381', 'verification_key.json is a BLS12-381 key');
-  assert.equal(vk.nPublic, 8);
+  assert.equal(vk.nPublic, 7);
   const PINF = resolve(BUILD, 'verification_key.sha256');
   const pinHex = readFileSync(PINF, 'utf8').trim();
   assert.equal(pin.vkHash(vk), pinHex, 'verification_key.sha256 pins this vk');
@@ -80,14 +74,14 @@ console.log('\n=== The key: BLS12-381 Groth16 for this circuit ===');
   pin.assertZkeyWellFormed(zkey);
   const { offsets } = pin.readZkeyDeltas(zkey.data); // throws unless n8q = 48 and q = BLS12-381 Fp
   assert.equal(offsets.delta2 - offsets.delta1, 2 * 48, 'δ1 is a G1 point of 2 × 48 bytes');
-  ok(`vk: groth16 / bls12381 / 8 public signals; zkey embeds it (VK_SHA256 ${pinHex.slice(0, 12)}…), δ well-formed, n8q = 48`);
+  ok(`vk: groth16 / bls12381 / 7 public signals; zkey embeds it (VK_SHA256 ${pinHex.slice(0, 12)}…), δ well-formed, n8q = 48`);
 
   const PROV = resolve(BUILD, 'setup-provenance.json');
   assert.ok(existsSync(PROV), 'trusted-setup.js writes setup-provenance.json next to the key');
   const prov = JSON.parse(readFileSync(PROV, 'utf8'));
   assert.equal(prov.curve, 'bls12381');
   assert.equal(prov.devOnly, true, 'this build key is the dev-only single-party setup — not for production; the R-3 ceremony replaces it');
-  assert.equal(prov.r1cs.constraints, 19837);
+  assert.equal(prov.r1cs.constraints, 7288);
   assert.equal(prov.zkey.sha256, (await import('crypto')).createHash('sha256').update(zkey.data).digest('hex'), 'provenance names this zkey');
   assert.ok(prov.phase2.contributions.every((c) => /DEV-ONLY/.test(c)), 'every contribution is labelled DEV-ONLY');
   ok(`setup-provenance.json: curve bls12381, devOnly = true, names this zkey, phase 1 power ${prov.phase1.power}, contributions labelled DEV-ONLY — the R-3 ceremony is still to run`);
@@ -117,8 +111,7 @@ let honest;
   }
   ok('pi_a, pi_c ∈ BLS12-381 G1 and pi_b ∈ G2 (on the curve, prime-order subgroup, not the identity)');
 
-  // A user whose raw hash is ≥ 2^254: the masked nullifier keeps bit 252..253 out, but the circuit
-  // must decompose the full hash first (Num2Bits_strict over 255 bits).
+  // A user whose nullifier uses the top bit of the field.
   let found = null;
   for (let k = 0n; k < 200n && !found; k++) {
     const dd = PoseidonHash.hash2(k, 0xd0d0n);
@@ -129,26 +122,19 @@ let honest;
   const hi = inputs(found.m, found.dd);
   const r = await prove(hi);
   assert.equal(await verify(r.publicSignals, r.proof), true);
-  ok('a user whose raw nullifier hash is ≥ 2^254 proves and verifies');
+  ok('a user whose nullifier is ≥ 2^254 proves and verifies');
 }
 
 console.log('\n=== A changed public signal fails ===');
 {
   const { proof, publicSignals } = honest;
-  for (const k of ['nullifier', 'pseudonym', 'domainHash', 'challenge', 'registryRoot', 'commitmentX', 'sessionNonce']) {
+  for (const k of ['nullifier', 'pseudonym', 'domainHash', 'challenge', 'commitmentX', 'sessionNonce']) {
     const ps = [...publicSignals];
     const i = PUB.indexOf(k);
     ps[i] = ((BigInt(ps[i]) + 1n) % q).toString();
     assert.equal(await verify(ps, proof), false, `${k} + 1 must not verify`);
   }
-  ok('nullifier, pseudonym, domainHash, challenge, registryRoot, commitmentX, sessionNonce: each + 1 fails');
-
-  // The nullifier the stock circuit would have produced for this user: H mod 2^252 is what we
-  // publish; the BN254-era value (another field, another hash) must not verify either.
-  const ps = [...publicSignals];
-  ps[PUB.indexOf('nullifier')] = (BigInt(ps[PUB.indexOf('nullifier')]) | (1n << 252n)).toString();
-  assert.equal(await verify(ps, proof), false);
-  ok('a nullifier with bit 252 set (unmasked) fails');
+  ok('nullifier, pseudonym, domainHash, challenge, commitmentX, sessionNonce: each + 1 fails');
 
   // Signals are field elements: x + q is not the same signal. snarkjs rejects (or fails to verify)
   // a public signal ≥ q; either way the proof must not be accepted for it.

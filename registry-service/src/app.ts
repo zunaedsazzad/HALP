@@ -2,7 +2,6 @@ import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import path from 'path';
 import nullifierRoutes from './routes/nullifier-check';
-import merkleRoutes from './routes/merkle-proof';
 import { openLog } from 'wallet-sdk';
 import { DomainRegistry, parseVerifierConfig, setRegistry } from './services/domain-registry';
 
@@ -29,12 +28,11 @@ server.addHook('onRequest', async (request, reply) => {
 });
 
 server.register(nullifierRoutes, { prefix: '/nullifiers' });
-server.register(merkleRoutes, { prefix: '/merkle' });
 
 const port = process.env.PORT ? Number(process.env.PORT) : 3003;
 
-// Open the registry (keys, audit log replay, root checks), then start the server. Any error
-// — a broken audit chain, a root mismatch, bad REGISTRY_VERIFIERS, no HALP_DATA_DIR outside
+// Open the registry (keys, audit log replay), then start the server. Any error
+// — a broken audit chain, a log from the tree design, bad REGISTRY_VERIFIERS, no HALP_DATA_DIR outside
 // development — stops the service (fail closed, G-1b / G-4).
 async function start() {
   try {
@@ -56,15 +54,11 @@ async function start() {
     console.log('║   REGISTRY SERVICE READY              ║');
     console.log('╚════════════════════════════════════════╝');
     console.log(`\n🚀 Server listening at http://localhost:${port}`);
-    console.log(`🌳 Merkle Tree UI: http://localhost:${port}`);
+    console.log(`Ban list page: http://localhost:${port}`);
     console.log('\nNullifier Registry Endpoints:');
-    console.log('  POST /nullifiers/check     - {nullifier, domainHash} → used, currentRoot');
+    console.log('  POST /nullifiers/check     - {nullifier, domainHash} → used');
     console.log('  POST /nullifiers/register  - signed by the domain\'s verifier key (Ed25519)');
     console.log('  GET  /nullifiers/stats     - Registry statistics');
-    console.log('\nMerkle Tree Endpoints (per domain):');
-    console.log('  GET  /merkle/root?domainHash=…  - Current root of that domain\'s tree');
-    console.log('  POST /merkle/proof         - {leaf, domainHash} non-membership proof');
-    console.log('  GET  /merkle/stats         - Statistics');
     console.log('\nReady to process requests...\n');
   } catch (err) {
     console.error('Failed to start registry service:', err);

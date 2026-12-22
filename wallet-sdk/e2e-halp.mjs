@@ -51,7 +51,6 @@ const R1CS = resolve(ROOT, 'circuits/build/halp-auth.r1cs');
 
 const RUNS = Number(process.env.RUNS || 3);
 const NBITS = Number(process.env.NBITS || 250);          // bits baseline only
-const MERKLE_LEVELS = 20;
 
 // ─── Leg C backend selection ──────────────────────────────────────────────────
 const LEGC_KIND = process.env.LEGC || 'bounded';
@@ -145,9 +144,6 @@ async function main() {
   // Poseidon over q: the SDK's PoseidonHash, the function the circuit computes (KATs in
   // test/poseidon-bls12381.test.mjs). Until the port this harness used circomlibjs (BN254).
 
-  // Registry root for an empty indexed Merkle tree (all-zero leaf + all-zero siblings).
-  let registryRoot = PoseidonHash.hash3(0n, 0n, 0n);
-  for (let i = 0; i < MERKLE_LEVELS; i++) registryRoot = PoseidonHash.hash2(registryRoot, 0n);
   const r1csInfo = await snarkjs.r1cs.info(R1CS);
 
   const zkey = { type: 'mem', data: new Uint8Array(readFileSync(ZKEY)) };
@@ -183,8 +179,7 @@ async function main() {
   function newContext(purpose = 'login') {
     let x;
     do { const b = randomBytes(32); b[0] &= 0x7f; x = BigInt('0x' + b.toString('hex')); } while (x >= F_Q);
-    return { challengeId: `ch_e2e_${++ctxCounter}`, challenge: x.toString(16).padStart(64, '0'),
-      registryRoot: registryRoot.toString(16).padStart(64, '0'), purpose };
+    return { challengeId: `ch_e2e_${++ctxCounter}`, challenge: x.toString(16).padStart(64, '0'), purpose };
   }
 
   async function session() {
@@ -231,7 +226,6 @@ async function main() {
       nullifier: hexToDec(legB.nullifier),
       commitmentX: hexToDec(legB.commitmentX),
       commitmentY: hexToDec(legB.commitmentY),
-      registryRoot: hexToDec(legB.registryRoot),   // the root in the verifier's challenge (G-5)
       // Binds the SNARK to this session's Leg C transcript (ao.snarkChallenge); the
       // verifier recomputes it from the proof alone.
       challenge: hexToDec(legB.challenge),
@@ -239,9 +233,6 @@ async function main() {
       sessionNonce: hexToDec(legB.sessionNonce),
       masterSecret: ms.toString(),
       blindingFactor: hexToDec(legB.blindingFactor),
-      lowNullifier: '0', lowNullifierNextValue: '0', lowNullifierNextIdx: '0',
-      merkleSiblings: Array(MERKLE_LEVELS).fill('0'),
-      merklePathIndices: Array(MERKLE_LEVELS).fill(0),
     };
 
     t0 = performance.now();
@@ -349,7 +340,13 @@ async function main() {
     const r1 = ao.verifyLogin(a.pk, a.pkg, a.publicSignals, { ...exp, challenge: newChallenge.challenge }, LEGC);
     const r2 = ao.verifyLogin(a.pk, a.pkg, a.publicSignals, { ...newChallenge, domainHash }, LEGC);
     out.replayUnderNewChallengeRejected = r1.ok === false && r1.reason === 'snark-challenge' && r2.ok === false;
-    out.wrongRegistryRootRejected = ao.verifyLogin(a.pk, a.pkg, a.publicSignals, { ...exp, registryRoot: newContext().challenge }, LEGC).reason === 'registryRoot';
+    // The verifier looks Nf up in its ban list, so Nf + q must not pass as a second spelling of it.
+    const iNf = ao.PUBLIC_SIGNAL_ORDER.indexOf('nullifier');
+    const aliasSignals = [...a.publicSignals];
+    aliasSignals[iNf] = (BigInt(aliasSignals[iNf]) + F_Q).toString();
+    const aliasPkg = { ...a.pkg, nullifier: (BigInt('0x' + a.pkg.nullifier) + F_Q).toString(16).padStart(64, '0') };
+    out.nullifierPlusQRejected = ao.verifyLogin(a.pk, aliasPkg, aliasSignals, exp, LEGC).reason === 'publicSignals-range'
+      && (await snarkjs.groth16.verify(vKey, aliasSignals, a.proof)) === false;
     out.purposeMismatchRejected = ao.verifyLogin(a.pk, a.pkg, a.publicSignals, { ...exp, purpose: 'self-revoke' }, LEGC).reason === 'purpose';
     out.wrongIssuerKeyRejected = ao.verifyLogin(b.pk, a.pkg, a.publicSignals, exp, LEGC).ok === false;
 
@@ -491,10 +488,13 @@ async function main() {
     generatedAt: new Date().toISOString(),
     platform: {
       node: process.version, cpu: cpus()[0].model.trim(), cores: cpus().length,
-      memGiB: +(totalmem() / 2 ** 30).toFixed(1), runtime: 'single-threaded JavaScript',
+      memGiB: +(totalmem() / 2 ** 30).toFixed(1),
+      // Legs A and C are single-threaded JavaScript (noble); snarkjs proves Leg B with a worker pool.
+      snarkThreads: globalThis.curve_bls12381?.tm?.concurrency ?? null,
+      runtime: `Legs A, C: single-threaded JavaScript; Leg B: snarkjs, ${globalThis.curve_bls12381?.tm?.concurrency ?? '?'} thread(s)`,
     },
     config: {
-      runs: RUNS, legC: LEGC, bitsBackend: LEGC_KIND === 'bits' ? BITS_BACKEND : null, msBits: MS_BITS, merkleLevels: MERKLE_LEVELS, revealedAttributes: 1,
+      runs: RUNS, legC: LEGC, bitsBackend: LEGC_KIND === 'bits' ? BITS_BACKEND : null, msBits: MS_BITS, revocation: 'verifier ban list (not in circuit)', revealedAttributes: 1,
       // read from the r1cs the run proved with, not typed in (BN254 build: 19,879)
       constraints: r1csInfo.nConstraints, curve: vKey.curve,
     },

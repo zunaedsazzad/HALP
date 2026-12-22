@@ -7,7 +7,6 @@
  *   - measures the REAL Option-1 verifier: verifyAuth (Legs A + C) + groth16.verify
  *   - the commitment check compares C_bj from Leg C against the SNARK's public signals,
  *     rather than comparing commitmentX against commitmentY (which was a no-op)
- *   - computes the real all-zero indexed-Merkle root instead of passing registryRoot = 0
  *   - no hardcoded paper claim to "evaluate" against
  *   - persists per-run arrays, not just aggregates
  *
@@ -42,7 +41,6 @@ const WARMUP = 2;
 const CG_PARAMS = cgb.PARAMS_DEFAULT;
 const LEGC = { kind: 'bounded', params: CG_PARAMS };
 const MS_BITS = CG_PARAMS.t;
-const MERKLE_LEVELS = 20;
 /** q: the BLS12-381 scalar field, the SNARK's field (BN254's p until the 2026-12 port). */
 const F_Q = FieldOperations.FIELD_MODULUS;
 const hexToDec = (h) => BigInt('0x' + h).toString();
@@ -61,10 +59,6 @@ async function main() {
   console.log(' HALP OPTION 1 — VERIFIER BENCHMARK');
   console.log(` node ${process.version} · ${cpus()[0].model.trim()} · ${cpus().length} cores · ${(totalmem() / 2 ** 30).toFixed(1)} GiB`);
   console.log('='.repeat(100) + '\n');
-
-  // Poseidon over q: the SDK's PoseidonHash, the function the circuit computes.
-  let root = PoseidonHash.hash3(0n, 0n, 0n);
-  for (let i = 0; i < MERKLE_LEVELS; i++) root = PoseidonHash.hash2(root, 0n);
 
   const domainHash = await PoseidonHash.domainHashAsync('relying-party.example.com');
 
@@ -87,10 +81,9 @@ async function main() {
   const nullifier = PoseidonHash.deriveNullifier(ms, domainHash);
 
   const pk = bbs.ser.g2FromHex(pkHex);
-  // The verifier's challenge record (G-5): a challenge below q and the registry root.
+  // The verifier's challenge record (G-5): a challenge below q.
   let chal; do { chal = bbs.randScalar() & ((1n << 255n) - 1n); } while (chal >= F_Q);
-  const ctx = { challengeId: 'ch_bench', challenge: chal.toString(16).padStart(64, '0'),
-    registryRoot: root.toString(16).padStart(64, '0'), purpose: 'login' };
+  const ctx = { challengeId: 'ch_bench', challenge: chal.toString(16).padStart(64, '0'), purpose: 'login' };
   const pkg = ao.proveAuth({
     context: ctx, issuerPk: pk,
     sig: bi.deserializeSig(sigStored), ms, scalars: bi.fullScalars(ms, cred),
@@ -106,12 +99,9 @@ async function main() {
   await snarkjs.wtns.calculate({
     pseudonym: hexToDec(legB.pseudonym), nullifier: hexToDec(legB.nullifier),
     commitmentX: hexToDec(legB.commitmentX), commitmentY: hexToDec(legB.commitmentY),
-    registryRoot: hexToDec(legB.registryRoot),
     challenge: hexToDec(legB.challenge), domainHash: hexToDec(legB.domainHash),
     sessionNonce: hexToDec(legB.sessionNonce), masterSecret: ms.toString(),
     blindingFactor: hexToDec(legB.blindingFactor),
-    lowNullifier: '0', lowNullifierNextValue: '0', lowNullifierNextIdx: '0',
-    merkleSiblings: Array(MERKLE_LEVELS).fill('0'), merklePathIndices: Array(MERKLE_LEVELS).fill(0),
   }, wasm, wtns);
   const { proof, publicSignals } = await snarkjs.groth16.prove(zkey, wtns);
   console.log('  ✓ valid authentication built\n');

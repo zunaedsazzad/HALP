@@ -39,20 +39,16 @@ let passed = 0;
 const ok = (n) => { console.log(`  ✓ ${n}`); passed++; };
 await PoseidonHash.init();
 
-// ── registry service (real routes, per-domain trees, signed writes) on a local port ─
+// ── registry service (real routes, per-domain ban lists, signed writes) on a local port ─
 const sdkR = regRequire('wallet-sdk');
 const { DomainRegistry, setRegistry, domainHashHex } = regRequire(resolve(ROOT, 'registry-service/src/services/domain-registry.ts'));
 const verifierKey = sdkR.generateRegistryKeyPair(); // this verifier's registry key (G-1b)
 const registry = await quiet(() => DomainRegistry.open({ verifiers: [{ domain: 'bank.example', publicKey: verifierKey.publicKey }] }));
 setRegistry(registry);
 const DH = await domainHashHex('bank.example');
-const tree = { // the bank's tree, read through the registry
-  hasNullifier: (nf) => registry.has(DH, nf),
-  getNonMembershipProof: (nf) => registry.nonMembershipProof(DH, nf),
-};
+const banned = (nf) => registry.has(DH, nf); // the bank's ban list
 const reg = regRequire('fastify')({ logger: false });
 reg.register(regRequire(resolve(ROOT, 'registry-service/src/routes/nullifier-check.ts')).default, { prefix: '/nullifiers' });
-reg.register(regRequire(resolve(ROOT, 'registry-service/src/routes/merkle-proof.ts')).default, { prefix: '/merkle' });
 await reg.listen({ port: 0, host: '127.0.0.1' });
 
 // ── holder + issuer; verifier configuration (read when the verifier modules load) ─
@@ -81,19 +77,16 @@ const call = (method, url, payload, headers) => quiet(() => ver.inject({ method,
 /** The wallet: fetch a challenge, prove under it with `purpose`. */
 async function request(purpose) {
   const ch = (await call('POST', '/auth/challenge', {})).json().challenge;
-  const ctx = { challengeId: ch.challengeId, challenge: ch.challenge, registryRoot: ch.registryRoot, purpose };
+  const ctx = { challengeId: ch.challengeId, challenge: ch.challenge, purpose };
   const sessionNonce = bbs.randScalar() % P;
   const pkg = ao.proveAuth({ context: ctx, issuerPk, sig, ms, scalars: bi.fullScalars(ms, cred), revealedIdx: [],
     domainHash: D, sessionNonce, pseudonym: PoseidonHash.hash3(ms, sessionNonce, D), nullifier: PoseidonHash.deriveNullifier(ms, D) });
   const lb = ao.snarkLegBInputs(pkg);
-  const w = await quiet(() => tree.getNonMembershipProof(lb.nullifier));
   const wt = { type: 'mem' };
   await snarkjs.wtns.calculate({
     pseudonym: hexToDec(lb.pseudonym), nullifier: hexToDec(lb.nullifier), commitmentX: hexToDec(lb.commitmentX), commitmentY: hexToDec(lb.commitmentY),
-    registryRoot: hexToDec(lb.registryRoot), challenge: hexToDec(lb.challenge), domainHash: hexToDec(lb.domainHash), sessionNonce: hexToDec(lb.sessionNonce),
+    challenge: hexToDec(lb.challenge), domainHash: hexToDec(lb.domainHash), sessionNonce: hexToDec(lb.sessionNonce),
     masterSecret: ms.toString(), blindingFactor: hexToDec(lb.blindingFactor),
-    lowNullifier: hexToDec(w.lowNullifier), lowNullifierNextValue: hexToDec(w.lowNullifierNextValue), lowNullifierNextIdx: String(w.lowNullifierNextIdx),
-    merkleSiblings: w.siblings.map(hexToDec), merklePathIndices: w.pathIndices,
   }, wasm, wt);
   const { proof, publicSignals } = await snarkjs.groth16.prove(zkey, wt);
   return JSON.parse(JSON.stringify({ challengeId: ch.challengeId, package: ao.toWire(pkg), proof, publicSignals }));
@@ -103,12 +96,12 @@ console.log('\n=== G-2: self-revocation requires proof of possession ===');
 const victimNf = toHex(PoseidonHash.deriveNullifier(FieldOperations.randomMasterSecret(), D));
 const old = await call('POST', '/admin/self-revoke', { nullifier: victimNf, domain: 'bank.example' });
 assert.notEqual(old.statusCode, 200);
-assert.equal(tree.hasNullifier(victimNf), false);
+assert.equal(banned(victimNf), false);
 ok(`the Phase 1 request (someone else's nullifier, no proof) → ${old.statusCode}; nothing revoked`);
 
 const loginProof = await request('login');
 assert.equal((await call('POST', '/admin/self-revoke', loginProof)).statusCode, 401);
-assert.equal(tree.hasNullifier(myNf), false);
+assert.equal(banned(myNf), false);
 ok('a LOGIN proof cannot be used to self-revoke (purpose is bound) → 401');
 
 delete process.env.ISSUER_PUBLIC_KEYS;
@@ -121,7 +114,7 @@ const good = await request('self-revoke');
 const res = await call('POST', '/admin/self-revoke', good);
 assert.equal(res.statusCode, 200, JSON.stringify(res.json()));
 assert.equal(res.json().record.nullifier, myNf, 'the revoked nullifier is the one in the verified proof');
-assert.equal(tree.hasNullifier(myNf), true);
+assert.equal(banned(myNf), true);
 ok('a fresh self-revoke proof → 200, and exactly the prover\'s own nullifier is now in the registry');
 
 assert.equal((await call('POST', '/admin/self-revoke', good)).statusCode, 401);
@@ -131,8 +124,8 @@ console.log('\n=== G-2: success only when the registry write happened ===');
 const adminRevoke = (nf) => call('POST', '/admin/revoke', { nullifier: nf, domain: 'bank.example', reason: 't' }, { 'x-admin-key': ADMIN });
 const other = toHex(PoseidonHash.deriveNullifier(FieldOperations.randomMasterSecret(), D));
 assert.equal((await adminRevoke(other)).statusCode, 200);
-assert.equal(tree.hasNullifier(other), true);
-const bad = await adminRevoke('f'.repeat(64)); // ≥ 2^252: refused before anything is written (G-1a)
+assert.equal(banned(other), true);
+const bad = await adminRevoke('f'.repeat(64)); // ≥ q: refused before anything is written (G-1a)
 assert.equal(bad.statusCode, 400);
 const foreign = await call('POST', '/admin/revoke', { nullifier: toHex(7n), domain: 'shop.example', reason: 't' }, { 'x-admin-key': ADMIN });
 assert.equal(foreign.statusCode, 400, 'a verifier can only ban in its own domain (G-1b)');

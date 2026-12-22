@@ -1,7 +1,7 @@
 /**
  * G-5 unit tests: every proof is bound to ONE verifier challenge record
- * {challengeId, challenge, registryRoot, purpose}, the pinned issuer key and the revealed
- * attributes, through the HALP_AUTH_V2 transcript and the SNARK binding value.
+ * {challengeId, challenge, purpose}, the pinned issuer key and the revealed
+ * attributes, through the HALP_AUTH_V3 transcript and the SNARK binding value.
  *
  * Build+run:  npx tsc -p tsconfig.test.json && node _tbuild/test/login-context.test.js
  */
@@ -20,7 +20,7 @@ const hex = (x: bigint) => x.toString(16).padStart(64, '0');
 const fieldHex = () => hex(bbs.randScalar() % P);
 let n = 0;
 const newCtx = (over: Partial<ao.LoginContext> = {}): ao.LoginContext =>
-  ({ challengeId: `ch_${++n}`, challenge: fieldHex(), registryRoot: fieldHex(), purpose: 'login', ...over });
+  ({ challengeId: `ch_${++n}`, challenge: fieldHex(), purpose: 'login', ...over });
 
 async function main() {
   await PoseidonHash.init();
@@ -46,12 +46,12 @@ async function main() {
     undefined, null, {},
     newCtx({ challenge: hex(P) }), newCtx({ challenge: hex(P + 5n) }),
     newCtx({ challenge: 'AB'.repeat(32) }), newCtx({ challenge: 'ab' }),
-    newCtx({ registryRoot: 'f'.repeat(64) }), newCtx({ challengeId: '' }), newCtx({ challengeId: 'a b' }),
+    newCtx({ challenge: 'f'.repeat(64) }), newCtx({ challengeId: '' }), newCtx({ challengeId: 'a b' }),
     newCtx({ challengeId: 'x'.repeat(129) }), newCtx({ purpose: 'admin' as any }),
   ];
   for (const c of badCtx) assert.throws(() => ao.proveAuth(input(c)), ao.LoginContextError, JSON.stringify(c));
   assert.throws(() => ao.proveAuth({ ...input(newCtx()), issuerPk: undefined as any }), /issuerPk/);
-  ok('missing context, challenge / root ≥ q or not 64 lowercase hex, bad id or purpose, no issuer key → refused');
+  ok('missing context, challenge ≥ q or not 64 lowercase hex, bad id or purpose, no issuer key → refused');
 
   console.log('\n=== Group 2: verifyAuth recomputes the transcript from the VERIFIER\'s record ===');
   const ctx = newCtx();
@@ -61,14 +61,13 @@ async function main() {
   assert.equal(ao.verifyAuth(I.pk, pkg, ctx, own(pkg)).ok, true);
   const cases: [string, ao.LoginContext, string][] = [
     ['another challenge value', { ...ctx, challenge: fieldHex() }, 'legA'],
-    ['another registry root', { ...ctx, registryRoot: fieldHex() }, 'legA'],
     ['another challengeId', { ...ctx, challengeId: 'ch_other' }, 'context'],
     ['another purpose', { ...ctx, purpose: 'self-revoke' }, 'purpose'],
   ];
   for (const [name, c, reason] of cases) assert.equal(ao.verifyAuth(I.pk, pkg, c, own(pkg)).reason, reason, name);
   assert.equal(ao.verifyAuth(I.pk, pkg, { ...ctx, challenge: 'zz' } as ao.LoginContext, own(pkg)).reason, 'context');
   assert.equal(ao.verifyAuth(other.pk, pkg, ctx, own(pkg)).ok, false, 'another (unpinned) issuer key');
-  ok('challenge, registry root, challengeId, purpose and issuer key are all bound');
+  ok('challenge, challengeId, purpose and issuer key are all bound');
 
   // Changing what the package says about itself does not help: the verifier uses its own record.
   assert.equal(ao.verifyAuth(I.pk, { ...pkg, challengeId: 'ch_other' }, { ...ctx, challengeId: 'ch_other' }, own(pkg)).reason, 'legA');
@@ -79,7 +78,6 @@ async function main() {
   const lb = ao.snarkLegBInputs(pkg);
   assert.equal(BigInt('0x' + lb.challenge), ao.snarkChallenge(I.pk, pkg, ctx));
   assert.ok(BigInt('0x' + lb.challenge) < P);
-  assert.equal(lb.registryRoot, ctx.registryRoot);
   assert.notEqual(ao.snarkChallenge(I.pk, pkg, { ...ctx, challenge: fieldHex() }), BigInt('0x' + lb.challenge));
   assert.notEqual(ao.snarkChallenge(other.pk, pkg, ctx), BigInt('0x' + lb.challenge));
   assert.notEqual(ao.snarkChallenge(I.pk, pkg, ctx), ao.fiatShamirChallenge(I.pk, pkg, ctx), 'domain-separated from c');
@@ -90,10 +88,13 @@ async function main() {
   const expect: ao.LoginExpectation = { ...ctx, domainHash: D };
   assert.equal(ao.verifyLogin(I.pk, pkg, signals, expect).ok, true);
   assert.equal(ao.verifyLogin(I.pk, pkg, signals, { ...expect, challenge: fieldHex() }).reason, 'snark-challenge');
-  assert.equal(ao.verifyLogin(I.pk, pkg, signals, { ...expect, registryRoot: fieldHex() }).reason, 'registryRoot');
   assert.equal(ao.verifyLogin(I.pk, pkg, signals, { ...expect, purpose: 'self-revoke' }).reason, 'purpose');
   assert.equal(ao.verifyLogin(I.pk, pkg, signals, { ...ctx } as any).reason, 'context');
-  ok('verifyLogin: replay under another challenge, root or purpose is rejected');
+  const aliased = [...signals];
+  const iNf = ao.PUBLIC_SIGNAL_ORDER.indexOf('nullifier');
+  aliased[iNf] = (BigInt(aliased[iNf]) + P).toString();
+  assert.equal(ao.verifyLogin(I.pk, pkg, aliased, expect).reason, 'publicSignals-range');
+  ok('verifyLogin: replay under another challenge or purpose, or a public signal ≥ q, is rejected');
 
   console.log('\n=== Group 4: revealed attributes are in the transcript ===');
   const c2 = newCtx();

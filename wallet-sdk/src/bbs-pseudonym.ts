@@ -8,7 +8,7 @@
  * Why this exists (docs/pq-migration-plan.md, Phase 3)
  * ----------------------------------------------------
  * This is the CFRG standard pseudonym, built as the BASELINE for the Phase 4 crossover comparison.
- * HALP does not use it: HALP's nullifier Nf = low252(Poseidon(ms, domainHash)), its pseudonym
+ * HALP does not use it: HALP's nullifier Nf = Poseidon(ms, domainHash), its pseudonym
  * P = Poseidon(ms, nonce, domainHash) and its Groth16 circuit are unchanged, and no HALP module
  * imports this file (nor does src/index.ts export it). Section numbers are those of the -05 draft.
  *

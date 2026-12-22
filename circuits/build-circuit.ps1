@@ -41,7 +41,7 @@ Options:
     -SkipSetup      Skip trusted setup (use existing ptau/zkey)
     -SkipPtau       Skip Powers of Tau generation (use existing)
     -UseHermezPtau  Refused: the Hermez ptau is BN254-only (the circuit is BLS12-381)
-    -PtauPower N    Powers of Tau size 2^N (default: 15, fits the 19,837-constraint circuit)
+    -PtauPower N    Powers of Tau size 2^N (default: 15, fits the 7,288-constraint circuit)
     -Help           Show this help message
 
 Prerequisites (IMPORTANT):

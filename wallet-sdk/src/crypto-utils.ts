@@ -57,19 +57,6 @@ export class FieldOperations {
   static readonly MS_BOUND = 1n << 128n;
 
   /**
-   * Bit width of the nullifier.
-   *
-   * halp-auth.circom's NonMembershipProof orders nullifiers with circomlib's
-   * LessThan(252), which is only sound for inputs < 2^252 (and circomlib asserts n <= 252,
-   * so a wider comparator is not available). Poseidon outputs are uniform on [0, q) with
-   * q ≈ 2^254.86, so the raw hash overflows the comparator ~86% of the time. The circuit
-   * therefore constrains the public nullifier to the low 252 bits of the hash, and every
-   * TypeScript derivation must apply the identical mask.
-   */
-  static readonly NULLIFIER_BITS = 252;
-  static readonly NULLIFIER_MASK = (1n << 252n) - 1n;
-
-  /**
    * Generate a random scalar in the field Fr.
    *
    * 48 random bytes reduced mod q: the bias is below 2^-128. (32 bytes mod q ≈ 2^254.86 would
@@ -111,11 +98,6 @@ export class FieldOperations {
           `${this.MS_BITS}-bit bound was introduced are not valid; regenerate.`,
       );
     }
-  }
-
-  /** Reduce a Poseidon nullifier to the 252-bit value the circuit constrains. */
-  static maskNullifier(nullifier: bigint): bigint {
-    return nullifier & this.NULLIFIER_MASK;
   }
 
   /**

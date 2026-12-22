@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HALP Registry Service - Merkle Tree Visualizer</title>
+  <title>HALP Registry Service - Ban List</title>
   <style>
     * {
       margin: 0;
@@ -90,31 +90,6 @@
       font-size: 1.1rem;
       font-weight: 600;
       margin-bottom: 16px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    
-    .panel-title .icon {
-      font-size: 1.2rem;
-    }
-    
-    .merkle-root-display {
-      background: rgba(0, 0, 0, 0.3);
-      border-radius: 8px;
-      padding: 16px;
-      font-family: 'Consolas', 'Monaco', monospace;
-      word-break: break-all;
-      font-size: 0.85rem;
-      color: #7c3aed;
-      border-left: 3px solid #7c3aed;
-      transition: all 0.3s ease;
-    }
-    
-    .merkle-root-display.updated {
-      border-left-color: #00d4ff;
-      color: #00d4ff;
-      background: rgba(0, 212, 255, 0.1);
     }
     
     .form-group {
@@ -176,410 +151,82 @@
       box-shadow: 0 4px 20px rgba(0, 212, 255, 0.4);
     }
     
-    .btn-secondary {
-      background: rgba(255, 255, 255, 0.1);
-      color: #fff;
-    }
-    
-    .btn-secondary:hover {
-      background: rgba(255, 255, 255, 0.15);
-    }
-    
-    .history {
-      max-height: 300px;
-      overflow-y: auto;
-    }
-    
-    .history-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 12px;
-      padding: 12px;
-      background: rgba(0, 0, 0, 0.2);
-      border-radius: 8px;
-      margin-bottom: 8px;
-      animation: slideIn 0.3s ease;
-    }
-    
-    @keyframes slideIn {
-      from {
-        opacity: 0;
-        transform: translateX(-10px);
-      }
-      to {
-        opacity: 1;
-        transform: translateX(0);
-      }
-    }
-    
-    .history-icon {
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.9rem;
-      flex-shrink: 0;
-    }
-    
-    .history-icon.success {
-      background: rgba(16, 185, 129, 0.2);
-      color: #10b981;
-    }
-    
-    .history-icon.error {
-      background: rgba(239, 68, 68, 0.2);
-      color: #ef4444;
-    }
-    
-    .history-icon.info {
-      background: rgba(59, 130, 246, 0.2);
-      color: #3b82f6;
-    }
-    
-    .history-content {
-      flex: 1;
-      min-width: 0;
-    }
-    
-    .history-title {
+    #checkResult {
+      margin-top: 16px;
       font-weight: 600;
-      font-size: 0.9rem;
-      margin-bottom: 4px;
-    }
-    
-    .history-details {
-      font-size: 0.8rem;
-      color: #888;
-      font-family: 'Consolas', 'Monaco', monospace;
-      word-break: break-all;
-    }
-    
-    .history-time {
-      font-size: 0.75rem;
-      color: #666;
-      white-space: nowrap;
-    }
-    
-    .empty-state {
-      text-align: center;
-      padding: 32px;
-      color: #666;
-    }
-    
-    .status-indicator {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-    }
-    
-    .status-indicator.online {
-      background: rgba(16, 185, 129, 0.15);
-      color: #10b981;
-    }
-    
-    .status-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: currentColor;
-      animation: pulse 2s infinite;
-    }
-    
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.5; }
-    }
-    
-    .root-change-indicator {
-      font-size: 0.75rem;
-      color: #10b981;
-      margin-top: 8px;
-      opacity: 0;
-      transition: opacity 0.3s;
-    }
-    
-    .root-change-indicator.visible {
-      opacity: 1;
-    }
-    
-    ::-webkit-scrollbar {
-      width: 6px;
-    }
-    
-    ::-webkit-scrollbar-track {
-      background: rgba(255, 255, 255, 0.05);
-      border-radius: 3px;
-    }
-    
-    ::-webkit-scrollbar-thumb {
-      background: rgba(255, 255, 255, 0.2);
-      border-radius: 3px;
-    }
-    
-    ::-webkit-scrollbar-thumb:hover {
-      background: rgba(255, 255, 255, 0.3);
     }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <h1>🌳 HALP Registry Service</h1>
-      <p class="subtitle">Nullifier Registry & Indexed Merkle Tree Visualizer</p>
-      <div style="margin-top: 12px;">
-        <span class="status-indicator online">
-          <span class="status-dot"></span>
-          Service Online
-        </span>
-      </div>
+      <h1>HALP Registry Service</h1>
+      <p class="subtitle">Per-domain ban list</p>
     </header>
-    
-    <!-- Stats Grid -->
+
     <div class="stats-grid">
       <div class="stat-card">
-        <div class="stat-value" id="nullifierCount">0</div>
-        <div class="stat-label">Nullifiers</div>
+        <div class="stat-value" id="nullifierCount">–</div>
+        <div class="stat-label">Banned nullifiers</div>
       </div>
       <div class="stat-card">
-        <div class="stat-value" id="treeHeight">20</div>
-        <div class="stat-label">Tree Height</div>
+        <div class="stat-value" id="domainCount">–</div>
+        <div class="stat-label">Domains with bans</div>
       </div>
       <div class="stat-card">
-        <div class="stat-value" id="maxCapacity">~1M</div>
-        <div class="stat-label">Max Capacity</div>
+        <div class="stat-value" id="verifierCount">–</div>
+        <div class="stat-label">Registered verifiers</div>
       </div>
     </div>
-    
-    <!-- Merkle Root Panel -->
+
     <div class="panel">
-      <div class="panel-title">
-        <span class="icon">🔐</span>
-        Current Merkle Root
-      </div>
-      <div class="merkle-root-display" id="merkleRoot">Loading...</div>
-      <div class="root-change-indicator" id="rootChangeIndicator">
-        ✓ Root updated at <span id="lastUpdateTime">--</span>
-      </div>
-    </div>
-    
-    <!-- Register Nullifier Panel -->
-    <div class="panel">
-      <div class="panel-title">
-        <span class="icon">➕</span>
-        Register Nullifier
+      <div class="panel-title">Check a nullifier</div>
+      <div class="form-group">
+        <label>Domain hash (64 hex)</label>
+        <input type="text" id="domainHashInput">
       </div>
       <div class="form-group">
-        <label>Nullifier Hash (hex)</label>
-        <input type="text" id="nullifierInput" placeholder="0x1234... or leave empty to generate random">
-      </div>
-      <div class="form-group">
-        <label>Domain</label>
-        <input type="text" id="domainInput" placeholder="example.com" value="test.halp.local">
-      </div>
-      <div class="form-group">
-        <label>Pseudonym (hex)</label>
-        <input type="text" id="pseudonymInput" placeholder="0xabc... or leave empty to generate random">
+        <label>Nullifier (hex)</label>
+        <input type="text" id="nullifierInput">
       </div>
       <div class="btn-group">
-        <button class="btn-primary" onclick="registerNullifier()">Register Nullifier</button>
-        <button class="btn-secondary" onclick="checkNullifier()">Check Status</button>
+        <button class="btn-primary" onclick="checkNullifier()">Check</button>
       </div>
-    </div>
-    
-    <!-- History Panel -->
-    <div class="panel">
-      <div class="panel-title">
-        <span class="icon">📜</span>
-        Activity Log
-      </div>
-      <div class="history" id="historyLog">
-        <div class="empty-state">No activity yet. Register a nullifier to see changes.</div>
-      </div>
+      <p id="checkResult"></p>
     </div>
   </div>
-  
+
   <script>
-    const API_BASE = '';
-    let previousRoot = '';
-    let historyItems = [];
-    
-    // Generate random hex string
-    function randomHex(bytes = 32) {
-      const arr = new Uint8Array(bytes);
-      crypto.getRandomValues(arr);
-      return '0x' + Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-    
-    // Format timestamp
-    function formatTime(timestamp) {
-      const date = new Date(timestamp);
-      return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    }
-    
-    // Add history item
-    function addHistoryItem(type, title, details) {
-      historyItems.unshift({
-        type,
-        title,
-        details,
-        time: Date.now()
-      });
-      
-      // Keep only last 50 items
-      if (historyItems.length > 50) {
-        historyItems = historyItems.slice(0, 50);
-      }
-      
-      renderHistory();
-    }
-    
-    // Render history
-    function renderHistory() {
-      const container = document.getElementById('historyLog');
-      
-      if (historyItems.length === 0) {
-        container.innerHTML = '<div class="empty-state">No activity yet. Register a nullifier to see changes.</div>';
-        return;
-      }
-      
-      container.innerHTML = historyItems.map(item => `
-        <div class="history-item">
-          <div class="history-icon ${item.type}">
-            ${item.type === 'success' ? '✓' : item.type === 'error' ? '✗' : 'ℹ'}
-          </div>
-          <div class="history-content">
-            <div class="history-title">${item.title}</div>
-            <div class="history-details">${item.details}</div>
-          </div>
-          <div class="history-time">${formatTime(item.time)}</div>
-        </div>
-      `).join('');
-    }
-    
-    // Fetch and display stats
     async function fetchStats() {
       try {
-        const [merkleRes, statsRes] = await Promise.all([
-          fetch(`${API_BASE}/merkle/root`),
-          fetch(`${API_BASE}/nullifiers/stats`)
-        ]);
-        
-        const merkleData = await merkleRes.json();
-        const statsData = await statsRes.json();
-        
-        // Update stats
-        document.getElementById('nullifierCount').textContent = statsData.totalNullifiers || 0;
-        document.getElementById('treeHeight').textContent = statsData.treeHeight || 20;
-        
-        // Update merkle root
-        const rootDisplay = document.getElementById('merkleRoot');
-        const newRoot = merkleData.root || 'Unknown';
-        
-        // Check if root changed
-        if (previousRoot && previousRoot !== newRoot) {
-          rootDisplay.classList.add('updated');
-          document.getElementById('rootChangeIndicator').classList.add('visible');
-          document.getElementById('lastUpdateTime').textContent = formatTime(Date.now());
-          
-          setTimeout(() => {
-            rootDisplay.classList.remove('updated');
-          }, 2000);
-        }
-        
-        previousRoot = newRoot;
-        rootDisplay.textContent = newRoot;
-        
+        const data = await (await fetch('/nullifiers/stats')).json();
+        document.getElementById('nullifierCount').textContent = data.nullifiers;
+        document.getElementById('domainCount').textContent = data.domains;
+        document.getElementById('verifierCount').textContent = data.registeredVerifiers.length;
       } catch (error) {
         console.error('Failed to fetch stats:', error);
       }
     }
-    
-    // Register nullifier
-    async function registerNullifier() {
-      const nullifier = document.getElementById('nullifierInput').value || randomHex(32);
-      const domain = document.getElementById('domainInput').value || 'test.halp.local';
-      const pseudonym = document.getElementById('pseudonymInput').value || randomHex(32);
-      
-      try {
-        const response = await fetch(`${API_BASE}/nullifiers/register`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nullifier, domain, pseudonym })
-        });
-        
-        const data = await response.json();
-        
-        if (response.ok && data.success) {
-          addHistoryItem(
-            'success',
-            'Nullifier Registered',
-            `Index: ${data.treeIndex} | New Root: ${data.newRoot.substring(0, 32)}...`
-          );
-          
-          // Clear inputs
-          document.getElementById('nullifierInput').value = '';
-          document.getElementById('pseudonymInput').value = '';
-          
-          // Refresh stats
-          await fetchStats();
-        } else {
-          addHistoryItem(
-            'error',
-            'Registration Failed',
-            data.error || 'Unknown error'
-          );
-        }
-      } catch (error) {
-        addHistoryItem(
-          'error',
-          'Request Failed',
-          error.message
-        );
-      }
-    }
-    
-    // Check nullifier status
+
     async function checkNullifier() {
-      const nullifier = document.getElementById('nullifierInput').value;
-      
-      if (!nullifier) {
-        addHistoryItem('info', 'Check Status', 'Please enter a nullifier hash to check');
-        return;
-      }
-      
+      const out = document.getElementById('checkResult');
       try {
-        const response = await fetch(`${API_BASE}/nullifiers/check`, {
+        const response = await fetch('/nullifiers/check', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nullifier })
+          body: JSON.stringify({
+            domainHash: document.getElementById('domainHashInput').value.trim(),
+            nullifier: document.getElementById('nullifierInput').value.trim()
+          })
         });
-        
         const data = await response.json();
-        
-        addHistoryItem(
-          data.used ? 'error' : 'success',
-          `Nullifier ${data.used ? 'USED' : 'NOT USED'}`,
-          `Nullifier: ${data.nullifier}`
-        );
+        out.textContent = response.ok ? (data.used ? 'BANNED' : 'Not banned') : data.error;
       } catch (error) {
-        addHistoryItem(
-          'error',
-          'Check Failed',
-          error.message
-        );
+        out.textContent = error.message;
       }
     }
-    
-    // Initialize
+
     fetchStats();
-    
-    // Auto-refresh every 3 seconds
     setInterval(fetchStats, 3000);
   </script>
 </body>

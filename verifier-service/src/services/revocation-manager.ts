@@ -2,7 +2,7 @@
  * Revocation Manager
  * 
  * Orchestrates the ban lifecycle by translating application-layer identities
- * (pseudonyms) into cryptographic revocations (nullifiers in the IMT).
+ * (pseudonyms) into cryptographic revocations (nullifiers in the registry's ban list).
  */
 
 import sessionTracker from './session-tracker';
@@ -62,7 +62,7 @@ export class RevocationManager {
   }
 
   /**
-   * Revoke access for a specific nullifier by adding it to the Indexed Merkle Tree
+   * Revoke access for a specific nullifier by adding it to this domain's ban list
    */
   async revoke(
     nullifier: string,
@@ -80,7 +80,7 @@ export class RevocationManager {
     let registryError: string | undefined;
 
     // G-1b: the registry accepts only writes signed by THIS domain's verifier key, into THIS
-    // domain's tree. The nullifier is normalised first (G-1a); anything else fails closed.
+    // domain's ban list. The nullifier is normalised first (G-1a); anything else fails closed.
     try {
       const nf = canonicalNullifier(nullifier);
       const domainHash = (await PoseidonHash.domainHashAsync(verifierDomain())).toString(16).padStart(64, '0');
@@ -93,9 +93,9 @@ export class RevocationManager {
         signal: AbortSignal.timeout(3000),
       });
       if (response.ok || response.status === 409) {
-        // 409: already in this domain's tree — the ban holds.
+        // 409: already in this domain's ban list — the ban holds.
         registryTxSuccess = true;
-        console.log(`  ✓ Nullifier ${response.status === 409 ? 'was already' : 'is now'} in this domain's tree.`);
+        console.log(`  ✓ Nullifier ${response.status === 409 ? 'was already' : 'is now'} in this domain's ban list.`);
       } else {
         registryError = `registry answered ${response.status}`;
         console.error(`  ✗ ${registryError}:`, await response.text().catch(() => ''));

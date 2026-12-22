@@ -7,10 +7,12 @@
  * 1. Holder knows a valid master secret (ms)
  * 2. Pseudonym P = Poseidon(ms, nonce, domain) is correctly computed
  * 3. Nullifier Nf = Poseidon(ms, domain) is correctly computed (STATIC per domain, for revocation)
- * 4. Baby JubJub Pedersen commitment C = ms·G + r·H is correctly opened
- * 5. Nullifier is not in the registry (non-membership proof — revocation check)
- * 6. sessionNonce is bound into the proof as a public input (replay protection)
- * 7. domainHash is a public input; the caller must compare it with its own domain (G-11)
+ * 4. Jubjub Pedersen commitment C = ms·G + r·H is correctly opened
+ * 5. sessionNonce is bound into the proof as a public input (replay protection)
+ * 6. domainHash is a public input; the caller must compare it with its own domain (G-11)
+ *
+ * It does NOT attest that the nullifier is unbanned: the caller looks it up in the ban list
+ * (auth-checks.ts).
  * 
  * Fails closed: without a verification key every proof is rejected (no demo mode).
  *
@@ -23,7 +25,7 @@
 import * as snarkjs from 'snarkjs';
 import * as fs from 'fs';
 import * as path from 'path';
-import { vkHash, parseVkPin } from 'wallet-sdk';
+import { vkHash, parseVkPin, AuthOrchestrator } from 'wallet-sdk';
 
 // Circuit file paths
 // verifier-service/circuits/ from both src/services/ (ts-node) and dist/services/ (built).
@@ -49,9 +51,8 @@ export interface PublicInputs {
   commitmentX?: string;
   /** Baby JubJub Pedersen commitment y-coordinate */
   commitmentY?: string;
-  registryRoot: string;
   challenge: string;
-  /** Public since G-11 (index 6, formerly bbsFingerprint). */
+  /** Public since G-11. */
   domainHash: string;
   sessionNonce?: string;
   issuerPublicKey?: string;
@@ -80,7 +81,7 @@ export interface VkStatus {
 
 export class SnarkVerifier {
   private verificationKey: VerificationKey | null = null;
-  private circuitId: string = 'halp-auth-v1';
+  private circuitId: string = 'halp-auth-v2';
   private circuitReady: boolean = false;
   private vkStatus: VkStatus = { ready: false };
   private readonly vkPath: string;
@@ -138,7 +139,6 @@ export class SnarkVerifier {
       if (publicInputs) {
         console.log(`  Pseudonym: ${publicInputs.pseudonym.substring(0, 24)}...`);
         console.log(`  Nullifier: ${publicInputs.nullifier.substring(0, 24)}...`);
-        console.log(`  Registry Root: ${publicInputs.registryRoot.substring(0, 24)}...`);
         console.log(`  Challenge: ${publicInputs.challenge.substring(0, 24)}...`);
       }
       console.log('  ✓ Public inputs present');
@@ -154,7 +154,7 @@ export class SnarkVerifier {
         // Circuit public input order: PUBLIC_SIGNAL_ORDER (auth-checks.ts)
         let signals: string[];
         
-        if (publicSignals && publicSignals.length === 8) {
+        if (publicSignals && publicSignals.length === AuthOrchestrator.PUBLIC_SIGNAL_ORDER.length) {
           console.log('  Using direct publicSignals from proof generation');
           signals = publicSignals;
         } else if (publicInputs) {
@@ -170,7 +170,6 @@ export class SnarkVerifier {
             hexToDec(publicInputs.nullifier),
             hexToDec(publicInputs.commitmentX || '0'),
             hexToDec(publicInputs.commitmentY || '0'),
-            hexToDec(publicInputs.registryRoot),
             hexToDec(publicInputs.challenge),
             hexToDec(publicInputs.domainHash),
             hexToDec(publicInputs.sessionNonce || '0')

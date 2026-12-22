@@ -128,8 +128,8 @@ assert.equal(PoseidonHash.hashMany([]), 0n, 'an empty list still hashes to 0');
 assert.throws(() => poseidonHash([]), /0 inputs/);
 assert.throws(() => poseidonHash(Array(17).fill(1n)), /17 inputs/);
 assert.equal(PoseidonHash.hash2(-1n, Q + 2n), hash([Q - 1n, 2n]), 'inputs are reduced mod q, negatives included');
-assert.equal(PoseidonHash.deriveNullifier(5n, 7n), hash([5n, 7n]) & ((1n << 252n) - 1n), 'nullifier = low 252 bits');
-ok(`PoseidonHash / poseidonHash: the KATs, 1..${POSEIDON_MAX_INPUTS} inputs against the reference, input reduction, 252-bit nullifier`);
+assert.equal(PoseidonHash.deriveNullifier(5n, 7n), hash([5n, 7n]), 'nullifier = the hash itself');
+ok(`PoseidonHash / poseidonHash: the KATs, 1..${POSEIDON_MAX_INPUTS} inputs against the reference, input reduction, nullifier = hash(ms, domain)`);
 
 console.log(`\n${passed} passed`);
 process.exit(0);

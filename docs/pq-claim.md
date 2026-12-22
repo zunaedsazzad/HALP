@@ -13,7 +13,7 @@ disagree, one of them is wrong.
 > **HALP gives post-quantum *computational* cross-verifier unlinkability for an unlimited number of
 > verifiers.** Every value a holder sends at login hides the master secret `ms` either perfectly or
 > statistically, against an adversary with unlimited computing power. The only values that depend on `ms`
-> are Poseidon outputs: the per-verifier nullifier `Nf = low252(Poseidon(ms, domainHash))` and the
+> are Poseidon outputs: the per-verifier nullifier `Nf = Poseidon(ms, domainHash)` and the
 > per-session pseudonym `P = Poseidon(ms, nonce, domainHash)`. Linking one holder's sessions across verifiers
 > therefore needs a Poseidon preimage (or a distinguisher for Poseidon as a PRF keyed by `ms`). With a
 > 128-bit `ms`, Grover's search costs about 2^64 Poseidon evaluations per targeted holder (NIST category 1,
@@ -47,9 +47,9 @@ Conditions the claim depends on:
 
 | Not claimed | Why |
 |---|---|
-| **Everlasting** unlinkability | One `Nf` determines `ms` information-theoretically: a 128-bit input maps to a 252-bit output. An unbounded classical adversary finds `ms` by exhaustive search. The word "everlasting" must not be used for HALP. |
+| **Everlasting** unlinkability | One `Nf` determines `ms` information-theoretically: a 128-bit input maps to a 255-bit output. An unbounded classical adversary finds `ms` by exhaustive search. The word "everlasting" must not be used for HALP. |
 | Post-quantum **soundness** | A cryptographically relevant quantum computer (CRQC) recovers the BBS issuer key from its public key, the Groth16 trapdoor from the CRS, and openings of every Pedersen commitment. It can then forge credentials and logins. |
-| Post-quantum **revocation** | A CRQC can forge a non-membership proof for a banned `Nf`. "Revocable" holds only against classical adversaries **at login time**. |
+| Post-quantum **revocation** | A banned `Nf` is refused by the verifier's own ban list, but a CRQC can forge a Groth16 proof that carries a different `Nf`. "Revocable" holds only against classical adversaries **at login time**. |
 | Unlinkability of **revealed attributes** | A revealed attribute is as linkable as its value. The claim covers only hidden attributes. |
 | Network or timing unlinkability | IP addresses, timing and TLS metadata are out of scope. |
 | Same-verifier unlinkability | `Nf` is the same at one verifier by design. That is what makes banning possible. |

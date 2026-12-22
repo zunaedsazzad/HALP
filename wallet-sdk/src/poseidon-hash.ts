@@ -88,16 +88,14 @@ export class PoseidonHash {
   }
 
   /**
-   * Derive the static per-domain nullifier: Nf = Poseidon(ms, domainHash) mod 2^252.
+   * Derive the static per-domain nullifier: Nf = Poseidon(ms, domainHash), a field element.
    *
-   * MUST be the single source of truth for nullifier derivation — halp-auth.circom
-   * constrains the public `nullifier` signal to the low 252 bits of the Poseidon output
-   * (see the 255-bit Num2Bits_strict there), because the indexed-tree ordering uses
-   * circomlib's LessThan(252), which is unsound for wider inputs. A caller that uses a
-   * raw hash2() here will produce a witness the circuit rejects.
+   * MUST be the single source of truth for nullifier derivation — halp-auth.circom constrains
+   * the public `nullifier` signal to exactly this value. (Until 2026-12-23 it was the low 252
+   * bits, which the ban tree's ordering needed; those nullifiers no longer match.)
    */
   static deriveNullifier(masterSecret: bigint, domainHash: bigint): bigint {
-    return FieldOperations.maskNullifier(this.hash2(masterSecret, domainHash));
+    return this.hash2(masterSecret, domainHash);
   }
 
   /** Poseidon takes at most 16 inputs, so a domain is at most 16 chunks of 31 bytes. */

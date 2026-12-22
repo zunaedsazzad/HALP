@@ -58,16 +58,12 @@ console.log('\n=== R-3: verifier ===');
 await PoseidonHash.init();
 const ms = FieldOperations.randomMasterSecret();
 const D = PoseidonHash.domainHash('bank.example');
-let root = PoseidonHash.hash3(0n, 0n, 0n);
-for (let i = 0; i < 20; i++) root = PoseidonHash.hash2(root, 0n);
 const C = jj.toPt(jj.commit(ms, 99n));
 const wtns = { type: 'mem' };
 await quiet(() => snarkjs.wtns.calculate({
   pseudonym: PoseidonHash.hash3(ms, 1n, D).toString(), nullifier: PoseidonHash.deriveNullifier(ms, D).toString(),
-  commitmentX: C.x.toString(), commitmentY: C.y.toString(), registryRoot: root.toString(), challenge: '7',
+  commitmentX: C.x.toString(), commitmentY: C.y.toString(), challenge: '7',
   domainHash: D.toString(), sessionNonce: '1', masterSecret: ms.toString(), blindingFactor: '99',
-  lowNullifier: '0', lowNullifierNextValue: '0', lowNullifierNextIdx: '0',
-  merkleSiblings: Array(20).fill('0'), merklePathIndices: Array(20).fill(0),
 }, { type: 'mem', data: new Uint8Array(readFileSync(resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm'))) }, wtns));
 const { proof, publicSignals } = await snarkjs.groth16.prove(zkey, wtns);
 

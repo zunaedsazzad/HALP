@@ -4,9 +4,8 @@ pragma circom 2.1.6;
  * HALP Authentication Circuit
  * 
  * This circuit proves knowledge of:
- * 1. Master secret that derives the pseudonym and nullifier
- * 2. Jubjub Pedersen commitment opening (masterSecret, blindingFactor)
- * 3. Non-membership of nullifier in the registry (Merkle proof)
+ * 1. A master secret that derives the public pseudonym and nullifier
+ * 2. The opening (masterSecret, blindingFactor) of a public Jubjub Pedersen commitment
  * 
  * Commitment Design (Jubjub Pedersen):
  * C = ms·G_J + r·H_J, where G_J and H_J are fixed Jubjub generators.
@@ -17,10 +16,14 @@ pragma circom 2.1.6;
  * The same commitment value is signed by the issuer in the BBS+ message array,
  * enabling a single equality check to prevent mix-and-match attacks.
  * 
- * Nullifier Design (Revocation-Ready):
- * The nullifier Nf = Poseidon(masterSecret, domainHash) is STATIC per domain.
- * This means the same user visiting the same domain always produces the same Nf,
- * enabling the verifier to revoke/ban specific nullifiers via the Indexed Merkle Tree.
+ * Revocation is NOT checked here (since 2026-12-23):
+ * The nullifier Nf = Poseidon(masterSecret, domainHash) is STATIC per domain and PUBLIC. The
+ * circuit's job is only to tie it to the certified secret; the VERIFIER looks it up in its
+ * domain's ban list (verifier-service auth-checks.ts). Until then the circuit also proved
+ * non-membership of Nf in an indexed Merkle tree (12,026 of 19,837 constraints), which hid
+ * nothing, because Nf was public anyway.
+ * A verifier MUST therefore (a) reject public signals >= q (Nf + q would verify as Nf and
+ * miss the ban list) and (b) refuse the login when the ban list cannot be consulted.
  * 
  * Replay Protection:
  * sessionNonce is a PUBLIC INPUT with a dummy constraint. It does NOT enter
@@ -28,34 +31,26 @@ pragma circom 2.1.6;
  * If an attacker replays an old proof, the verifier issues a new sessionNonce,
  * and the old proof fails the Groth16 verification equation.
  * 
- * Public Inputs (8 total):
+ * Public Inputs (7 total):
  * - pseudonym: P = Poseidon(masterSecret, sessionNonce, domainHash)
  * - nullifier: Nf = Poseidon(masterSecret, domainHash)
  * - commitmentX: x-coordinate of the Jubjub Pedersen commitment
  * - commitmentY: y-coordinate of the Jubjub Pedersen commitment
- * - registryRoot: Merkle root of nullifier registry
  * - challenge: Random challenge from verifier
  * - domainHash: Poseidon hash of the relying party's domain. PUBLIC so the verifier can
  *   pin it to its own domain. As a private input a banned holder could pick any other
- *   value, get a fresh nullifier and bypass revocation (G-11). It replaced the unused
- *   bbsFingerprint slot, so there are still 8 public inputs.
+ *   value, get a fresh nullifier and bypass revocation (G-11).
  * - sessionNonce: Fresh nonce from the wallet (replay protection)
  * 
  * Private Inputs:
  * - masterSecret: User's master secret
  * - blindingFactor: Blinding factor for commitment
- * - merkleSiblings[20]: Merkle proof siblings
- * - merklePathIndices[20]: Path direction indicators (0=left, 1=right)
- * - lowNullifier: The low nullifier for non-membership proof
- * - lowNullifierNextIdx: Next index in the indexed tree
  */
 
 // circomlib 2.0.5 ported to the BLS12-381 scalar field (vendor/circomlib-bls12381/README.md):
 // Jubjub's (a, d), 255-bit strict decomposition and alias check, BLS12-381 Poseidon constants.
 // Included by relative path, so stock (BN254) circomlib cannot be picked up instead.
 include "vendor/circomlib-bls12381/circuits/poseidon.circom";
-include "vendor/circomlib-bls12381/circuits/comparators.circom";
-include "vendor/circomlib-bls12381/circuits/mux1.circom";
 include "vendor/circomlib-bls12381/circuits/bitify.circom";
 include "vendor/circomlib-bls12381/circuits/babyjub.circom";
 include "vendor/circomlib-bls12381/circuits/escalarmulfix.circom";
@@ -87,113 +82,6 @@ template Poseidon3() {
     hasher.inputs[1] <== in[1];
     hasher.inputs[2] <== in[2];
     out <== hasher.out;
-}
-
-/**
- * Merkle tree inclusion/non-membership proof verifier
- * For indexed Merkle tree non-membership proof
- */
-template MerkleProof(levels) {
-    signal input leaf;
-    signal input siblings[levels];
-    signal input pathIndices[levels];
-    signal output root;
-    
-    component hashers[levels];
-    component muxes[levels];
-    
-    signal hashes[levels + 1];
-    hashes[0] <== leaf;
-    
-    for (var i = 0; i < levels; i++) {
-        // Ensure pathIndices are binary
-        pathIndices[i] * (1 - pathIndices[i]) === 0;
-        
-        hashers[i] = Poseidon2();
-        muxes[i] = MultiMux1(2);
-        
-        // Mux to select order based on path
-        muxes[i].c[0][0] <== hashes[i];
-        muxes[i].c[0][1] <== siblings[i];
-        muxes[i].c[1][0] <== siblings[i];
-        muxes[i].c[1][1] <== hashes[i];
-        muxes[i].s <== pathIndices[i];
-        
-        hashers[i].in[0] <== muxes[i].out[0];
-        hashers[i].in[1] <== muxes[i].out[1];
-        
-        hashes[i + 1] <== hashers[i].out;
-    }
-    
-    root <== hashes[levels];
-}
-
-/**
- * Non-membership proof for indexed Merkle tree
- * Proves that a nullifier is NOT in the tree by showing:
- * 1. lowNullifier < nullifier < lowNullifier.nextValue
- * 2. lowNullifier is a valid leaf in the tree
- */
-template NonMembershipProof(levels) {
-    signal input nullifier;
-    signal input lowNullifier;
-    signal input lowNullifierNextValue;
-    signal input lowNullifierNextIdx;
-    signal input siblings[levels];
-    signal input pathIndices[levels];
-    signal output root;
-    
-    // Range-check the registry-supplied bounds.
-    //
-    // LessThan(252) computes Num2Bits(253) of (in[0] + 2^252 - in[1]); that decomposition
-    // only succeeds when BOTH operands are < 2^252. `nullifier` is already constrained to
-    // 252 bits by HalpAuth (see the Num2Bits_strict mask there), but lowNullifier and
-    // lowNullifierNextValue are PRIVATE inputs. Without these checks a malicious prover
-    // could supply values >= 2^252 and make the comparisons below unsound.
-    //
-    // This also fixes the end-of-list branch: with an unbounded nullifier,
-    // lt2 = Num2Bits(253) of (nullifier + 2^252 - 0) overflows for large nullifiers, so
-    // the OR gate at `validRange` could never rescue it.
-    component lowBits = Num2Bits(252);
-    lowBits.in <== lowNullifier;
-
-    component nextBits = Num2Bits(252);
-    nextBits.in <== lowNullifierNextValue;
-
-    // Verify: lowNullifier < nullifier
-    component lt1 = LessThan(252);
-    lt1.in[0] <== lowNullifier;
-    lt1.in[1] <== nullifier;
-    lt1.out === 1;
-
-    // Verify: nullifier < lowNullifierNextValue (or nextValue == 0 meaning end of list)
-    component isZero = IsZero();
-    isZero.in <== lowNullifierNextValue;
-
-    component lt2 = LessThan(252);
-    lt2.in[0] <== nullifier;
-    lt2.in[1] <== lowNullifierNextValue;
-    
-    // Either nextValue is 0 (end of list) or nullifier < nextValue
-    signal validRange;
-    validRange <== isZero.out + lt2.out - isZero.out * lt2.out; // OR gate
-    validRange === 1;
-    
-    // Compute the leaf hash: H(lowNullifier, lowNullifierNextValue, lowNullifierNextIdx)
-    component leafHasher = Poseidon3();
-    leafHasher.in[0] <== lowNullifier;
-    leafHasher.in[1] <== lowNullifierNextValue;
-    leafHasher.in[2] <== lowNullifierNextIdx;
-    
-    // Verify Merkle inclusion of the low nullifier leaf
-    component merkleProof = MerkleProof(levels);
-    merkleProof.leaf <== leafHasher.out;
-    for (var i = 0; i < levels; i++) {
-        merkleProof.siblings[i] <== siblings[i];
-        merkleProof.pathIndices[i] <== pathIndices[i];
-    }
-    
-    root <== merkleProof.root;
 }
 
 /**
@@ -275,13 +163,12 @@ template JubjubPedersenCommitment(msBitWidth) {
 /**
  * Main HALP Authentication Circuit
  */
-template HalpAuth(merkleLevels, msBitWidth) {
-    // ========== PUBLIC INPUTS (8 total) ==========
+template HalpAuth(msBitWidth) {
+    // ========== PUBLIC INPUTS (7 total) ==========
     signal input pseudonym;          // P = Poseidon(ms, nonce, domain)
     signal input nullifier;          // Nf = Poseidon(ms, domain)  — STATIC per domain for revocation
     signal input commitmentX;        // Jubjub Pedersen commitment x-coordinate
     signal input commitmentY;        // Jubjub Pedersen commitment y-coordinate
-    signal input registryRoot;       // Expected Merkle root
     signal input challenge;          // Verifier's challenge (for binding)
     signal input domainHash;         // Poseidon(domain chunks) — PUBLIC: the verifier checks it against its own domain
     signal input sessionNonce;       // Fresh nonce — PUBLIC for replay protection (NOT in nullifier)
@@ -289,13 +176,6 @@ template HalpAuth(merkleLevels, msBitWidth) {
     // ========== PRIVATE INPUTS ==========
     signal input masterSecret;
     signal input blindingFactor;
-    
-    // Merkle non-membership proof inputs
-    signal input lowNullifier;
-    signal input lowNullifierNextValue;
-    signal input lowNullifierNextIdx;
-    signal input merkleSiblings[merkleLevels];
-    signal input merklePathIndices[merkleLevels];
     
     // ========== CONSTRAINTS ==========
     
@@ -307,37 +187,14 @@ template HalpAuth(merkleLevels, msBitWidth) {
     pseudonymHasher.in[2] <== domainHash;
     pseudonymHasher.out === pseudonym;
     
-    // 2. Verify nullifier derivation: Nf = Poseidon(masterSecret, domainHash) mod 2^252
-    //    Nullifier is STATIC per domain — same user + same domain = same Nf every time.
-    //    This allows the verifier to revoke/ban specific Nf values in the Indexed Merkle Tree.
-    //    sessionNonce is intentionally EXCLUDED from this hash.
-    //
-    //    The raw Poseidon output is uniform on [0, q) with q ~ 2^254.86, but the indexed-tree
-    //    ordering below relies on circomlib's LessThan(252), which is only sound for inputs
-    //    < 2^252 (circomlib asserts n <= 252, so a wider comparator is unavailable). Taking
-    //    the low 252 bits makes the comparator total: previously ~67% of honest users had a
-    //    nullifier the circuit could not represent, and witness generation aborted for them.
-    //    252 bits still gives 126-bit collision resistance.
+    // 2. Verify nullifier derivation: Nf = Poseidon(masterSecret, domainHash)
+    //    Nullifier is STATIC per domain — same user + same domain = same Nf every time, so the
+    //    verifier can ban it. sessionNonce is intentionally EXCLUDED from this hash.
+    //    (The former low-252-bit mask existed only for the tree's LessThan(252) ordering.)
     component nullifierHasher = Poseidon2();
     nullifierHasher.in[0] <== masterSecret;
     nullifierHasher.in[1] <== domainHash;
-
-    // Num2Bits_strict is the 255-bit decomposition WITH an AliasCheck (the BLS12-381 port of
-    // circomlib's 254-bit one, vendor/circomlib-bls12381/circuits/bitify.circom), so the bits
-    // are the unique representation of the field element rather than one of two aliases.
-    // About 45% of honest hashes are >= 2^254; the stock 254-bit template would reject them.
-    component nfBits = Num2Bits_strict();
-    nfBits.in <== nullifierHasher.out;
-
-    // Recompose the low 252 bits. A running power is used instead of (1 << i) because
-    // circom's shift operator is not defined over the full range needed here.
-    var nfAcc = 0;
-    var pow2 = 1;
-    for (var i = 0; i < 252; i++) {
-        nfAcc += nfBits.out[i] * pow2;
-        pow2 = pow2 + pow2;
-    }
-    nullifier === nfAcc;
+    nullifierHasher.out === nullifier;
     
     // 3. Verify the Jubjub Pedersen commitment opening: C = ms·G_J + r·H_J
     //    This proves the holder knows (ms, r) that produce the publicly declared commitment.
@@ -349,29 +206,16 @@ template HalpAuth(merkleLevels, msBitWidth) {
     commitmentVerifier.Cx <== commitmentX;
     commitmentVerifier.Cy <== commitmentY;
     
-    // 4. Verify non-membership in nullifier registry
-    //    Proves the user's static nullifier has NOT been revoked/banned
-    component nonMembership = NonMembershipProof(merkleLevels);
-    nonMembership.nullifier <== nullifier;
-    nonMembership.lowNullifier <== lowNullifier;
-    nonMembership.lowNullifierNextValue <== lowNullifierNextValue;
-    nonMembership.lowNullifierNextIdx <== lowNullifierNextIdx;
-    for (var i = 0; i < merkleLevels; i++) {
-        nonMembership.siblings[i] <== merkleSiblings[i];
-        nonMembership.pathIndices[i] <== merklePathIndices[i];
-    }
-    nonMembership.root === registryRoot;
-    
-    // 5. Challenge binding (ensures proof is fresh — server-issued challenge)
+    // 4. Challenge binding (ensures proof is fresh — server-issued challenge)
     signal challengeSquare;
     challengeSquare <== challenge * challenge; // Dummy constraint to bind challenge into proof
     
-    // 6. Domain binding. domainHash already feeds both Poseidon hashes above, so this square
+    // 5. Domain binding. domainHash already feeds both Poseidon hashes above, so this square
     //    is not needed for soundness; it keeps the same style as the other public inputs.
     signal domainHashSquare;
     domainHashSquare <== domainHash * domainHash;
     
-    // 7. Session nonce binding (replay protection)
+    // 6. Session nonce binding (replay protection)
     //    sessionNonce is a PUBLIC input. It does NOT enter the nullifier hash.
     //    By including it as a public input with a constraint, it is baked into
     //    the Groth16 proof. If an attacker intercepts the proof and replays it,
@@ -381,12 +225,11 @@ template HalpAuth(merkleLevels, msBitWidth) {
     sessionNonceSquare <== sessionNonce * sessionNonce; // Dummy constraint for replay protection
 }
 
-// Instantiate with 20 levels (supports ~1M nullifiers) and a 129-bit master secret.
+// Instantiate with a 129-bit master secret.
 //
 // 129 = FieldOperations.MS_BITS (128) + 1 bit of headroom. It must stay strictly below
 // log2(ell_J) ~= 251.86 or the commitment aliases mod ell_J — see the comment on
 // JubjubPedersenCommitment. Changing it invalidates the proving/verification keys.
 //
-// 8 public inputs: pseudonym, nullifier, commitmentX, commitmentY, registryRoot, challenge, domainHash, sessionNonce
-// (domainHash took the old bbsFingerprint slot — see G-11.)
-component main {public [pseudonym, nullifier, commitmentX, commitmentY, registryRoot, challenge, domainHash, sessionNonce]} = HalpAuth(20, 129);
+// 7 public inputs: pseudonym, nullifier, commitmentX, commitmentY, challenge, domainHash, sessionNonce
+component main {public [pseudonym, nullifier, commitmentX, commitmentY, challenge, domainHash, sessionNonce]} = HalpAuth(129);

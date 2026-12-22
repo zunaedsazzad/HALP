@@ -62,7 +62,6 @@ const s32 = (x: bigint) => unhex(x.toString(16).padStart(64, '0'));
 const CTX: ao.LoginContext = {
   challengeId: 'ch_nonce_test', purpose: 'login',
   challenge: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
-  registryRoot: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
 };
 function serializePublic(pkg: ao.AuthPackage): string {
   return JSON.stringify(ao.toWire(pkg, { kind: 'bounded', params: PARAMS }));
@@ -183,7 +182,7 @@ function proveAuthHooked(
     revealedScalars,
   };
   // c depends only on first-round commitments + public values, so a provisional package
-  // carrying just those gives the exact proveAuth transcript (HALP_AUTH_V2, with CTX).
+  // carrying just those gives the exact proveAuth transcript (HALP_AUTH_V3, with CTX).
   const [Aprime, Abar, d, C1, C2] = a.commitments;
   const provisional = { ...publicPart, legA: { Aprime, Abar, d, C1, C2 }, legC: { Pbls: st.Pbls, Cbj: st.Cbj, Tlink: st.Tlink, reps: st.reps } };
   const c = ao.fiatShamirChallenge(input.issuerPk, provisional as unknown as ao.AuthPackage, CTX, { kind: 'bounded', params: PARAMS });

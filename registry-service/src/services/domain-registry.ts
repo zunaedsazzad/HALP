@@ -1,30 +1,32 @@
 /**
- * The revocation registry: one indexed Merkle tree per domainHash, authenticated writes,
- * an append-only hash-chained audit log, and restart persistence (G-1b, G-4).
+ * The revocation registry: one ban list per domainHash, authenticated writes, an append-only
+ * hash-chained audit log, and restart persistence (G-1b, G-4).
  *
- * Before: ONE global tree that anyone could write to (POST /nullifiers/register had no auth),
- * in memory only, so (a) anyone who saw a nullifier — public in every login — could ban that
- * user, (b) a ban on one site applied wherever the same 252-bit value appeared, and (c) a
- * restart lifted every ban.
+ * Before G-1b: ONE global list that anyone could write to (POST /nullifiers/register had no
+ * auth), in memory only, so (a) anyone who saw a nullifier — public in every login — could ban
+ * that user, (b) a ban on one site applied wherever the same value appeared, and (c) a restart
+ * lifted every ban.
  *
  * Now:
- *   - trees are keyed by domainHash = PoseidonHash.domainHash(canonical domain); a verifier
- *     reads and proves against its OWN domain's root (registryRoot is already a public SNARK
- *     input, so no circuit change);
+ *   - lists are keyed by domainHash = PoseidonHash.domainHash(canonical domain); a verifier
+ *     asks about its OWN domain only;
  *   - writes must be signed by the Ed25519 key configured for that domain
  *     (REGISTRY_VERIFIERS = [{ "domain": "bank.example", "publicKey": "<base64 32 bytes>" }]);
  *     unknown domain → 403, bad/old/replayed signature → 401 (wallet-sdk registry-auth);
- *   - every accepted write is appended (fsync) to a ChainedLog: {domainHash, nullifier, root
- *     after insert, the signed request, keyId}; at boot the log is verified and replayed and
- *     every recorded root is recomputed — any mismatch refuses to start.
+ *   - every accepted write is appended (fsync) to a ChainedLog: {domainHash, nullifier, the
+ *     signed request, keyId}; at boot the chain is verified and replayed, and a broken chain or
+ *     a malformed record refuses to start.
+ *
+ * Until 2026-12-23 each domain's list was an indexed Merkle tree and the login circuit proved
+ * non-membership against its root. Nf is public in every login, so the verifier now just looks
+ * it up (POST /nullifiers/check).
  */
 import { createHash, KeyObject } from 'crypto';
 import {
   AppendLog, Chained, ChainedLog, MemoryLog, StorageError,
-  PoseidonHash, canonicalizeDomain,
+  PoseidonHash, canonicalizeDomain, canonicalNullifier,
   registryPublicKey, verifyRegistryWrite, RegistryAuthError, REGISTRY_WRITE_WINDOW_MS,
 } from 'wallet-sdk';
-import { IndexedMerkleTree, canonicalNullifier, MerkleProof } from './indexed-merkle-tree';
 
 export interface VerifierKeyConfig {
   domain: string;
@@ -37,7 +39,6 @@ export interface RegistryEntry {
   domain: string;
   domainHash: string;
   nullifier: string;
-  root: string;
   keyId: string;
   ts: number;
   nonce: string;
@@ -88,10 +89,9 @@ export function parseVerifierConfig(raw: string | undefined): VerifierKeyConfig[
   });
 }
 
-let emptyRoot: string | undefined;
-
 export class DomainRegistry {
-  private readonly trees = new Map<string, IndexedMerkleTree>();
+  /** domainHash → banned nullifiers (canonical 64-hex) */
+  private readonly bans = new Map<string, Set<string>>();
   private readonly keys = new Map<string, { key: KeyObject; domain: string; keyId: string }>();
   private readonly recentNonces = new Map<string, number>();
   private readonly log: ChainedLog<RegistryEntry>;
@@ -102,36 +102,33 @@ export class DomainRegistry {
   }
 
   /**
-   * Load keys, verify and replay the audit log, rebuild every domain's tree and check each
-   * recorded root. Throws (refuse to start) on a broken chain or a root mismatch.
+   * Load keys, verify and replay the audit log. Throws (refuse to start) on a broken chain, a
+   * malformed record, or a log written by the tree design.
    */
   static async open(opts: { log?: AppendLog<Chained<RegistryEntry>>; verifiers: VerifierKeyConfig[] }): Promise<DomainRegistry> {
     const reg = new DomainRegistry(opts.log ?? new MemoryLog<Chained<RegistryEntry>>());
-    const probe = new IndexedMerkleTree(20);
-    await quiet(() => probe.initialize());
-    emptyRoot = probe.getRoot();
     for (const v of opts.verifiers) {
       const dh = await domainHashHex(v.domain);
       if (reg.keys.has(dh)) throw new Error(`REGISTRY_VERIFIERS lists ${v.domain} twice`);
       const keyId = createHash('sha256').update(Buffer.from(v.publicKey, 'base64')).digest('hex').slice(0, 16);
       reg.keys.set(dh, { key: registryPublicKey(v.publicKey), domain: v.domain, keyId });
     }
-    const entries = reg.log.load();
-    for (const e of entries) {
-      const t = await reg.tree(e.domainHash, true);
-      await quiet(() => t.addLeaf(e.nullifier));
-      if (t.getRoot() !== e.root) {
-        // A log written before the 2026-12 port hashed with BN254 Poseidon, and one written before
-        // G-14 (2026-12-23) hashed empty slots as Poseidon3(0,0,0): every record fails here. The
-        // first kind cannot be recomputed on BLS12-381 without the holders' secrets
-        // (docs/leg-b-curve-migration.md §4.3), so neither is replayed silently.
+    for (const e of reg.log.load()) {
+      // A record with a `root` was written by the tree design. Its nullifiers are the old 252-bit
+      // values, which the current circuit never produces: replaying it would lift every ban
+      // without a word.
+      if ('root' in e) {
         throw new StorageError(
-          `${reg.log.location}: record ${e.seq} says root ${e.root.slice(0, 12)}… but the replay gives ${t.getRoot().slice(0, 12)}…` +
-            (e.seq <= 1
-              ? ' (a log from before the BLS12-381 port or before the G-14 empty-node change cannot be replayed; move it aside and start a fresh registry)'
-              : ''),
+          `${reg.log.location}: record ${e.seq} was written before 2026-12-23 (ban tree). Its bans cannot ` +
+            'apply to current nullifiers; move the log aside, start a fresh registry and ban again.',
         );
       }
+      let canonical: string | undefined;
+      try { canonical = canonicalNullifier(e.nullifier); } catch { /* reported below */ }
+      if (canonical === undefined || canonical !== e.nullifier) {
+        throw new StorageError(`${reg.log.location}: record ${e.seq} holds a nullifier that is not canonical`);
+      }
+      reg.add(e.domainHash, canonical);
     }
     return reg;
   }
@@ -140,35 +137,16 @@ export class DomainRegistry {
     return this.log.location;
   }
 
-  private async tree(dh: string, create: boolean): Promise<IndexedMerkleTree> {
-    let t = this.trees.get(dh);
-    if (!t) {
-      t = new IndexedMerkleTree(20);
-      await quiet(() => t!.initialize());
-      if (create) this.trees.set(dh, t);
-    }
-    return t;
-  }
-
-  /** The current root of a domain's tree (the empty-tree root for a domain with no bans). */
-  root(domainHash: string): string {
-    const dh = parseDomainHash(domainHash);
-    return this.trees.get(dh)?.getRoot() ?? emptyRoot!;
-  }
-
+  /** True iff the value is banned in this domain, however it is spelled. Throws on a non-nullifier. */
   has(domainHash: string, nullifier: string): boolean {
     const dh = parseDomainHash(domainHash);
-    return this.trees.get(dh)?.hasNullifier(nullifier) ?? false;
+    return this.bans.get(dh)?.has(canonicalNullifier(nullifier)) ?? false;
   }
 
-  async nonMembershipProof(domainHash: string, nullifier: string): Promise<MerkleProof> {
-    const t = await this.tree(parseDomainHash(domainHash), false);
-    return quiet(() => t.getNonMembershipProof(nullifier));
-  }
-
-  async membershipProof(domainHash: string, nullifier: string): Promise<MerkleProof | null> {
-    const t = this.trees.get(parseDomainHash(domainHash));
-    return t ? quiet(() => t.getMembershipProof(nullifier)) : null;
+  private add(dh: string, nullifier: string): void {
+    let set = this.bans.get(dh);
+    if (!set) this.bans.set(dh, (set = new Set()));
+    set.add(nullifier);
   }
 
   /**
@@ -194,29 +172,19 @@ export class DomainRegistry {
     if (this.recentNonces.has(nonceKey)) throw new RegistryAuthError('replayed request (nonce already used)');
     this.recentNonces.set(nonceKey, now);
     const nullifier = canonicalNullifier(w.nullifier);
-    const t = await this.tree(dh, true);
-    if (t.hasNullifier(nullifier)) throw new RegistryConflictError();
-    await quiet(() => t.addLeaf(nullifier));
-    return this.log.append({
-      at: now, domain: k.domain, domainHash: dh, nullifier, root: t.getRoot(), keyId: k.keyId,
+    if (this.bans.get(dh)?.has(nullifier)) throw new RegistryConflictError();
+    const entry = this.log.append({
+      at: now, domain: k.domain, domainHash: dh, nullifier, keyId: k.keyId,
       ts: w.ts, nonce: w.nonce, reason: w.reason, signature: w.signature,
     });
+    this.add(dh, nullifier); // only once it is on disk
+    return entry;
   }
 
   stats(): { domains: number; nullifiers: number; registeredVerifiers: string[] } {
     let n = 0;
-    for (const t of this.trees.values()) n += t.getStats().leafCount - 1;
-    return { domains: this.trees.size, nullifiers: n, registeredVerifiers: [...this.keys.values()].map((k) => k.domain) };
-  }
-}
-
-async function quiet<T>(fn: () => Promise<T> | T): Promise<T> {
-  const l = console.log;
-  console.log = () => {};
-  try {
-    return await fn();
-  } finally {
-    console.log = l;
+    for (const set of this.bans.values()) n += set.size;
+    return { domains: this.bans.size, nullifiers: n, registeredVerifiers: [...this.keys.values()].map((k) => k.domain) };
   }
 }
 

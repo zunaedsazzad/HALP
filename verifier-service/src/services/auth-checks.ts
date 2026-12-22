@@ -1,12 +1,11 @@
 /**
  * Login checks for the Stack N verifier: verifyLoginRequest() runs §10 steps 2–6 and is shared
  * by the self-revoke route (G-2) and Stage 6's /proof/verify/hybrid.
- * The nonce guard and the registry check were kept from the removed Stack L hybrid-verifier
- * (git tag `stack-l-final`).
+ * The nonce guard was kept from the removed Stack L hybrid-verifier (git tag `stack-l-final`).
  */
 
 import * as snarkjs from 'snarkjs';
-import { AuthOrchestrator, BbsNoble, PoseidonHash, AppendLog, MemoryLog } from 'wallet-sdk';
+import { AuthOrchestrator, BbsNoble, PoseidonHash, AppendLog, MemoryLog, canonicalNullifier } from 'wallet-sdk';
 import { storeLog } from './stores';
 import { verifierDomain } from './verifier-domain';
 import type { ChallengeManager } from './challenge-manager';
@@ -14,8 +13,8 @@ import type { ChallengeManager } from './challenge-manager';
 const REGISTRY_SERVICE_URL = process.env.REGISTRY_SERVICE_URL || 'http://localhost:3003';
 
 /**
- * Public-signal order of circuits/halp-auth.circom (HalpAuth(20,129)), from the SDK (single
- * source of truth). Index 6 is the PUBLIC domainHash since G-11 (it was bbsFingerprint).
+ * Public-signal order of circuits/halp-auth.circom (HalpAuth(129)), from the SDK (single
+ * source of truth).
  */
 export const PUBLIC_SIGNAL_ORDER = AuthOrchestrator.PUBLIC_SIGNAL_ORDER;
 
@@ -62,29 +61,35 @@ export class NonceReplayGuard {
 }
 
 
+/** How long the verifier waits for the registry before refusing the login. */
+export const REGISTRY_TIMEOUT_MS = 2000;
+
+export type BanCheckResult = { banned: boolean; error?: undefined } | { banned?: undefined; error: string };
+
 /**
- * Check nullifier revocation and the claimed registry root against ONE snapshot of THIS
- * domain's tree (G-1b: /nullifiers/check returns `currentRoot` with `used`), so there is no
- * TOCTOU gap between the two. Fails closed if the registry is unreachable.
+ * Is `nullifier` in THIS domain's ban list? This lookup is the only revocation check there is:
+ * the circuit does not prove non-membership (2026-12-23). So it fails closed: unreachable,
+ * slow, non-200, not JSON, or an answer whose `used` is not a boolean → `error`, and the login
+ * is refused. An absent field must never read as "not banned".
  */
-export async function atomicNullifierAndRootCheck(
+export async function registryBanCheck(
   nullifier: string,
-  claimedRoot: string,
   domainHashHex: string,
   registryUrl: string = REGISTRY_SERVICE_URL,
-): Promise<{ nullifierFresh: boolean; rootValid: boolean; error?: string }> {
+): Promise<BanCheckResult> {
   try {
     const response = await fetch(`${registryUrl}/nullifiers/check`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ nullifier, domainHash: domainHashHex }),
-      signal: AbortSignal.timeout(2000),
+      signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error(`Registry returned ${response.status}`);
     const data: any = await response.json();
-    return { nullifierFresh: !data.used, rootValid: data.currentRoot === claimedRoot };
-  } catch {
-    return { nullifierFresh: false, rootValid: false, error: 'Registry service unavailable' };
+    if (typeof data?.used !== 'boolean') throw new Error('Registry answer has no boolean "used"');
+    return { banned: data.used };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'Registry service unavailable' };
   }
 }
 
@@ -120,8 +125,8 @@ export interface VerifyRequestDeps {
   /** canonical VERIFIER_DOMAIN */
   domain: string;
   purpose: AuthOrchestrator.AuthPurpose;
-  /** step 6; defaults to the registry service (this domain's tree) */
-  registryCheck?: (nullifierHex: string, rootHex: string, domainHashHex: string) => Promise<{ nullifierFresh: boolean; rootValid: boolean; error?: string }>;
+  /** step 6; defaults to the registry service (this domain's ban list) */
+  banCheck?: (nullifierHex: string, domainHashHex: string) => Promise<BanCheckResult>;
 }
 
 export type VerifyRequestResult =
@@ -137,7 +142,7 @@ const hex64 = (dec: string) => BigInt(dec).toString(16).padStart(64, '0');
  *   4. verifyLogin with the verifier's OWN challenge record, Poseidon(VERIFIER_DOMAIN), and each
  *      PINNED issuer key (G-5, G-11, G-12)
  *   5. groth16.verify
- *   6. registry: nullifier not revoked, root current
+ *   6. ban list: the nullifier is not revoked in this domain (fails closed)
  * Returns the nullifier from the VERIFIED public signals (never a client-supplied value).
  */
 export async function verifyLoginRequest(body: unknown, deps: VerifyRequestDeps): Promise<VerifyRequestResult> {
@@ -164,7 +169,6 @@ export async function verifyLoginRequest(body: unknown, deps: VerifyRequestDeps)
   const expected = {
     challengeId: record.challengeId,
     challenge: record.challenge,
-    registryRoot: record.registryRoot,
     purpose: deps.purpose,
     domainHash: await PoseidonHash.domainHashAsync(deps.domain),
   };
@@ -186,13 +190,17 @@ export async function verifyLoginRequest(body: unknown, deps: VerifyRequestDeps)
   if (!snarkOk) return fail(401, 'groth16');
 
   const ps = req.publicSignals as string[];
-  const nullifier = hex64(ps[PUBLIC_SIGNAL_ORDER.indexOf('nullifier')]);
-  const root = hex64(ps[PUBLIC_SIGNAL_ORDER.indexOf('registryRoot')]);
+  // The one spelling the ban list is keyed by. verifyLogin and snarkjs both refused signals >= q.
+  let nullifier: string;
+  try {
+    nullifier = canonicalNullifier(hex64(ps[PUBLIC_SIGNAL_ORDER.indexOf('nullifier')]));
+  } catch {
+    return fail(401, 'nullifier');
+  }
   const dhHex = expected.domainHash.toString(16).padStart(64, '0');
-  const reg = await (deps.registryCheck ?? atomicNullifierAndRootCheck)(nullifier, root, dhHex);
-  if (reg.error) return fail(503, 'registry');
-  if (!reg.rootValid) return fail(401, 'stale-root');
-  if (!reg.nullifierFresh) return fail(403, 'revoked');
+  const ban = await (deps.banCheck ?? registryBanCheck)(nullifier, dhHex);
+  if (ban.error !== undefined) return fail(503, 'registry');
+  if (ban.banned !== false) return fail(403, 'revoked');
 
   return { ok: true, nullifier, pseudonym: pkg.pseudonym, sessionNonce: pkg.sessionNonce };
 }

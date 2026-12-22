@@ -1145,3 +1145,165 @@ Full suite on 2026-12-23 after both fixes: `npm run build`, `tsc -p tsconfig.tes
 `test/*.test.ts` and every `test/*.test.mjs`, then `tsc --noEmit` in the four services. **34 files, 369 checks,
 none failed; the four services type-check.** `e2e-halp.mjs` `RUNS=5`: 18 / 18 rejection cases. Against §13.5
 (359 checks in 32 files): the two new files add 6 + 4 checks; no other file changed its count.
+
+---
+
+## 15. Crossover benchmark against CFRG per-verifier pseudonyms (Phase 4, 2026-12-23)
+
+`wallet-sdk/bench-nym.mjs` (plot: `plot-nym.py`). Files: `scratch/bench-nym-2026-12-23/` (`RESULTS.md`,
+`bench-nym.json`, `bench-nym.csv`, `bench-nym.png`, per-step logs). Same machine as §9.1, powersave governor,
+medians of 15 logins. Not committed; no paper file was touched.
+
+### 15.1 What is compared
+
+- **CFRG "repo"**: `src/bbs-pseudonym.ts` (draft -05) as it is, one scalar multiplication at a time.
+- **CFRG "msm"**: the same code with its two multi-exponentiation functions replaced by noble's Pippenger in
+  a temporary copy of `dist/`. Variable time, so it flatters CFRG. Byte-identical to "repo" for the same
+  randomness (checked at N = 10 and 200 before timing).
+- **HALP**: `e2e-halp.mjs`, pinned to one core with single-threaded snarkjs (`bench-single-thread.mjs`), and
+  on all 12 logical CPUs (snarkjs' default).
+- Both sign the same 9 attributes and reveal one.
+
+### 15.2 Results (one core unless said)
+
+| N | CFRG msm prove / verify | CFRG repo prove / verify | CFRG login |
+|---|---|---|---|
+| 1 | 55 / 50 ms | 102 / 61 ms | 648 B |
+| 10 | 61 / 53 ms | 153 / 78 ms | 936 B |
+| 100 | 123 / 85 ms | 677 / 263 ms | 3,816 B |
+| 200 | 182 / 114 ms | 1,316 / 476 ms | 7,016 B |
+| 1000 | 556 / 300 ms | 5,824 / 2,041 ms | 32,616 B |
+| **HALP, one core** | **4,703 / 111 ms** | | **3,922 B** (2,672 B in binary) |
+| HALP, 12 threads | 1,082 / 107 ms | | |
+
+- **Proving: CFRG msm is faster than HALP at every measured N**, including against HALP on 12 threads. CFRG
+  repo is faster than HALP on one core up to N ≈ 800.
+- **Verifying:** HALP is faster from N ≈ 190 (msm) or N ≈ 22 (repo).
+- **Login size:** HALP is smaller from N ≈ 103 (≈ 63 with a binary Groth16 proof). Not library-bound.
+- **Issuance** (one-time): HALP 122 ms; CFRG msm 72 ms (N = 1) to 1.1 s (N = 1000).
+- HALP's one-core prover is 4.5 s of Groth16 out of 4.7 s.
+
+### 15.3 What this changes
+
+- "About 1 s" holds only with 12 threads. The result files and the paper-table generator said
+  "single-threaded JavaScript" for the whole run; both now record the snarkjs thread count. The committed
+  `paper/halp-eval-tables.tex` still says it.
+- **"No limit on the number of sites" is not a strong argument by itself.** CFRG with N = 1000 proves in
+  0.56 s, verifies in 0.30 s and sends 33 KB, and its quantum privacy is stronger in kind up to N. What HALP
+  keeps: no N to choose at issuance (going past N silently breaks CFRG), and a smaller, faster-to-verify login
+  at large N.
+- Library caveat: both sides are JavaScript/WebAssembly. Native libraries were not measured.
+
+### 15.4 Two repository defects found on the way
+
+- snarkjs loads its own older ffjavascript, which clears the cached curve engine on load, so a single-threaded
+  engine has to be built with that copy (`bench-single-thread.mjs`).
+- `circuits/build/verification_key.sha256` and `setup-provenance.json` were never added to git
+  (`.gitignore` has `build/`, the other files there were force-added). After the merge the working checkout
+  held the stale BN254 pin, so `e2e-halp.mjs` refused to prove. The local copies were refreshed from
+  `wallet-sdk/circuits/`; the repository itself still needs the two files added. A fresh clone of `3f5a8db`
+  otherwise fails `export-keys-verify`, `groth16-bls12381`, `vk-pin` and the e2e (all other tests pass; with
+  the two files the e2e passes its 18 rejection cases).
+- *Later on 2026-12-23:* those two files were added to git with ban model A (§17).
+- A third file is missing from git: `circuits/build/pot_bls12381_dev-only.ptau` (56 MB), which
+  `export-keys-verify` and `export-keys.js` need to verify the committed dev key. It existed only in the port's
+  worktree; a copy was put in the main checkout on 2026-12-23. Regenerating it would not match the committed
+  zkey.
+
+
+---
+
+## 16. Smaller circuits: how fast could HALP prove? (2026-12-23)
+
+`scratch/cp-snark-2026-12-23/run.mjs` (results: `RESULTS.md`, `results.json`). Throwaway dev keys on
+`pot_bls12381_dev-only.ptau`; no repository code changed. Medians of 15 runs.
+
+| Design | Constraints | Prove, 1 core | Prove, 12 threads | Verify | Login (binary) |
+|---|---|---|---|---|---|
+| Today | 19,837 | 4.70 s (4.40 s summed from parts) | 1.08 s | 111 ms | 2,672 B |
+| Option A: no in-circuit tree | 7,288 | 1.79 s | 499 ms | 112 ms | 2,640 B |
+| Option A + commit-and-prove | 1,125 | 574 ms | 225 ms | 86 ms | 1,136 B |
+
+- **The last row is not an implementation.** It is the sum of measured parts: Leg A, a two-point Pedersen
+  commitment with its sigma proof, and witness + Groth16 + self-check of a circuit with only the two Poseidon
+  hashes. A commit-and-prove system (e.g. LegoGroth16) is another library with its own speed.
+- **Even that does not prove faster than CFRG** (MSM variant: 556 ms at N = 1000, 182 ms at N = 200, one
+  core). At N = 1000 the two are equal within noise.
+- It does win clearly on size (1,136 B constant; CFRG passes it at N ≈ 14) and verification (N ≳ 101).
+- **Design consequences, not worked through:** Leg C and Jubjub disappear (the cross-group binding with them);
+  `ms` is no longer limited to 128 bits, so it could be a full scalar and the per-target Grover cost of
+  `pq-claim.md` §1 would go from about 2^64 to about 2^127. Both the soundness and the privacy argument would
+  have to be written for the new construction.
+
+## 17. The ban check moved out of the circuit (ban model A, 2026-12-23)
+
+The circuit proved that `Nf` was not in a per-domain indexed Merkle tree. `Nf` was public in the same login,
+so the proof hid nothing the verifier did not already see. It is gone: the verifier looks `Nf` up.
+
+### 17.1 What changed
+
+| | Before | Now |
+|---|---|---|
+| Circuit | `HalpAuth(20,129)`, 19,837 constraints, 8 public / 45 private inputs | `HalpAuth(129)`, **7,288** constraints, 7 public / 2 private inputs |
+| `Nf` | low 252 bits of `Poseidon(ms, domainHash)` | `Poseidon(ms, domainHash)` |
+| Challenge, transcript, public signals | carry `registryRoot`; `HALP_AUTH_V2` | no root; `HALP_AUTH_V3`; circuit id `halp-auth-v2` |
+| Registry | indexed Merkle tree per domain, roots in the audit log | set per domain; same signed writes and hash-chained log |
+| Wallet | needs a non-membership witness from the registry | makes no registry request |
+| Verifier, step 6 | `Nf` not used **and** root current | `Nf` not in this domain's list |
+| Dev key (`VK_SHA256`) | `68512d2fbc7f…` | `9deeab841a67…` (same dev-only ptau, single contributor) |
+
+Removed: `registry-service/src/services/indexed-merkle-tree.ts`, `routes/merkle-proof.ts`,
+`test/registry-empty-slot.test.mjs` (G-14 cannot occur without a tree) and
+`test/registry-root-failclosed.test.mjs`. G-8 and R-1 no longer apply in their old form.
+
+### 17.2 What now rests on the verifier
+
+The SNARK no longer enforces revocation. A banned holder **can** build a valid proof. Three rules in
+`auth-checks.ts` / `auth-orchestrator.ts` replace the constraint, all covered by `test/ban-check.test.mjs`:
+
+1. **Fail closed.** Unreachable, slow (2 s), non-200, non-JSON, or an answer whose `used` is not a boolean →
+   503, no login. Without the type check, `{}` would have read as "not banned".
+2. **One spelling.** Public signals and package field elements must be < q. `Nf + q` is the same field element
+   but is not in the list; it is refused by the parser, `verifyLogin`, snarkjs and `canonicalNullifier`.
+3. **The value comes from the verified public signals**, not from anything the client says separately.
+
+Behaviour that differs:
+
+- A banned holder now reaches the verifier and gets `403 revoked` (before: the wallet could not prove).
+- A ban applies to challenges already issued, and no longer makes other holders' challenges stale.
+- A challenge can be issued while the registry is down; the login is then refused at verification.
+- **Nothing carries over.** Nullifiers changed (no mask) and keys changed. A registry audit log written by the
+  tree design is refused at start, so that old bans are not lost silently.
+
+### 17.3 Tests and checks
+
+All 16 TypeScript test files and 17 `.mjs` scripts pass; e2e passes its 18 checks (the registry-root
+rejection case is replaced by `nullifierPlusQRejected`); the four services typecheck. Registry and verifier
+were also run as separate processes: a self-revoke over HTTP banned the holder, the next one got
+`403 revoked`, a stopped registry gave `503`, the ban survived a restart, and an old-format log stopped the
+registry from starting.
+
+### 17.4 Measured
+
+`wallet-sdk/bench-nym.mjs`, results in `scratch/bench-nym-option-a-2026-12-23/` (i5-1235U, medians of 15
+logins, load 1.6 → 2.9). "Before" is the tree design, `scratch/bench-nym-2026-12-23/` (§15), same machine and day.
+
+| | Before | Now |
+|---|---|---|
+| Prove, one core | 4,703 ms | **1,814 ms** |
+| Prove, 12 snarkjs threads | 1,082 ms | **535 ms** |
+| Groth16 prove alone, one core / 12 threads | 4,499 / 897 ms | 1,620 / 350 ms |
+| Verify, one core | 111 ms | 116 ms (unchanged within noise) |
+| Login, binary / as serialised | 2,672 / 3,922 B | 2,640 / 3,841 B |
+| Proving key (wallet downloads it) | 14.2 MB | 5.2 MB |
+
+- The figures match the estimate of §16 (1.79 s, 499 ms).
+- **Against CFRG per-verifier pseudonyms the conclusion of §15 stands.** The MSM variant still proves faster at
+  every N up to 1000 (552 ms at N = 1000, one core, against HALP's 1.81 s). HALP wins on login size from
+  N ≈ 63 (binary) or 101 (as serialised) and on verification from N ≈ 208. Against the unmodified repo CFRG,
+  HALP now also proves faster from N ≈ 301.
+- The verify column does not include the ban lookup: an HTTP round trip from the verifier to the registry,
+  which the tree design needed too.
+- The paper tables and `eval_figures/` were not regenerated. `gen-paper-tables.mjs` had one sentence computed as
+  `21918 − constraints`; it would now have claimed the range check saved 14,630 constraints, so it is fixed to
+  the figure it meant (2,039).

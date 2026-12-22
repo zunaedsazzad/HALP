@@ -1,0 +1,32 @@
+{
+  "devOnly": true,
+  "warning": "Single-party Groth16 setup: whoever ran it could forge proofs. Development, tests and benchmarks only. The R-3 multi-party ceremony (docs/defect-remediation-plan.md §5) replaces these keys.",
+  "created": "2026-12-22T22:05:02.074Z",
+  "tool": "circuits/scripts/trusted-setup.js, snarkjs 0.7.6",
+  "curve": "bls12381",
+  "r1cs": {
+    "file": "halp-auth.r1cs",
+    "sha256": "c2b0af3840329f3e935ac0205ad0092f4997b3d83335e46fee1198d2acf71a5b",
+    "constraints": 7288
+  },
+  "phase1": {
+    "file": "pot_bls12381_dev-only.ptau",
+    "sha256": "158d8593f0706fd810a5e76ed529b94867c5a4e5c461983000ff3462c8c0c7bf",
+    "generatedHere": false,
+    "power": "unknown (existing file)",
+    "contributions": "see the ptau transcript (snarkjs powersoftau verify)"
+  },
+  "phase2": {
+    "contributions": [
+      "HALP DEV-ONLY phase-2 contribution (single party, not a ceremony)"
+    ]
+  },
+  "zkey": {
+    "file": "halp-auth_final.zkey",
+    "sha256": "d9769e1650984e5a8203f97a8aed3ed1b4fd5547fe88f6b84dab802e75692c9a"
+  },
+  "verificationKey": {
+    "file": "verification_key.json",
+    "sha256OfFile": "81b6118ae4367241e327b75b076301ba46ce4f9f254ac353d9d926d1d2d3d613"
+  }
+}

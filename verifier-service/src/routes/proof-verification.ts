@@ -15,7 +15,7 @@ import { checkClientDomain } from '../services/verifier-domain';
  *          purpose: 'login' })                                   (services/auth-checks.ts; G-5, G-11, G-12)
  *        — consumes the challenge FIRST, checks its domain, parses the package strictly, nonce single-use,
  *          verifyLogin against the PINNED issuer keys and the verifier's own challenge record,
- *          groth16.verify, registry (nullifier from the verified signals not revoked, root current)
+ *          groth16.verify, ban list (nullifier from the verified signals not revoked)
  *      On failure feed ids.recordFailedProof / recordReplayAttempt (see routes/revocation.ts self-revoke).
  *   7. sessionTracker.recordSession + jwtManager.sign({ sub: pseudonym }) → session token     (Stage 6)
  * Until then the route answers 501 without consuming the challenge.

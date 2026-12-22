@@ -89,17 +89,13 @@ function forge(params) {
 
 /** A circuit witness built from the attacker's opening (msBj, rho) of the forged C_bj. */
 function witness(ms, r, C, D) {
-  let root = PoseidonHash.hash3(0n, 0n, 0n);
-  for (let i = 0; i < 20; i++) root = PoseidonHash.hash2(root, 0n);
   const nonce = 42n;
   return {
     pseudonym: PoseidonHash.hash3(ms, nonce, D).toString(),
     nullifier: PoseidonHash.deriveNullifier(ms, D).toString(),
     commitmentX: C.x.toString(), commitmentY: C.y.toString(),
-    registryRoot: root.toString(), challenge: '7', domainHash: D.toString(), sessionNonce: nonce.toString(),
+    challenge: '7', domainHash: D.toString(), sessionNonce: nonce.toString(),
     masterSecret: ms.toString(), blindingFactor: r.toString(),
-    lowNullifier: '0', lowNullifierNextValue: '0', lowNullifierNextIdx: '0',
-    merkleSiblings: Array(20).fill('0'), merklePathIndices: Array(20).fill(0),
   };
 }
 

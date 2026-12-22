@@ -1,9 +1,9 @@
 /**
- * Registry regression: G-1a (keys by value), G-1b (per-domain trees, signed writes, audit log)
+ * Registry regression: G-1a (keys by value), G-1b (per-domain ban lists, signed writes, audit log)
  * and G-4 (restart keeps every ban; a tampered log refuses to start).
  *
  * Before the fixes (Phase 1 PoC): anyone could POST /nullifiers/register any nullifier, with no
- * authentication, into ONE global tree; spellings of one value became separate leaves; and a
+ * authentication, into ONE global list; spellings of one value became separate entries; and a
  * restart lifted every ban.
  *
  * Drives the real registry routes (Fastify inject) over the real DomainRegistry, with real
@@ -23,7 +23,7 @@ const regRequire = createRequire(resolve(ROOT, 'registry-service/package.json'))
 regRequire('ts-node').register({ transpileOnly: true, compilerOptions: { module: 'commonjs' } });
 const sdk = regRequire('wallet-sdk');
 const { DomainRegistry, setRegistry, domainHashHex, parseVerifierConfig } = regRequire(resolve(ROOT, 'registry-service/src/services/domain-registry.ts'));
-const { canonicalNullifier, InvalidNullifierError, NULLIFIER_BOUND } = regRequire(resolve(ROOT, 'registry-service/src/services/indexed-merkle-tree.ts'));
+const { canonicalNullifier, InvalidNullifierError, NULLIFIER_BOUND } = sdk;
 const Fastify = regRequire('fastify');
 
 let passed = 0;
@@ -44,8 +44,7 @@ async function boot() {
   setRegistry(reg);
   const app = Fastify({ logger: false });
   app.register(regRequire(resolve(ROOT, 'registry-service/src/routes/nullifier-check.ts')).default, { prefix: '/nullifiers' });
-  app.register(regRequire(resolve(ROOT, 'registry-service/src/routes/merkle-proof.ts')).default, { prefix: '/merkle' });
-  return { reg, app, post: (url, payload) => quiet(() => app.inject({ method: 'POST', url, payload })), get: (url) => quiet(() => app.inject({ method: 'GET', url })) };
+  return { reg, app, post: (url, payload) => quiet(() => app.inject({ method: 'POST', url, payload })) };
 }
 const write = (key, dh, nf, now) => sdk.signRegistryWrite(key, { domainHash: dh, nullifier: nf, reason: 'test' }, now);
 const hex = (x) => x.toString(16).padStart(64, '0');
@@ -53,8 +52,9 @@ const hex = (x) => x.toString(16).padStart(64, '0');
 console.log('\n=== G-1a: one key per value ===');
 const v = 0x0abcdefn * (1n << 200n) + 12345n;
 for (const s of [hex(v), hex(v).toUpperCase(), '0x' + hex(v), v.toString(16)]) assert.equal(canonicalNullifier(s), hex(v));
+assert.equal(canonicalNullifier(hex(NULLIFIER_BOUND - 1n)), hex(NULLIFIER_BOUND - 1n));
 for (const bad of ['', '0', 'xyz', '1'.repeat(65), NULLIFIER_BOUND.toString(16), 12345]) assert.throws(() => canonicalNullifier(bad), InvalidNullifierError);
-ok('every spelling of a value maps to one 64-hex key; 0, ≥ 2^252 and non-hex are refused');
+ok('every spelling of a value maps to one 64-hex key; 0, ≥ q and non-hex are refused');
 
 console.log('\n=== G-1b: authenticated, per-domain writes ===');
 let R = await boot();
@@ -86,31 +86,26 @@ ok('the domain owner bans → 200; replay → 401; second ban of the same value 
 
 assert.equal(R.reg.has(DH_BANK, NF), true);
 assert.equal(R.reg.has(DH_SHOP, NF), false, 'a ban on bank.example does not touch shop.example');
-const rb = (await R.get(`/merkle/root?domainHash=${DH_BANK}`)).json().root, rs = (await R.get(`/merkle/root?domainHash=${DH_SHOP}`)).json().root;
-assert.notEqual(rb, rs);
-assert.equal((await R.get('/merkle/root')).statusCode, 400, 'domainHash is required');
 const chk = (nf, dh) => R.post('/nullifiers/check', { nullifier: nf, domainHash: dh });
-assert.equal((await chk(v.toString(16), DH_BANK)).json().used, true);
-assert.equal((await chk(NF, DH_SHOP)).json().used, false);
+assert.deepEqual((await chk(v.toString(16), DH_BANK)).json(), { used: true });
+assert.deepEqual((await chk(NF, DH_SHOP)).json(), { used: false });
 assert.equal((await chk('f'.repeat(64), DH_BANK)).statusCode, 400);
-const nm = await R.post('/merkle/proof', { leaf: hex(v + 1n), domainHash: DH_BANK });
-assert.equal(nm.json().proof.root, rb);
-assert.equal((await R.post('/merkle/proof', { leaf: NF, domainHash: DH_BANK })).statusCode, 400, 'no non-membership proof for a member');
-ok('trees are per domain: roots, checks and non-membership proofs are scoped to the domainHash');
+assert.equal((await R.post('/nullifiers/check', { nullifier: NF })).statusCode, 400, 'domainHash is required');
+ok('lists are per domain, and a check finds a value however it is spelled');
 
 // More bans, mixed domains, to give the restart something to rebuild.
-const more = [5n, 1n << 251n, 77n << 100n, (1n << 252n) - 1n];
+const more = [5n, 1n << 251n, 77n << 100n, NULLIFIER_BOUND - 1n];
 for (const x of more) assert.equal((await R.post('/nullifiers/register', write(bankKey, DH_BANK, hex(x)))).statusCode, 200);
 assert.equal((await R.post('/nullifiers/register', write(shopKey, DH_SHOP, hex(3n)))).statusCode, 200);
-const before = { bank: R.reg.root(DH_BANK), shop: R.reg.root(DH_SHOP) };
+const before = R.reg.stats();
 
 console.log('\n=== G-4: restart ===');
 R = await boot(); // a fresh process image reading the same directory
-assert.equal(R.reg.root(DH_BANK), before.bank);
-assert.equal(R.reg.root(DH_SHOP), before.shop);
+assert.deepEqual(R.reg.stats(), before);
 for (const x of [v, ...more]) assert.equal(R.reg.has(DH_BANK, hex(x)), true);
-await assert.rejects(R.reg.nonMembershipProof(DH_BANK, NF), /exists/);
-ok('after a restart every ban is still there (same roots; no non-membership proof for a banned value)');
+assert.equal(R.reg.has(DH_SHOP, hex(3n)), true);
+assert.equal((await R.post('/nullifiers/register', write(bankKey, DH_BANK, NF))).statusCode, 409);
+ok('after a restart every ban is still there, in its own domain');
 
 const logPath = join(dir, 'registry-audit.jsonl');
 const lines = readFileSync(logPath, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -120,19 +115,29 @@ ok('the audit log holds one hash-chained record per ban, with the signed request
 
 appendFileSync(logPath, '{"seq":7,"torn');            // crash mid-write
 R = await boot();
-assert.equal(R.reg.root(DH_BANK), before.bank);
+assert.deepEqual(R.reg.stats(), before);
 assert.equal(readFileSync(logPath, 'utf8').endsWith('\n'), true);
 ok('a torn final line (crash mid-write) is cut off and the registry starts');
 
 const good = readFileSync(logPath, 'utf8');
 const edited = good.split('\n'); const e2 = JSON.parse(edited[1]); e2.nullifier = hex(999n); edited[1] = JSON.stringify(e2);
 writeFileSync(logPath, edited.join('\n'));
-await assert.rejects(boot(), /modified|chain|root/);
+await assert.rejects(boot(), /modified|chain/);
 const deleted = good.split('\n'); deleted.splice(1, 1);
 writeFileSync(logPath, deleted.join('\n'));
 await assert.rejects(boot(), /chain/);
 writeFileSync(logPath, good);
 ok('an edited or deleted audit record → the registry refuses to start');
+
+// A log from the tree design (records carry a root) holds 252-bit nullifiers that no current
+// login produces. Replaying it would look like success while every one of those bans was gone.
+const old = new sdk.MemoryLog();
+new sdk.ChainedLog(old).append({ at: 1, domain: 'bank.example', domainHash: DH_BANK, nullifier: NF, root: hex(1n), keyId: 'k', ts: 1, nonce: 'n', reason: '', signature: 's' });
+await assert.rejects(DomainRegistry.open({ log: old, verifiers }), /before 2026-12-23/);
+const junk = new sdk.MemoryLog();
+new sdk.ChainedLog(junk).append({ at: 1, domain: 'bank.example', domainHash: DH_BANK, nullifier: NF.toUpperCase(), keyId: 'k', ts: 1, nonce: 'n', reason: '', signature: 's' });
+await assert.rejects(DomainRegistry.open({ log: junk, verifiers }), /not canonical/);
+ok('a log written by the tree design, or a non-canonical nullifier in a record → refused at start');
 
 assert.throws(() => parseVerifierConfig('{"not":"an array"}'));
 assert.throws(() => parseVerifierConfig('[{"domain":"x.example","publicKey":"short"}]'));

@@ -22,7 +22,7 @@ export * as AuthOrchestrator from './auth-orchestrator'; // Legs A + C under one
 // ── Supporting utilities ─────────────────────────────────────────────────────
 export { default as MasterSecretManager, MasterSecretManager as MasterSecretManagerClass } from './master-secret-manager'; // singleton instance (as before)
 export type { MasterSecretMetadata } from './master-secret-manager';
-export { PoseidonHash, poseidonHash, POSEIDON_MAX_INPUTS } from './poseidon-hash'; // circuit-matching Poseidon over BLS12-381 Fr (nullifier masked to 252 bits)
+export { PoseidonHash, poseidonHash, POSEIDON_MAX_INPUTS } from './poseidon-hash'; // circuit-matching Poseidon over BLS12-381 Fr (the circuit's hash)
 export { NullifierManager } from './nullifier-manager';
 export type { NullifierData } from './nullifier-manager';
 export { credentialToMessages, getMessageLabels } from './bbs-proof-utils';

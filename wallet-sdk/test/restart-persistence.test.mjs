@@ -26,7 +26,6 @@ const stores = vsRequire(resolve(ROOT, 'verifier-service/src/services/stores.ts'
 const { SessionTracker } = vsRequire(resolve(ROOT, 'verifier-service/src/services/session-tracker.ts'));
 const { RevocationManager } = vsRequire(resolve(ROOT, 'verifier-service/src/services/revocation-manager.ts'));
 const { CredentialStore } = wsRequire(resolve(ROOT, 'wallet-service/src/credential-store.ts'));
-const Fastify = vsRequire('fastify');
 
 let passed = 0;
 const ok = (n) => { console.log(`  ✓ ${n}`); passed++; };
@@ -61,21 +60,17 @@ console.log('\n=== storage primitive ===');
 }
 
 console.log('\n=== verifier: challenges ===');
-const stub = Fastify({ logger: false });
-stub.get('/merkle/root', async () => ({ root: '0'.repeat(63) + '1' }));
-await stub.listen({ port: 0, host: '127.0.0.1' });
-const REG = `http://127.0.0.1:${stub.server.address().port}`;
 {
-  const cm1 = new ChallengeManager(REG, sdk.openLog('challenges', env));
+  const cm1 = new ChallengeManager(sdk.openLog('challenges', env));
   const a = await quiet(() => cm1.generateChallenge({ domain: 'bank.example' }));
   const b = await quiet(() => cm1.generateChallenge({ domain: 'bank.example' }));
   assert.equal(cm1.consume(a.challengeId).valid, true);
-  const cm2 = new ChallengeManager(REG, sdk.openLog('challenges', env)); // restart
+  const cm2 = new ChallengeManager(sdk.openLog('challenges', env)); // restart
   assert.equal(cm2.consume(a.challengeId).valid, false, 'a consumed challenge stays consumed');
   const rb = cm2.consume(b.challengeId);
   assert.equal(rb.valid, true, 'an outstanding challenge survives');
   assert.equal(rb.challenge.challenge, b.challenge);
-  assert.equal(new ChallengeManager(REG, sdk.openLog('challenges', env)).consume(b.challengeId).valid, false);
+  assert.equal(new ChallengeManager(sdk.openLog('challenges', env)).consume(b.challengeId).valid, false);
   ok('after a restart outstanding challenges can still be answered once, and consumed ones never again');
 }
 
@@ -119,7 +114,6 @@ console.log('\n=== wallet: credentials ===');
   ok('stored and deleted credentials are replayed after a restart');
 }
 
-await stub.close();
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${passed} passed`);
 process.exit(0);

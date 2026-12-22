@@ -42,7 +42,6 @@ const msWidth = (legC: ao.LegCConfig): number =>
 const CTX: ao.LoginContext = {
   challengeId: 'ch_test_orchestrator',
   challenge: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
-  registryRoot: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
   purpose: 'login',
 };
 

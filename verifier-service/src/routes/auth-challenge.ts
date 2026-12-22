@@ -1,14 +1,8 @@
 import { FastifyPluginAsync } from 'fastify';
 import ChallengeManager, { ChallengeRequest, AuthChallenge, getSharedChallengeManager } from '../services/challenge-manager';
 import { checkClientDomain, verifierDomain } from '../services/verifier-domain';
-import { RegistryUnavailableError } from '../services/challenge-manager';
 
-/** G-8: no valid registry root → no challenge. 503 tells the wallet to retry later. */
 function challengeError(reply: any, error: unknown) {
-  if (error instanceof RegistryUnavailableError) {
-    console.error(`[Auth] ${error.message}; refusing to issue a challenge`);
-    return reply.status(503).header('Retry-After', '5').send({ error: 'Registry unavailable; try again later' });
-  }
   console.error('[Auth] Challenge generation failed:', error);
   return reply.status(500).send({ error: 'Challenge generation failed' });
 }
@@ -35,7 +29,6 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
    * The wallet derives the domain from this verifier's origin and cross-checks the echoed
    * `domain` (wallet-sdk loginDomain). Verifier responds with:
    * - Random challenge from BLS12-381 scalar field
-   * - Current registry Merkle root
    * - Circuit identifier
    * - Expiration time
    */
@@ -61,7 +54,6 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
           challengeId: challenge.challengeId,
           challenge: challenge.challenge,
           domain: challenge.domain,
-          registryRoot: challenge.registryRoot,
           circuitId: challenge.circuitId,
           expiresAt: challenge.expiresAt
         }
@@ -94,7 +86,6 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
         challenge: challenge.challenge,
         challengeId: challenge.challengeId,
         domain: challenge.domain,
-        registryRoot: challenge.registryRoot,
         expiresAt: challenge.expiresAt
       };
     } catch (error) {

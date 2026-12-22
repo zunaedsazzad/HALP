@@ -56,7 +56,6 @@ const BITS_BACKENDS = [process.env.BITS_BACKEND || 'noble'];
 const BITS_CSV = { noble: 'pic_latency_bits.csv' };
 const N_ATTR = Number(process.env.N_ATTR || 20);
 const NBITS = Number(process.env.NBITS || 250);   // baseline width only
-const LEVELS = 20;
 
 // Leg C is now the bounded construction at PARAMS_DEFAULT. The bit-decomposition
 // baseline is measured separately into pic_latency_bits.csv — it cannot run through the
@@ -88,10 +87,6 @@ async function main() {
   console.log('='.repeat(96) + '\n');
 
   // Poseidon over q (the SDK's PoseidonHash = the circuit's function) and Jubjub commitments.
-  let root = PoseidonHash.hash3(0n, 0n, 0n);
-  for (let i = 0; i < LEVELS; i++) root = PoseidonHash.hash2(root, 0n);
-  const registryRoot = root.toString();
-
   const domainHash = await PoseidonHash.domainHashAsync('relying-party.example.com');
 
   const zkey = { type: 'mem', data: new Uint8Array(readFileSync(ZKEY_P)) };
@@ -116,10 +111,8 @@ async function main() {
       pseudonym: PoseidonHash.hash3(ms, sn, domainHash).toString(),
       nullifier: PoseidonHash.deriveNullifier(ms, domainHash).toString(),
       commitmentX: C.x.toString(), commitmentY: C.y.toString(),
-      registryRoot, challenge: '12345', sessionNonce: sn.toString(),
+      challenge: '12345', sessionNonce: sn.toString(),
       masterSecret: ms.toString(), domainHash: domainHash.toString(), blindingFactor: bf.toString(),
-      lowNullifier: '0', lowNullifierNextValue: '0', lowNullifierNextIdx: '0',
-      merkleSiblings: Array(LEVELS).fill('0'), merklePathIndices: Array(LEVELS).fill(0),
     };
     const lat = [], vlat = [];
     for (let i = 0; i < N_SNARK + 2; i++) {
@@ -281,10 +274,9 @@ async function main() {
       const nullifier = PoseidonHash.deriveNullifier(ms, domainHash);
 
       const pk = bbs.ser.g2FromHex(pkHex);
-      // The verifier's challenge record (G-5): a challenge below p_BN254 and the registry root.
+      // The verifier's challenge record (G-5): a challenge below q.
       let chal; do { chal = bbs.randScalar() & ((1n << 255n) - 1n); } while (chal >= F_Q);
-      const ctx = { challengeId: `ch_bench_${i}`, challenge: chal.toString(16).padStart(64, '0'),
-        registryRoot: BigInt(registryRoot).toString(16).padStart(64, '0'), purpose: 'login' };
+      const ctx = { challengeId: `ch_bench_${i}`, challenge: chal.toString(16).padStart(64, '0'), purpose: 'login' };
 
       const t0 = performance.now();
       const pkg = ao.proveAuth({
@@ -297,12 +289,9 @@ async function main() {
       await snarkjs.wtns.calculate({
         pseudonym: hexToDec(legB.pseudonym), nullifier: hexToDec(legB.nullifier),
         commitmentX: hexToDec(legB.commitmentX), commitmentY: hexToDec(legB.commitmentY),
-        registryRoot: hexToDec(legB.registryRoot),
         challenge: hexToDec(legB.challenge), domainHash: hexToDec(legB.domainHash),
         sessionNonce: hexToDec(legB.sessionNonce), masterSecret: ms.toString(),
         blindingFactor: hexToDec(legB.blindingFactor),
-        lowNullifier: '0', lowNullifierNextValue: '0', lowNullifierNextIdx: '0',
-        merkleSiblings: Array(LEVELS).fill('0'), merklePathIndices: Array(LEVELS).fill(0),
       }, wasm, w);
       const { proof, publicSignals } = await snarkjs.groth16.prove(zkey, w);
       const d = performance.now() - t0;

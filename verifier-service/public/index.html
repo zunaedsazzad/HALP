@@ -1172,7 +1172,6 @@ The credential signature could not be verified.`;
             pseudonym: pseudonym,
             nullifier: nullifier,
             commitmentHash: commitment,
-            registryRoot: "0".repeat(64),
             challenge: challenge
           },
           bbsProof: {
@@ -1225,7 +1224,7 @@ The credential signature could not be verified.`;
         
         if (response.ok && result.success) {
           resultBox.className = 'result-box success';
-          resultBox.innerHTML = `<strong>REVOCATION EXECUTED</strong>\n\nThe identity mapping has been severed and appended to the IMT.\nNullifier: ${result.record?.nullifier}\nReason: ${result.record?.reason}\nIMT Sync: ${result.record?.registryTxSuccess ? 'Success' : 'Failed'}`;
+          resultBox.innerHTML = `<strong>REVOCATION EXECUTED</strong>\n\nThe identity mapping has been severed and appended to the ban list.\nNullifier: ${result.record?.nullifier}\nReason: ${result.record?.reason}\nRegistry write: ${result.record?.registryTxSuccess ? 'Success' : 'Failed'}`;
           showStatus('Revocation successfully enforced!', 'success');
           loadSessions();
         } else {

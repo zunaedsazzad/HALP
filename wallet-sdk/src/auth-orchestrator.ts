@@ -9,7 +9,7 @@
  *   Leg B — Groth16 SNARK: opens C_bj and derives pseudonym/nullifier (EXISTING circuit)
  *   Leg C — cross-group equality: proves Leg A's ms == Leg B's C_bj ms
  *
- *   c = H( "HALP_AUTH_V2" ‖ purpose ‖ challengeId ‖ verifier challenge ‖ registryRoot
+ *   c = H( "HALP_AUTH_V3" ‖ purpose ‖ challengeId ‖ verifier challenge
  *          ‖ issuer pk ‖ domainHash ‖ revealed (index, value)… ‖ legA first-round commitments
  *          ‖ legC commit bytes ‖ pseudonym ‖ nullifier ‖ sessionNonce ) mod ℓ
  *
@@ -108,7 +108,6 @@ const PURPOSE_TAG: Record<AuthPurpose, string> = { login: 'HALP_LOGIN', 'self-re
 export interface LoginContext {
   challengeId: string;   // [A-Za-z0-9_.:-]{1,128}
   challenge: string;     // 64 lowercase hex, < q (BLS12-381 Fr, the SNARK's field)
-  registryRoot: string;  // 64 lowercase hex, < q (the root the non-membership proof is against)
   purpose: AuthPurpose;
 }
 
@@ -137,7 +136,7 @@ export function validateLoginContext(ctx: unknown): LoginContext {
   };
   if (typeof c.challengeId !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(c.challengeId)) fail('challengeId must match [A-Za-z0-9_.:-]{1,128}');
   if (c.purpose !== 'login' && c.purpose !== 'self-revoke') fail('purpose must be "login" or "self-revoke"');
-  return { challengeId: c.challengeId as string, challenge: field('challenge'), registryRoot: field('registryRoot'), purpose: c.purpose as AuthPurpose };
+  return { challengeId: c.challengeId as string, challenge: field('challenge'), purpose: c.purpose as AuthPurpose };
 }
 
 export interface AuthProveInput {
@@ -191,20 +190,17 @@ export interface SnarkLegBInputs {
   sessionNonce: string;
   /** Value for the circuit's `challenge` input: SHA256("HALP_SNARK_BIND_V1" ‖ transcript) mod q, hex (G-5). */
   challenge: string;
-  /** Value for the circuit's `registryRoot` input: the root in the verifier's challenge (G-5). */
-  registryRoot: string;
 }
 
 /**
- * Public-signal order of circuits/halp-auth.circom (HalpAuth(20,129)). Single source of
- * truth: verifier-service re-exports it. Index 6 was `bbsFingerprint` before G-11.
+ * Public-signal order of circuits/halp-auth.circom (HalpAuth(129)). Single source of
+ * truth: verifier-service re-exports it.
  */
 export const PUBLIC_SIGNAL_ORDER = [
   'pseudonym',
   'nullifier',
   'commitmentX',
   'commitmentY',
-  'registryRoot',
   'challenge',
   'domainHash',
   'sessionNonce',
@@ -239,14 +235,13 @@ interface TranscriptFields {
   sessionNonce: bigint;
 }
 
-/** The Fiat–Shamir transcript (HALP_AUTH_V2). Every field is fixed-length or length-prefixed. */
+/** The Fiat–Shamir transcript (HALP_AUTH_V3; V2 also carried a ban-tree root). Every field is fixed-length or length-prefixed. */
 function authTranscript(t: TranscriptFields): Uint8Array {
   const parts: Uint8Array[] = [
-    lp(utf8('HALP_AUTH_V2')),
+    lp(utf8('HALP_AUTH_V3')),
     lp(utf8(PURPOSE_TAG[t.ctx.purpose])),
     lp(utf8(t.ctx.challengeId)),
     s32(BigInt('0x' + t.ctx.challenge)),
-    s32(BigInt('0x' + t.ctx.registryRoot)),
     lp((t.issuerPk as unknown as { toBytes(c: boolean): Uint8Array }).toBytes(true)),
     s32(t.domainHash),
   ];
@@ -272,7 +267,7 @@ const snarkChallengeOf = (transcript: Uint8Array): bigint =>
 // ── Prover (wallet) ───────────────────────────────────────────────────────────
 
 /** Prover-only secrets per package (G-6). Never enumerable, never serialized. */
-const proverSecrets = new WeakMap<AuthPackage, { r: bigint; snarkChallenge: bigint; registryRoot: string }>();
+const proverSecrets = new WeakMap<AuthPackage, { r: bigint; snarkChallenge: bigint }>();
 
 export function proveAuth(input: AuthProveInput): AuthPackage {
   const legC = legCBackend(input.legC ?? LEGC_DEFAULT);
@@ -314,7 +309,7 @@ export function proveAuth(input: AuthProveInput): AuthPackage {
     sessionNonce: bbs.ser.scalarToHex(input.sessionNonce),
     revealedScalars,
   };
-  proverSecrets.set(pkg, { r: cC.r, snarkChallenge: snarkChallengeOf(transcript), registryRoot: ctx.registryRoot });
+  proverSecrets.set(pkg, { r: cC.r, snarkChallenge: snarkChallengeOf(transcript) });
   return pkg;
 }
 
@@ -357,7 +352,7 @@ export function snarkChallenge(
 /**
  * Inputs to feed the existing Groth16 generator (Leg B). C_bj is per-session fresh.
  * Prover side only: everything comes from the object proveAuth returned (the SNARK challenge
- * and registry root were fixed by its context). The Leg C config argument is accepted for
+ * was fixed by its context). The Leg C config argument is accepted for
  * backwards compatibility and ignored.
  */
 export function snarkLegBInputs(pkg: AuthPackage, _legCConfig?: LegCConfig): SnarkLegBInputs {
@@ -370,7 +365,6 @@ export function snarkLegBInputs(pkg: AuthPackage, _legCConfig?: LegCConfig): Sna
   }
   return {
     challenge: secrets.snarkChallenge.toString(16).padStart(64, '0'),
-    registryRoot: secrets.registryRoot,
     commitmentX: pkg.commitmentX,
     commitmentY: pkg.commitmentY,
     blindingFactor: bbs.ser.scalarToHex(secrets.r),
@@ -467,6 +461,8 @@ export function parseAuthPackage(input: unknown, legCConfig: LegCConfig = LEGC_D
     if (v >= bbs.ORDER) fail(`${where} is not below the scalar field order`);
     return v;
   };
+  /** A field element kept as hex: below q, so it has one spelling (the ban list compares nullifiers). */
+  const fieldHex = (x: unknown, where: string): string => { scalar(x, where); return x as string; };
   const point = (x: unknown, where: string): G1Point => {
     if (typeof x !== 'string' || !/^[0-9a-f]{96}$/.test(x)) fail(`${where} must be a 48-byte compressed G1 point (96 hex)`);
     try { return bbs.ser.g1FromHex(x as string); } catch { return fail(`${where} is not a valid G1 point`); }
@@ -523,9 +519,9 @@ export function parseAuthPackage(input: unknown, legCConfig: LegCConfig = LEGC_D
       mHat, revealedIdx, L,
     },
     legC,
-    commitmentX: hex64(w.commitmentX, 'commitmentX'), commitmentY: hex64(w.commitmentY, 'commitmentY'),
-    pseudonym: hex64(w.pseudonym, 'pseudonym'), nullifier: hex64(w.nullifier, 'nullifier'),
-    domainHash: hex64(w.domainHash, 'domainHash'), sessionNonce: hex64(w.sessionNonce, 'sessionNonce'),
+    commitmentX: fieldHex(w.commitmentX, 'commitmentX'), commitmentY: fieldHex(w.commitmentY, 'commitmentY'),
+    pseudonym: fieldHex(w.pseudonym, 'pseudonym'), nullifier: fieldHex(w.nullifier, 'nullifier'),
+    domainHash: fieldHex(w.domainHash, 'domainHash'), sessionNonce: fieldHex(w.sessionNonce, 'sessionNonce'),
     revealedScalars,
   };
 }
@@ -602,7 +598,8 @@ export function verifyAuth(
 
 /**
  * Everything a verifier checks for a login EXCEPT the Groth16 pairing (groth16.verify) and
- * the registry lookup (root current, Nf not revoked), which stay with the caller:
+ * the ban lookup (Nf not in this domain's ban list), which stay with the caller. The circuit
+ * does not check bans: a caller that skips the lookup accepts banned holders.
  *
  *   1. domain (G-11): the transcript domainHash AND the circuit's public domainHash both
  *      equal `expectedDomainHash`, which the verifier computes from its OWN domain with
@@ -610,14 +607,15 @@ export function verifyAuth(
  *      gets a fresh nullifier.
  *   2. the SNARK's public pseudonym, nullifier and sessionNonce equal the package fields that
  *      went into the Fiat–Shamir transcript.
- *   3. the SNARK's commitmentX/Y equal Leg C's C_bj; its registryRoot equals the root in the
- *      verifier's challenge; its `challenge` equals snarkChallenge under that challenge (G-5).
+ *   3. the SNARK's commitmentX/Y equal Leg C's C_bj; its `challenge` equals snarkChallenge
+ *      under the verifier's challenge (G-5).
  *   4. verifyAuth: Legs A + C under the shared challenge, with the PINNED issuer key `pk`.
  *
  * `expected` is the verifier's OWN challenge record (consumed before calling this) plus
  * Poseidon(VERIFIER_DOMAIN). Nothing in it may come from the request.
  *
- * `publicSignals` are the decimal strings snarkjs returns, in PUBLIC_SIGNAL_ORDER.
+ * `publicSignals` are the decimal strings snarkjs returns, in PUBLIC_SIGNAL_ORDER, each below q.
+ * (Nf + q would pass a pairing check that reduces mod q and be missing from the ban list.)
  */
 export function verifyLogin(
   pk: ReturnType<typeof bbs.ser.g2FromHex>,
@@ -646,6 +644,7 @@ export function verifyLogin(
   } catch {
     return { ok: false, reason: 'publicSignals-shape' };
   }
+  if (ps.some((x) => x >= bbs.ORDER)) return { ok: false, reason: 'publicSignals-range' };
   const fromHex = (h: string): bigint | undefined => {
     if (typeof h !== 'string' || !/^[0-9a-fA-F]{1,64}$/.test(h)) return undefined;
     return BigInt('0x' + h);
@@ -664,8 +663,6 @@ export function verifyLogin(
   if (ps[SIG.commitmentX] !== pkg.legC.Cbj.x || ps[SIG.commitmentY] !== pkg.legC.Cbj.y) {
     return { ok: false, reason: 'Cbj-snark' };
   }
-  // G-5: the SNARK's registry root is the one this verifier issued in the challenge.
-  if (ps[SIG.registryRoot] !== BigInt('0x' + ctx.registryRoot)) return { ok: false, reason: 'registryRoot' };
   if (pkg.challengeId !== ctx.challengeId) return { ok: false, reason: 'context' };
   if (pkg.purpose !== ctx.purpose) return { ok: false, reason: 'purpose' };
   let ch: bigint;

@@ -35,7 +35,6 @@ async function main() {
   const CTX: ao.LoginContext = {
     challengeId: 'ch_test', purpose: 'login',
     challenge: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
-    registryRoot: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
   };
   const login = (domain: string, revealedIdx: number[] = []) => {
     const domainHash = PoseidonHash.domainHash(domain);

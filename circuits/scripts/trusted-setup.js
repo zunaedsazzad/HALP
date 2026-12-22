@@ -19,7 +19,7 @@
  * is refused.
  *
  * Usage:
- *   node trusted-setup.js              # dev ptau (power 15 fits the 19,837-constraint circuit) + dev zkey
+ *   node trusted-setup.js              # dev ptau (power 15 fits the 7,288-constraint circuit) + dev zkey
  *   node trusted-setup.js --skip-ptau  # reuse build/pot_bls12381_dev-only.ptau, or PTAU=<path>
  *   node trusted-setup.js --power=16   # a bigger dev ptau
  */

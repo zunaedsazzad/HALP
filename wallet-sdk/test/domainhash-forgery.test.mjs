@@ -6,13 +6,13 @@
  * pass every check while Legs A + C carried d_real in their Fiat–Shamir transcript. The
  * original PoC (3/3 forged logins accepted) is preserved in this test's git history.
  *
- * Now `domainHash` is public input 6 and AuthOrchestrator.verifyLogin pins both it and the
+ * Now `domainHash` is a public input and AuthOrchestrator.verifyLogin pins both it and the
  * transcript value to the verifier's own PoseidonHash.domainHash(domain).
  *
- * This test uses the REAL registry IndexedMerkleTree (through registry-service's ts-node)
- * and the verifier's copy of the verification key, and asserts:
- *   1. control: an un-banned holder's honest login, with a real registry witness, is ACCEPTED;
- *   2. after the ban, the honest path has no non-membership witness;
+ * This test uses an in-memory ban list and the verifier's copy of the verification key, and
+ * asserts:
+ *   1. control: an un-banned holder's honest login is ACCEPTED;
+ *   2. after the ban, the honest login is a valid proof that the ban list REJECTS;
  *   3. forgery A (circuit d_fake, transcript d_real) is REJECTED  (reason domain-snark);
  *   4. forgery B (circuit d_fake, transcript d_fake) is REJECTED  (reason domain-transcript);
  *      in both, groth16.verify still returns true, so it is the domain check that stops them.
@@ -36,11 +36,6 @@ const bbs = require(resolve(SDK, 'dist/bbs-noble.js'));
 const { FieldOperations } = require(resolve(SDK, 'dist/crypto-utils.js'));
 const { PoseidonHash } = require(resolve(SDK, 'dist/poseidon-hash.js'));
 
-// The registry's own tree, loaded through registry-service's ts-node (no copy).
-const regRequire = createRequire(resolve(ROOT, 'registry-service/package.json'));
-regRequire('ts-node').register({ transpileOnly: true, compilerOptions: { module: 'commonjs' } });
-const { IndexedMerkleTree } = regRequire(resolve(ROOT, 'registry-service/src/services/indexed-merkle-tree.ts'));
-
 const WASM = resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm');
 const ZKEY = resolve(ROOT, 'circuits/build/halp-auth_final.zkey');
 const VK = resolve(ROOT, 'verifier-service/circuits/verification_key.json'); // the verifier's copy
@@ -59,7 +54,7 @@ const d_real = PoseidonHash.domainHash(DOMAIN); // the verifier computes this fr
 const vKey = JSON.parse(readFileSync(VK, 'utf8'));
 const wasm = { type: 'mem', data: new Uint8Array(readFileSync(WASM)) };
 const zkey = { type: 'mem', data: new Uint8Array(readFileSync(ZKEY)) };
-assert.equal(vKey.nPublic, 8, 'circuit has 8 public inputs');
+assert.equal(vKey.nPublic, 7, 'circuit has 7 public inputs');
 
 // ── holder + credential ──────────────────────────────────────────────────────
 const ms = FieldOperations.randomMasterSecret();
@@ -74,17 +69,13 @@ const { partial } = bi.issuerBlindSign(skHex, msg, cred);
 const sig = bi.holderUnblind(pkHex, partial, sPrimeHex, ms, cred);
 const pinnedPk = bbs.ser.g2FromHex(pkHex); // verifier's trust store
 
-const tree = new IndexedMerkleTree(20);
-await quiet(async () => {
-  await tree.initialize();
-  for (let i = 0; i < 3; i++) await tree.addLeaf(toHex(bbs.randScalar() & ((1n << 252n) - 1n))); // other banned users
-});
+const bans = new Set([0, 1, 2].map(() => toHex(bbs.randScalar()))); // other banned users
 
-/** A verifier challenge record (G-5) against the CURRENT registry root. */
+/** A verifier challenge record (G-5). */
 let nCtx = 0;
 function newCtx() {
   let x; do { x = bbs.randScalar() & ((1n << 254n) - 1n); } while (x >= F_Q);
-  return { challengeId: `ch_forgery_${++nCtx}`, challenge: x.toString(16).padStart(64, '0'), registryRoot: tree.getRoot(), purpose: 'login' };
+  return { challengeId: `ch_forgery_${++nCtx}`, challenge: x.toString(16).padStart(64, '0'), purpose: 'login' };
 }
 
 /** One login: Legs A + C with `transcriptDomain`, Groth16 with `circuitDomain`. */
@@ -98,18 +89,14 @@ async function login(circuitDomain, transcriptDomain) {
     sig: bi.deserializeSig(sig), ms, scalars: bi.fullScalars(ms, cred), revealedIdx: [1],
     pseudonym: P, nullifier: Nf, domainHash: transcriptDomain, sessionNonce,
   });
-  const w = await quiet(() => tree.getNonMembershipProof(toHex(Nf)));
   const legB = ao.snarkLegBInputs(pkg);
   const input = {
     pseudonym: hexToDec(legB.pseudonym), nullifier: hexToDec(legB.nullifier),
     commitmentX: hexToDec(legB.commitmentX), commitmentY: hexToDec(legB.commitmentY),
-    registryRoot: hexToDec(legB.registryRoot), challenge: hexToDec(legB.challenge),
+    challenge: hexToDec(legB.challenge),
     domainHash: circuitDomain.toString(),                                  // public since G-11
     sessionNonce: hexToDec(legB.sessionNonce), masterSecret: ms.toString(),
     blindingFactor: hexToDec(legB.blindingFactor),
-    lowNullifier: hexToDec(w.lowNullifier), lowNullifierNextValue: hexToDec(w.lowNullifierNextValue),
-    lowNullifierNextIdx: String(w.lowNullifierNextIdx),
-    merkleSiblings: w.siblings.map(hexToDec), merklePathIndices: w.pathIndices,
   };
   const wtns = { type: 'mem' };
   await snarkjs.wtns.calculate(input, wasm, wtns);
@@ -117,9 +104,8 @@ async function login(circuitDomain, transcriptDomain) {
 
   const groth16 = await snarkjs.groth16.verify(vKey, publicSignals, proof);
   const vl = ao.verifyLogin(pinnedPk, pkg, publicSignals, { ...ctx, domainHash: d_real }); // d_real: verifier's own domain
-  const rootIsCurrent = BigInt(publicSignals[ao.PUBLIC_SIGNAL_ORDER.indexOf('registryRoot')]) === BigInt('0x' + tree.getRoot());
-  const notRevoked = !tree.hasNullifier(toHex(BigInt(publicSignals[ao.PUBLIC_SIGNAL_ORDER.indexOf('nullifier')])));
-  return { groth16, vl, accepted: groth16 && vl.ok && rootIsCurrent && notRevoked };
+  const notRevoked = !bans.has(toHex(BigInt(publicSignals[ao.PUBLIC_SIGNAL_ORDER.indexOf('nullifier')])));
+  return { groth16, vl, accepted: groth16 && vl.ok && notRevoked };
 }
 
 console.log('\n=== G-11 regression: prover-chosen domainHash ===');
@@ -130,14 +116,17 @@ console.log('\n=== G-11 regression: prover-chosen domainHash ===');
   assert.equal(r.groth16, true, 'honest groth16');
   assert.equal(r.vl.ok, true, `honest verifyLogin: ${r.vl.reason}`);
   assert.equal(r.accepted, true);
-  ok('control: honest login with a real registry non-membership witness is ACCEPTED');
+  ok('control: honest login is ACCEPTED');
 }
 
 // 2. ban.
 const Nf_real = PoseidonHash.deriveNullifier(ms, d_real);
-await quiet(() => tree.addLeaf(toHex(Nf_real)));
-await assert.rejects(quiet(() => tree.getNonMembershipProof(toHex(Nf_real))));
-ok('after the ban the honest path has no non-membership witness');
+bans.add(toHex(Nf_real));
+{
+  const r = await login(d_real, d_real);
+  assert.deepEqual([r.groth16, r.vl.ok, r.accepted], [true, true, false]);
+  ok('after the ban the honest login is a valid proof that the ban list REJECTS');
+}
 
 // 3 + 4. forgeries.
 for (let i = 1; i <= 3; i++) {

@@ -156,7 +156,7 @@ const tex = `%% ================================================================
 \\centering
 \\caption{Cost of one HALP authentication, by protocol leg. All values measured on
 ${R.platform.cpu} (${R.platform.cores} cores, ${R.platform.memGiB}\\,GiB) under
-Node ${R.platform.node}, single-threaded JavaScript; $n=${T.proveAC.n}$ for the composed
+Node ${R.platform.node}; Legs~A and~C run in single-threaded JavaScript, Leg~B in snarkjs with ${R.platform.snarkThreads ?? 'its default pool of'} threads; $n=${T.proveAC.n}$ for the composed
 path. \\emph{The cross-group equality proof $\\pi_C$ is included.} Sizes use canonical
 encodings: 48\\,B compressed BLS12-381 $\\mathbb{G}_1$, 32\\,B compressed ${EMBEDDED_CURVE},
 32\\,B scalars. The Leg C row is measured in a separate invocation from the composed
@@ -373,7 +373,7 @@ from one credential, each satisfying every constraint, defeating the ban mechani
 confirmed the attack against the pre-fix circuit and verified that the ${'129'}-bit range
 check the bounded construction motivates rejects it, with the commitment demonstrably
 unchanged and the nullifier demonstrably different. The narrower decomposition also removes
-${(21918 - CONSTRAINTS).toLocaleString('en-US')} constraints.
+2{,}039 constraints.
 
 \\paragraph{Removing the cost entirely.}
 A further direction eliminates the moduli mismatch rather than bounding around it. If the

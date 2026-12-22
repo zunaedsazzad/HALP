@@ -3,14 +3,13 @@
  *
  * Before the fix (Phase 1 PoC) nothing in the package or the SNARK depended on the verifier's
  * challenge: a captured package + Groth16 proof was accepted under a NEW challenge on another
- * verifier instance or after a restart. Now the challenge record is in the HALP_AUTH_V2
+ * verifier instance or after a restart. Now the challenge record is in the HALP_AUTH_V3
  * transcript and in the SNARK binding value, challenges are consumed first and exactly once,
  * and they are sampled uniformly below q (the BLS12-381 scalar field, the SNARK's field since the
  * 2026-12 port off BN254).
  *
  * Drives the REAL verifier pipeline (auth-checks.verifyLoginRequest: §10 steps 2–6) with the
- * real ChallengeManager, a stub registry serving the real IndexedMerkleTree root, and a real
- * Groth16 proof.
+ * real ChallengeManager, an in-memory ban list and a real Groth16 proof.
  *
  * Run (needs `npm run build` and circuits/build/*):  node test/challenge-binding.test.mjs
  */
@@ -33,8 +32,6 @@ const { FieldOperations } = require(resolve(SDK, 'dist/crypto-utils.js'));
 const { PoseidonHash } = require(resolve(SDK, 'dist/poseidon-hash.js'));
 const { ChallengeManager, sampleChallenge } = vsRequire(resolve(ROOT, 'verifier-service/src/services/challenge-manager.ts'));
 const { verifyLoginRequest, NonceReplayGuard, loadTrustedIssuers } = vsRequire(resolve(ROOT, 'verifier-service/src/services/auth-checks.ts'));
-const { IndexedMerkleTree } = vsRequire(resolve(ROOT, 'registry-service/src/services/indexed-merkle-tree.ts'));
-const Fastify = vsRequire('fastify');
 
 const wasm = { type: 'mem', data: new Uint8Array(readFileSync(resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm'))) };
 const zkey = { type: 'mem', data: new Uint8Array(readFileSync(resolve(ROOT, 'circuits/build/halp-auth_final.zkey'))) };
@@ -47,7 +44,7 @@ let passed = 0;
 const ok = (n) => { console.log(`  ✓ ${n}`); passed++; };
 await PoseidonHash.init();
 
-// ── world: holder, issuer, registry ───────────────────────────────────────────
+// ── world: holder, issuer, ban list ───────────────────────────────────────────
 const ms = FieldOperations.randomMasterSecret();
 const { skHex, pkHex } = bi.issuerKeyGen();
 const cred = { '@context': ['https://www.w3.org/ns/credentials/v2'], id: 'urn:uuid:g5', type: ['VerifiableCredential'],
@@ -56,21 +53,17 @@ const { msg, sPrimeHex } = bi.holderCommit(ms);
 const { partial } = bi.issuerBlindSign(skHex, msg, cred);
 const sig = bi.deserializeSig(bi.holderUnblind(pkHex, partial, sPrimeHex, ms, cred));
 const issuerPk = bbs.ser.g2FromHex(pkHex);
-const tree = new IndexedMerkleTree(20); await quiet(() => tree.initialize());
-const stub = Fastify({ logger: false });
-stub.get('/merkle/root', async () => ({ root: tree.getRoot() }));
-await stub.listen({ port: 0, host: '127.0.0.1' });
-const REG = `http://127.0.0.1:${stub.server.address().port}`;
+const bans = new Set();
 const DOMAIN = 'bank.example';
 const D = PoseidonHash.domainHash(DOMAIN);
 
 /** A verifier instance: its own challenge store and nonce guard (a restart = a new instance). */
 function verifier() {
-  const cm = new ChallengeManager(REG);
+  const cm = new ChallengeManager();
   const deps = {
     challenges: cm, nonces: new NonceReplayGuard(), issuers: loadTrustedIssuers({ ISSUER_PUBLIC_KEYS: pkHex }), vk,
     domain: DOMAIN, purpose: 'login',
-    registryCheck: async (nf, root) => ({ nullifierFresh: !tree.hasNullifier(nf), rootValid: root === tree.getRoot() }),
+    banCheck: async (nf) => ({ banned: bans.has(nf) }),
   };
   return {
     challenge: () => quiet(() => cm.generateChallenge({ domain: DOMAIN })),
@@ -80,19 +73,16 @@ function verifier() {
 
 /** The honest wallet: proves under the challenge record it was given. */
 async function login(ch, purpose = 'login') {
-  const ctx = { challengeId: ch.challengeId, challenge: ch.challenge, registryRoot: ch.registryRoot, purpose };
+  const ctx = { challengeId: ch.challengeId, challenge: ch.challenge, purpose };
   const sessionNonce = bbs.randScalar() % P;
   const pkg = ao.proveAuth({ context: ctx, issuerPk, sig, ms, scalars: bi.fullScalars(ms, cred), revealedIdx: [1],
     domainHash: D, sessionNonce, pseudonym: PoseidonHash.hash3(ms, sessionNonce, D), nullifier: PoseidonHash.deriveNullifier(ms, D) });
   const lb = ao.snarkLegBInputs(pkg);
-  const w = await quiet(() => tree.getNonMembershipProof(lb.nullifier));
   const wt = { type: 'mem' };
   await snarkjs.wtns.calculate({
     pseudonym: hexToDec(lb.pseudonym), nullifier: hexToDec(lb.nullifier), commitmentX: hexToDec(lb.commitmentX), commitmentY: hexToDec(lb.commitmentY),
-    registryRoot: hexToDec(lb.registryRoot), challenge: hexToDec(lb.challenge), domainHash: hexToDec(lb.domainHash), sessionNonce: hexToDec(lb.sessionNonce),
+    challenge: hexToDec(lb.challenge), domainHash: hexToDec(lb.domainHash), sessionNonce: hexToDec(lb.sessionNonce),
     masterSecret: ms.toString(), blindingFactor: hexToDec(lb.blindingFactor),
-    lowNullifier: hexToDec(w.lowNullifier), lowNullifierNextValue: hexToDec(w.lowNullifierNextValue), lowNullifierNextIdx: String(w.lowNullifierNextIdx),
-    merkleSiblings: w.siblings.map(hexToDec), merklePathIndices: w.pathIndices,
   }, wasm, wt);
   const { proof, publicSignals } = await snarkjs.groth16.prove(zkey, wt);
   return JSON.parse(JSON.stringify({ challengeId: ch.challengeId, package: ao.toWire(pkg), proof, publicSignals })); // what goes on the wire
@@ -155,6 +145,5 @@ assert.match(issued.challenge, /^[0-9a-f]{64}$/);
 assert.ok(BigInt('0x' + issued.challenge) < P);
 ok('rejection sampling: 3000/3000 below q; issued challenges are valid BLS12-381 scalar-field elements');
 
-await stub.close();
 console.log(`\n${passed} passed`);
 process.exit(0);

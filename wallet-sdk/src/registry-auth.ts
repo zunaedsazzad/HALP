@@ -13,6 +13,7 @@
  * (409) anyway. Node's built-in Ed25519 — no dependency.
  */
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, verify, KeyObject } from 'crypto';
+import { FieldOperations } from './crypto-utils';
 
 export const REGISTRY_WRITE_WINDOW_MS = 60_000;
 const SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');   // Ed25519 SubjectPublicKeyInfo
@@ -102,8 +103,11 @@ export function verifyRegistryWrite(key: KeyObject, body: unknown, now: number =
 
 // ── Canonical nullifier key (G-1a), shared by the registry and the verifier ──
 
-/** Nullifiers are low-252-bit Poseidon outputs (halp-auth.circom), and 0 is the empty-leaf sentinel. */
-export const NULLIFIER_BOUND = 1n << 252n;
+/**
+ * Nullifiers are Poseidon outputs, so elements of the SNARK's field: below q (halp-auth.circom).
+ * The bound is what keeps one ban from being dodged by a second spelling: Nf + q is refused.
+ */
+export const NULLIFIER_BOUND = FieldOperations.FIELD_MODULUS;
 
 export class InvalidNullifierError extends Error {
   constructor(message: string) {
@@ -113,7 +117,7 @@ export class InvalidNullifierError extends Error {
 }
 
 /**
- * The ONE key for a nullifier (G-1a): 64 lowercase hex characters of a value in (0, 2^252).
+ * The ONE key for a nullifier (G-1a): 64 lowercase hex characters of a value in (0, q).
  * Accepts hex with or without 0x, any case, with or without leading zeros. The registry used
  * to key by the raw string, so "0x…UPPER" of an existing value became a SECOND leaf with the
  * same value (corrupting the sorted list) and a leading-zero-stripped spelling read as unused.
@@ -123,8 +127,8 @@ export function canonicalNullifier(input: unknown): string {
   const h = input.startsWith('0x') || input.startsWith('0X') ? input.slice(2) : input;
   if (!/^[0-9a-fA-F]{1,64}$/.test(h)) throw new InvalidNullifierError('must be 1–64 hex digits');
   const v = BigInt('0x' + h);
-  if (v === 0n) throw new InvalidNullifierError('0 is reserved for the empty leaf');
-  if (v >= NULLIFIER_BOUND) throw new InvalidNullifierError('must be below 2^252');
+  if (v === 0n) throw new InvalidNullifierError('0 is not a nullifier');
+  if (v >= NULLIFIER_BOUND) throw new InvalidNullifierError('must be below q (the SNARK field)');
   return v.toString(16).padStart(64, '0');
 }
 

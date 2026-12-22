@@ -57,7 +57,7 @@ Status: **Phases 0, 1, 2 and 3 implemented (2026-12-09), not committed.** Phases
 | Issuance | HALP blind BBS+: `C = s'·h0 + ms·h1`, Schnorr PoK, `s = s' + s''` | **CFRG Blind BBS -05**: `C = Q_2·secret_prover_blind + J_1·ms`, CFRG commitment proof, `BlindSign`, `BlindVerify`. One documented extension: `ms` is a raw 128-bit committed **scalar**, not a hashed message (same pattern as the nym draft's `prover_nyms`) |
 | Leg A | CDL16 proof, challenge = HALP SHA-256 mod ℓ_bj, 656 B | **CFRG `BlindProofGen` output**, `ph` = HALP transcript, challenge = CFRG `hash_to_scalar` mod r. About 590 B (estimate) |
 | Leg C | λs = 88, 1,552 B; link ① uses `c mod ℓ` | **λs = 105, 1,568 B** (λs = 106 since the Jubjub port of 2026-12-17; the size is unchanged); link ① uses the CFRG challenge mod r; per-repetition `c_i` derived from it |
-| Leg B (circuit, zkey) | `HalpAuth(20,129)` on BLS12-381, 19,837 constraints, single-party **dev-only** zkey (BN254 with 19,879 constraints until 2026-12-17; `docs/leg-b-curve-migration.md`) | **Same circuit.** zkey from a **multi-party ceremony**, new `VK_SHA256` pin; prover also checks the zkey is well-formed |
+| Leg B (circuit, zkey) | `HalpAuth(20,129)` on BLS12-381, 19,837 constraints, single-party **dev-only** zkey (BN254 with 19,879 constraints until 2026-12-17; `docs/leg-b-curve-migration.md`) | **Same circuit** (since 2026-12-23 it is `HalpAuth(129)`, 7,288 constraints, with no ban tree; record §17). zkey from a **multi-party ceremony**, new `VK_SHA256` pin; prover also checks the zkey is well-formed |
 | `ms` | 128 bits | 128 bits (D1) |
 | Baseline | none | **CFRG per-verifier pseudonyms** (`bbs-pseudonym.ts`, nym -05) and a crossover benchmark for N = 1, 10, 100, 1000 |
 | HTTP | issuance and login answer 501 | Stage 5 issuance and Stage 6 login run on the new formats; end-to-end latency measured |
@@ -396,14 +396,14 @@ passing on the old path.
       - output: `(Abar, Bbar, D, T1, T2)` and the nonce `m~_ms`.
    2. Leg C `proveCommit(ms, ρ_ms = m~_ms)`. This gives `C_bj`, `P_bls`, `T_link` and the repetitions.
    3. `ph` = `HALP_AUTH_V3` transcript:
-      `purpose ‖ challengeId ‖ verifier challenge ‖ registryRoot ‖ domainHash ‖ LegC commit bytes ‖ P ‖ Nf ‖ nonce`.
+      `purpose ‖ challengeId ‖ verifier challenge ‖ domainHash ‖ LegC commit bytes ‖ P ‖ Nf ‖ nonce`.
       The issuer pk, the disclosed messages and Leg A's points are already inside the CFRG challenge.
    4. `c = proofChallengeCalculate(..., ph)`. This is the CFRG challenge, mod r.
    5. `proofFinalize(c)` gives the standard Leg A proof. `sMs = m^_ms`.
    6. Leg C `proveFinish(c)`.
    7. SNARK binding challenge = `SHA256("HALP_SNARK_BIND_V2" ‖ ph ‖ Abar ‖ Bbar ‖ D ‖ c) mod q` (q is the
       BLS12-381 scalar field; it was `mod p_BN254` until the 2026-12-17 port).
-      The circuit is unchanged: `challenge` is still public input 5.
+      `challenge` is public input 5 of 7.
 2. **`crossgroup-bounded.ts`:**
    - link ① and `z_t` use `c mod r` (replace `cL(c)` at `:384`, `:436` for link ①);
    - per-repetition `c_i = H("HALP_CG_V3" ‖ c ‖ params ‖ i) mod 2^λc`;
@@ -413,7 +413,7 @@ passing on the old path.
    - run the standard `blindProofVerify(pk, proof, header, ph, disclosed)`;
    - read `m^_ms` from the proof at the `ms` index;
    - `verifyCrossGroup(legC, c, m^_ms)`;
-   - every existing check (domain, P/Nf/nonce equality, `C_bj` == SNARK commitment, registry root, SNARK
+   - every existing check (domain, P/Nf/nonce equality, `C_bj` == SNARK commitment, public signals < q, SNARK
      challenge) stays.
 4. **Wire format** (`toWire`, `parseAuthPackage`): replace `legA` with the CFRG proof octets plus a `header`
    field; the strict parser rejects the old shape.
@@ -525,14 +525,15 @@ This is overview §10 items 1–4, on the new formats.
 2. **Wallet** (`wallet-service/src/routes/wallet.ts`):
    - `/request-credential` runs `holderCommit`, keeps `secret_prover_blind`, then `holderUnblind` and
      `verifyCredentialSig`, and stores the result;
-   - `/authenticate` takes the **verifier URL**, runs `loginDomain`, fetches the challenge and the registry
-     witness, then `proveAuth` + Groth16 (a new SDK module `snark-prover.ts`, moved out of the e2e, which calls
-     `assertZkeyPinned` and `assertZkeyWellFormed`) and posts the result.
+   - `/authenticate` takes the **verifier URL**, runs `loginDomain`, fetches the challenge, then
+     `proveAuth` + Groth16 and posts the result. It makes no registry request. Groth16 runs only through `openPinnedProver`
+     (`vk-pin.ts`: pin, δ check and a self-check of every proof; since G-15, 2026-12-23, the two key checks
+     alone are not enough).
 3. **Verifier** (`/proof/verify/hybrid`):
    - `verifyLoginRequest(body, {purpose: 'login', …})`;
    - IDS feeding on failure, as self-revoke does;
    - `sessionTracker.recordSession` + `jwtManager.sign`.
-4. **Registry witness:** the wallet uses the real tree's non-membership proof.
+4. **Bans:** nothing to do in the wallet; `verifyLoginRequest` already asks the registry (record §17).
 5. **UIs:** the wallet and verifier pages, the self-revoke form and the registry form.
 
 Tests:
