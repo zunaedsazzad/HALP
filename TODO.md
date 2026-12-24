@@ -72,7 +72,34 @@ and what to leave until after.
   (N ≳ 187).
   With ban model A (record §17): 1.81 s on one core, 535 ms on 12 threads. MSM CFRG (552 ms at N = 1000, one
   core) is still faster; HALP wins on size (N ≳ 63 in binary) and verify time (N ≳ 208).
-- [ ] **Answer "why not CFRG with N = 1000?"** (0.56 s prove, 33 KB). Do not present HALP as faster.
+- [ ] **Answer "why not CFRG with N = 1000?"** (0.55 s prove, 33 KB). The answer: N counts IDs, not websites, and
+  daily IDs (next item) use up N fast. 12 sites × 365 days is about 4,400 IDs a year. Do not present HALP as
+  faster below N ≈ 4,300.
+- [ ] **Build daily IDs and measure them** (added 2026-12-23). A site that only needs a limit (one vote, five free
+  articles a day) gets a new ID per time period, so its own visits cannot be linked across days. Sites with
+  accounts keep the permanent `Nf`.
+  - Idea: `Nf_day = Poseidon(ms, contextHash)`, where `contextHash` covers the domain **and** the period.
+    `domainHash` is already a public input computed outside the circuit, so no new circuit or key should be needed.
+  - Code to change: `wallet-sdk/src/{domain,poseidon-hash,nullifier-manager,auth-orchestrator}.ts`, the verifier's
+    `challenge-manager.ts`, `verifier-domain.ts` and `auth-checks.ts`, and the registry (bans per period).
+  - Safety rules, each with a test:
+    - the wallet works out the period itself (UTC) and refuses any other one; otherwise a site asks for
+      yesterday's ID today and links the two days;
+    - a daily ID can never equal a permanent ID or another site's ID (separate, unambiguous hash input);
+    - one login never shows both the permanent and the daily ID;
+    - decide what happens to a login that is open at midnight.
+  - Measured on 2026-12-23, one core, CFRG with MSM (medians; 5 logins at N = 3000 and 5000, 15 for the others):
+
+    | | HALP, any N | CFRG N = 1000 | N = 3000 | N = 5000 |
+    |---|---|---|---|---|
+    | prove | 1.81 s | 0.55 s | 1.40 s | 2.05 s |
+    | verify | 0.12 s | 0.30 s | 0.72 s | 1.04 s |
+    | login size | 2.6 KB | 33 KB | 97 KB | 161 KB |
+
+    The N = 3000 and 5000 runs used a temporary copy of the code and are not saved in the repo. Rerun them for the
+    paper: `bench-nym.mjs` stops at N = 1024 because of our own cap (`MAX_MESSAGES` in `bbs-cfrg.ts`).
+  - Say in the paper: a ban on a daily ID lasts one day; CFRG users could renew the credential every month
+    instead; IDs per scope are already proposed in arXiv 2510.05419.
 - [ ] **Decide: commit-and-prove on top of option A?** (record §16) Estimated from measured parts: prove 1.8 s → 0.57 s,
   login 2.7 KB → 1.1 KB, `ms` could be 255-bit (Grover 2^127 instead of 2^64). Still not faster than CFRG.
   Costs: removes Leg C / the cross-group binding from the design, needs a Rust prover, new security arguments.
