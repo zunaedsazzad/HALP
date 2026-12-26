@@ -8,7 +8,8 @@
  *
  * Drives the REAL verifier pipeline (auth-checks.verifyLoginRequest, default ban check over
  * HTTP) against the REAL registry service (DomainRegistry + routes, signed writes) with real
- * Groth16 proofs.
+ * committed-input Groth16 proofs (A1, 2026-12-26: the request is { challengeId, package }; the
+ * verifier rebuilds the public inputs, so there are no client publicSignals to alias).
  *
  * Run (needs `npm run build` and circuits/build/*):  node test/ban-check.test.mjs
  */
@@ -17,7 +18,6 @@ import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { strict as assert } from 'node:assert';
-import * as snarkjs from 'snarkjs';
 
 const SDK = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = resolve(SDK, '..');
@@ -26,6 +26,7 @@ const vsRequire = createRequire(resolve(ROOT, 'verifier-service/package.json'));
 const regRequire = createRequire(resolve(ROOT, 'registry-service/package.json'));
 vsRequire('ts-node').register({ transpileOnly: true, compilerOptions: { module: 'commonjs' } });
 const ao = require(resolve(SDK, 'dist/auth-orchestrator.js'));
+const gc = require(resolve(SDK, 'dist/groth16-committed.js'));
 const bi = require(resolve(SDK, 'dist/blind-issuance.js'));
 const bbs = require(resolve(SDK, 'dist/bbs-noble.js'));
 const { FieldOperations } = require(resolve(SDK, 'dist/crypto-utils.js'));
@@ -33,9 +34,10 @@ const { PoseidonHash } = require(resolve(SDK, 'dist/poseidon-hash.js'));
 
 const wasm = { type: 'mem', data: new Uint8Array(readFileSync(resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm'))) };
 const zkey = { type: 'mem', data: new Uint8Array(readFileSync(resolve(ROOT, 'circuits/build/halp-auth_final.zkey'))) };
-const vk = JSON.parse(readFileSync(resolve(ROOT, 'verifier-service/circuits/verification_key.json'), 'utf8'));
+const PIN_D1 = readFileSync(resolve(ROOT, 'verifier-service/circuits/verification_key_with_delta1.sha256'), 'utf8').trim();
+const vkKey = gc.loadVerifierKey(JSON.parse(readFileSync(resolve(ROOT, 'verifier-service/circuits/verification_key_with_delta1.json'), 'utf8')), PIN_D1);
+const wallet = await gc.openCommittedProver(zkey, wasm, PIN_D1);
 const q = FieldOperations.FIELD_MODULUS;
-const hexToDec = (h) => BigInt('0x' + h).toString();
 const toHex = (x) => x.toString(16).padStart(64, '0');
 async function quiet(fn) { const l = console.log, w = console.warn, e = console.error; console.log = console.warn = console.error = () => {}; try { return await fn(); } finally { console.log = l; console.warn = w; console.error = e; } }
 let passed = 0;
@@ -76,27 +78,19 @@ function holder() {
 }
 
 const cm = new ChallengeManager();
-const deps = { challenges: cm, nonces: new NonceReplayGuard(), issuers: loadTrustedIssuers({ ISSUER_PUBLIC_KEYS: pkHex }), vk, domain: DOMAIN, purpose: 'login' };
+const deps = { challenges: cm, nonces: new NonceReplayGuard(), issuers: loadTrustedIssuers({ ISSUER_PUBLIC_KEYS: pkHex }), key: vkKey, domain: DOMAIN, purpose: 'login' };
 const newChallenge = () => quiet(() => cm.generateChallenge({ domain: DOMAIN }));
 const verify = (req, extra = {}) => quiet(() => verifyLoginRequest(req, { ...deps, ...extra }));
 
 /** The honest wallet. It never asks whether it is banned: nothing in the proof depends on it. */
 async function prove(h, ch) {
   const ctx = { challengeId: ch.challengeId, challenge: ch.challenge, purpose: 'login' };
-  const sessionNonce = bbs.randScalar() % q;
-  const pkg = ao.proveAuth({ context: ctx, issuerPk, sig: h.sig, ms: h.ms, scalars: bi.fullScalars(h.ms, cred), revealedIdx: [],
-    domainHash: D, sessionNonce, pseudonym: PoseidonHash.hash3(h.ms, sessionNonce, D), nullifier: PoseidonHash.deriveNullifier(h.ms, D) });
-  const lb = ao.snarkLegBInputs(pkg);
-  const wt = { type: 'mem' };
-  await snarkjs.wtns.calculate({
-    pseudonym: hexToDec(lb.pseudonym), nullifier: hexToDec(lb.nullifier), commitmentX: hexToDec(lb.commitmentX), commitmentY: hexToDec(lb.commitmentY),
-    challenge: hexToDec(lb.challenge), domainHash: hexToDec(lb.domainHash), sessionNonce: hexToDec(lb.sessionNonce),
-    masterSecret: h.ms.toString(), blindingFactor: hexToDec(lb.blindingFactor),
-  }, wasm, wt);
-  const { proof, publicSignals } = await snarkjs.groth16.prove(zkey, wt);
-  return JSON.parse(JSON.stringify({ challengeId: ch.challengeId, package: ao.toWire(pkg), proof, publicSignals }));
+  const sessionNonce = FieldOperations.randomScalar();
+  const pkg = await ao.proveAuth({ context: ctx, issuerPk, sig: h.sig, ms: h.ms, scalars: bi.fullScalars(h.ms, cred), revealedIdx: [],
+    domainHash: D, sessionNonce, pseudonym: PoseidonHash.hash3(h.ms, sessionNonce, D), nullifier: PoseidonHash.deriveNullifier(h.ms, D) }, wallet);
+  return { req: JSON.parse(JSON.stringify({ challengeId: ch.challengeId, package: ao.toWire(pkg) })), ctx };
 }
-const login = async (h) => prove(h, await newChallenge());
+const login = async (h) => (await prove(h, await newChallenge())).req;
 
 console.log('\n=== The ban list is enforced at verification ===');
 const alice = holder(), bob = holder();
@@ -111,33 +105,35 @@ await ban(alice.nf);
 assert.deepEqual(await verify(inFlight), { ok: false, status: 403, reason: 'revoked' });
 ok('a ban issued after the challenge and the proof still applies → 403 revoked');
 
-const after = await login(alice);
-assert.equal(await snarkjs.groth16.verify(vk, after.publicSignals, after.proof), true, 'the banned holder CAN still build a valid proof');
+const afterP = await prove(alice, await newChallenge());
+const after = afterP.req;
+assert.equal((await ao.verifyLogin(issuerPk, ao.parseAuthPackage(after.package), { ...afterP.ctx, domainHash: D }, vkKey)).ok, true, 'the banned holder CAN still build a valid proof');
 assert.equal((await verify(after)).reason, 'revoked');
-ok('a banned holder\'s new proof is a valid Groth16 proof; the ban list alone refuses it');
+ok('a banned holder\'s new proof passes Leg A, the D-link and Groth16 (verifyLogin); the ban list alone refuses it');
 
-assert.equal((await verify(await prove(bob, bobChallenge))).ok, true);
+assert.equal((await verify((await prove(bob, bobChallenge)).req)).ok, true);
 ok("someone else's ban leaves bob's outstanding challenge usable");
 
 console.log('\n=== One spelling per nullifier ===');
 {
-  const req = await login(alice);
+  const { req, ctx } = await prove(alice, await newChallenge());
   const iNf = ao.PUBLIC_SIGNAL_ORDER.indexOf('nullifier');
-  const aliased = [...req.publicSignals];
-  aliased[iNf] = (BigInt(aliased[iNf]) + q).toString();
   const aliasHex = toHex(BigInt('0x' + alice.nf) + q);
   const aliasPkg = { ...req.package, nullifier: aliasHex };
   assert.throws(() => ao.parseAuthPackage(aliasPkg), /nullifier/);
-  assert.equal(await quiet(() => snarkjs.groth16.verify(vk, aliased, req.proof)), false);
+  const pkg = ao.parseAuthPackage(req.package);
+  const pubs = ao.revealedPublics(issuerPk, pkg, ctx, vkKey);
+  assert.equal(await gc.groth16VerifyCommitted(vkKey, pubs, pkg.D, pkg.A, pkg.B, pkg.Cp), true, 'control');
+  assert.equal(await gc.groth16VerifyCommitted(vkKey, pubs.map((x, k) => (k === iNf ? x + q : x)), pkg.D, pkg.A, pkg.B, pkg.Cp), false);
   assert.throws(() => sdkR.canonicalNullifier(aliasHex), /below q/);
-  const r = await verify({ ...req, package: aliasPkg, publicSignals: aliased });
+  const r = await verify({ ...req, package: aliasPkg });
   assert.deepEqual(r, { ok: false, status: 400, reason: 'package' });
-  ok('Nf + q (the same field element, absent from the list) is refused by the parser, by groth16.verify, by the registry key and by the pipeline');
+  ok('Nf + q (the same field element, absent from the list) is refused by the parser, by the Groth16 check, by the registry key and by the pipeline');
 
   const mixed = await login(alice);
-  mixed.publicSignals[iNf] = aliased[iNf];
-  assert.equal((await verify(mixed)).reason, 'publicSignals-range');
-  ok('an honest package with Nf + q in the public signals only → publicSignals-range');
+  const rm = await verify({ ...mixed, publicSignals: ['0', (BigInt('0x' + alice.nf) + q).toString()] });
+  assert.deepEqual(rm, { ok: false, status: 400, reason: 'publicSignals' });
+  ok('an honest package with Nf + q in a client publicSignals field → 400 publicSignals (since A1 no request may carry public signals)');
 }
 
 console.log('\n=== No clear answer from the registry → no login ===');

@@ -1,22 +1,26 @@
 /**
- * halp-auth.circom on BLS12-381: the port itself, and the range checks system soundness depends
- * on (G-7, R-1). Witness generation only: circom's `===` constraints abort witness computation,
- * so a rejected witness throws. (Groth16 proofs with the key: test/groth16-bls12381.test.mjs, e2e-halp.mjs
- * and the other tests that prove.)
+ * halp-auth.circom on BLS12-381: the port itself, and what the circuit does and does not check
+ * since A1 (2026-12-26). Witness generation only: circom's `===` constraints abort witness
+ * computation, so a rejected witness throws. (Groth16 proofs with the key: test/groth16-bls12381.test.mjs,
+ * test/committed-groth16.test.mjs, e2e-halp.mjs and the other tests that prove.)
  *
  * Port: circuits/build is the current source compiled with --prime bls12381 (recompiled here and
- *      compared byte-for-byte): 7,288 constraints over q; every include comes from the vendored
- *      BLS12-381 circomlib fork; BASE_G / BASE_H equal jubjub-noble's G_J / H_J; the build
+ *      compared byte-for-byte): 1,125 constraints over q, 6 public inputs (ms the last, committed),
+ *      no private input; every include comes from the vendored BLS12-381 circomlib fork; the build
  *      scripts pass --prime bls12381 (docs/leg-b-curve-migration.md §3).
- * Honest users: witnesses pass and satisfy the r1cs, whatever the size of the nullifier hash.
- * G-7: Leg C (crossgroup-bounded) is NOT sound on its own — a rational-witness prover is accepted
- *      with advantage ≈ 2^-8 (audit 2026-11-24). The system stays sound because the circuit
- *      range-checks masterSecret with Num2Bits(129): ms = 2^129 fails, 2^129 − 1 and 0 pass,
- *      ms = ℓ_J + 5 (the same C_bj as ms = 5) fails.
+ * Honest users: witnesses pass and satisfy the r1cs, whatever the size of ms or of the nullifier hash.
+ * G-7 (changed by A1): until 2026-12-26 Leg C (crossgroup-bounded) was not sound on its own (2^-8,
+ *      audit 2026-11-24) and the circuit's Num2Bits(129) on masterSecret kept the system sound:
+ *      ms = 2^129 and ms = ℓ_J + 5 (the same C_bj as ms = 5) were rejected here. A1 removes Leg C,
+ *      the Jubjub commitment and the range check: ms is any element of the one field q, and the
+ *      D-link binds it to the credential's ms in the same group. So those witnesses are now
+ *      ACCEPTED by the circuit, and the logins they would give are rejected by the D-link
+ *      (test/committed-groth16.test.mjs: ms + ℓ_J in the circuit → groth16, in the circuit and D →
+ *      link-D). An input ms + q is reduced by circom to ms: the same witness, no second nullifier.
  * Nullifier: the full Poseidon output, with no ban tree and no 252-bit mask (2026-12-23; the
  *      verifier checks bans, test/ban-check.test.mjs).
- * Other negatives (the prototype's scratch/bls12381-legb-port-2026-12-13/witness-bench.json):
- *      tampered pseudonym or commitment, a pseudonym hashed with BN254 Poseidon.
+ * Other negatives: tampered pseudonym or nullifier, another ms than P and Nf were computed from,
+ *      a pseudonym hashed with BN254 Poseidon.
  *
  * Run (needs `npm run build`, circuits/build/* and circom on PATH):  node test/circuit-bounds.test.mjs
  */
@@ -36,7 +40,7 @@ const SDK = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = resolve(SDK, '..');
 const CIRCUITS = resolve(ROOT, 'circuits');
 const require = createRequire(import.meta.url);
-const jj = require(resolve(SDK, 'dist/jubjub-noble.js'));
+const L_J = 0xe7db4ea6533afa906673b0101343b00a6682093ccc81082d0970e5ed6f72cb7n; // the old Jubjub subgroup order
 const K = require(resolve(SDK, 'dist/poseidon-constants-bls12381.js'));
 const { buildPoseidon } = require('circomlibjs');
 const R1CS = resolve(CIRCUITS, 'build/halp-auth.r1cs');
@@ -70,15 +74,13 @@ const next128 = () => (seed = (seed * 6364136223846793005n + 1442695040888963407
 
 const dec = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]));
 /** A witness that is consistent in every constraint EXCEPT possibly the ones under test. */
-function witness(ms, domainHash, { nullifier, pseudonym, r = 123456789n } = {}) {
-  const C = jj.toPt(jj.commit(ms, r)); // ms·G_J + r·H_J on Jubjub (ms reduced mod ℓ_J, as the curve does)
+function witness(ms, domainHash, { nullifier, pseudonym, msInput = ms } = {}) {
   const sessionNonce = 42n;
   return dec({
     pseudonym: pseudonym ?? H([ms, sessionNonce, domainHash]),
     nullifier: nullifier ?? H([ms, domainHash]),
-    commitmentX: C.x, commitmentY: C.y,
     challenge: 7n, domainHash, sessionNonce,
-    masterSecret: ms, blindingFactor: r,
+    masterSecret: msInput,
   });
 }
 async function accepts(input) {
@@ -100,10 +102,10 @@ console.log('\n=== Port: the circuit is the BLS12-381 build of the current sourc
 {
   const info = await snarkjs.r1cs.info(R1CS);
   assert.equal(BigInt(info.prime), q, 'r1cs prime = BLS12-381 scalar field');
-  assert.equal(info.nConstraints, 7288, 'constraint count (with the ban tree: 19,837)');
-  assert.equal(info.nVars, 7292, 'wires');
-  assert.equal(info.nPubInputs, 7, '7 public inputs');
-  assert.equal(info.nPrvInputs, 2, 'private inputs: masterSecret, blindingFactor');
+  assert.equal(info.nConstraints, 1125, 'constraint count (Leg C circuit: 7,288; with the ban tree: 19,837)');
+  assert.equal(info.nVars, 1130, 'wires');
+  assert.equal(info.nPubInputs, 6, '6 public inputs: P, Nf, ch, domainHash, sessionNonce, masterSecret (committed)');
+  assert.equal(info.nPrvInputs, 0, 'no private input (masterSecret is a committed public input; blindingFactor is gone)');
   const dir = mkdtempSync(join(tmpdir(), 'halp-circ-'));
   try {
     execFileSync('circom', ['halp-auth.circom', '--r1cs', '--prime', 'bls12381', '-o', dir], { cwd: CIRCUITS, stdio: 'pipe' });
@@ -111,10 +113,10 @@ console.log('\n=== Port: the circuit is the BLS12-381 build of the current sourc
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  ok('circuits/build/halp-auth.r1cs = fresh --prime bls12381 compile: 7,288 constraints, 7,292 wires, 7 public / 2 private inputs');
+  ok('circuits/build/halp-auth.r1cs = fresh --prime bls12381 compile: 1,125 constraints, 1,130 wires, 6 public / 0 private inputs');
 
   const includes = [...circuitSrc.matchAll(/^include "([^"]+)";/gm)].map((m) => m[1]);
-  assert.ok(includes.length >= 4 && includes.every((p) => p.startsWith('vendor/circomlib-bls12381/circuits/')), `includes: ${includes}`);
+  assert.ok(includes.length >= 1 && includes.every((p) => p.startsWith('vendor/circomlib-bls12381/circuits/')), `includes: ${includes}`);
   for (const [file, re] of [
     ['build-circuit.sh', /^circom halp-auth\.circom [^\n]*--prime bls12381[^\n]*$/m],
     ['build-circuit.ps1', /\$compileCmd = "circom halp-auth\.circom [^"]*--prime bls12381[^"]*"/],
@@ -127,16 +129,10 @@ console.log('\n=== Port: the circuit is the BLS12-381 build of the current sourc
   }
   ok('every include is vendor/circomlib-bls12381; build-circuit.sh, build-circuit.ps1, package.json compile with --prime bls12381 and no -l node_modules');
 
-  const base = (name) => {
-    const m = circuitSrc.match(new RegExp(`var ${name}\\[2\\] = \\[\\s*(\\d+),\\s*(\\d+)\\s*\\];`));
-    assert.ok(m, `${name} found in halp-auth.circom`);
-    return { x: BigInt(m[1]), y: BigInt(m[2]) };
-  };
-  assert.deepEqual(base('BASE_G'), jj.G_J_COORDS, 'BASE_G = G_J');
-  assert.deepEqual(base('BASE_H'), jj.H_J_COORDS, 'BASE_H = H_J');
-  assert.match(circuitSrc, /= HalpAuth\(129\);/, 'main is instantiated with msBitWidth = 129');
-  assert.match(circuitSrc, /component rBits = Num2Bits\(252\);/, 'blinding factor: 252 bits (ℓ_J < 2^252)');
-  ok("BASE_G / BASE_H = jubjub-noble G_J / H_J (GroupHash(\"G\"/\"H\", \"HALP_PC_\")); HalpAuth(129); r in 252 bits");
+  const code = circuitSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''); // without comments
+  assert.match(code, /component main \{public \[pseudonym, nullifier, challenge, domainHash, sessionNonce, masterSecret\]\} = HalpAuth\(\);/, 'main: six public inputs, masterSecret last');
+  assert.doesNotMatch(code, /BASE_G|BASE_H|Num2Bits|EscalarMul|BabyAdd|blindingFactor|commitmentX|signal input .*private/, 'no Jubjub commitment, no range check, no blinding factor');
+  ok('main = HalpAuth() with public [pseudonym, nullifier, challenge, domainHash, sessionNonce, masterSecret]; no Jubjub commitment, range check or blinding factor in the code');
 }
 
 console.log('\n=== Honest users ===');
@@ -181,18 +177,22 @@ console.log('\n=== Honest users ===');
 
 }
 
-console.log('\n=== G-7: Num2Bits(129) on masterSecret is what keeps Leg C sound ===');
+console.log('\n=== G-7 (changed by A1): no range check; ms is any element of q ===');
 {
-  assert.equal(await accepts(witness(next128(), D)), true, 'control: a 128-bit ms');
-  assert.equal(await accepts(witness(1n << 128n, D)), true, '2^128 is inside the 129-bit range (one bit of headroom)');
-  assert.equal(await accepts(witness((1n << 129n) - 1n, D)), true, '2^129 − 1 is the largest accepted ms');
-  assert.equal(await accepts(witness(0n, D)), true, 'ms = 0 is in range');
-  assert.equal(await accepts(witness(1n << 129n, D)), false, 'ms = 2^129 must be rejected');
-  assert.deepEqual(jj.toPt(jj.commit(jj.L_J + 5n, 123456789n)), jj.toPt(jj.commit(5n, 123456789n)), 'ms = ℓ_J + 5 opens the same C_bj as ms = 5');
-  assert.equal(await accepts(witness(jj.L_J + 5n, D)), false, 'ms = ℓ_J + 5 must be rejected');
+  assert.equal(await accepts(witness(next128(), D)), true, 'control: a 128-bit ms (the old size)');
+  for (const [name, ms] of [['2^128', 1n << 128n], ['2^129 − 1', (1n << 129n) - 1n], ['0', 0n], ['2^129 (rejected before A1)', 1n << 129n],
+    ['ℓ_J + 5 (the old Jubjub alias of 5, rejected before A1)', L_J + 5n], ['q − 1', q - 1n], ['a full-size random ms', BigInt('0x' + (await import('crypto')).randomBytes(32).toString('hex')) % q]]) {
+    assert.equal(await accepts(witness(ms, D)), true, `ms = ${name} is accepted by the A1 circuit`);
+  }
+  // ℓ_J + 5 is just another field element here: it has its OWN nullifier, so it is no alias of 5.
+  assert.notEqual(H([L_J + 5n, D]), H([5n, D]));
+  ok('ms ∈ {0, 2^128, 2^129 − 1, 2^129, ℓ_J + 5, q − 1, random < q} accepted: the circuit has no range check (the D-link binds ms instead)');
+  // An input ≥ q is reduced mod q by circom: the SAME witness (same P and Nf), not a second identity.
   const ms = next128();
-  assert.equal(await accepts(witness(ms + jj.L_J, D)), false, 'ms + ℓ_J must be rejected');
-  ok('ms ∈ {0, 2^128, 2^129 − 1} accepted; ms = 2^129 and the ℓ_J aliases (same C_bj) rejected by the range check');
+  assert.equal(await accepts(witness(ms, D, { msInput: ms + q })), true, 'ms + q as the input, with P and Nf of ms');
+  assert.equal(await accepts(witness(ms + q, D)), true);
+  assert.equal(H([ms + q, D]), H([ms, D]), 'and its nullifier is that of ms');
+  ok('an input ms + q is reduced to ms (same P, same Nf): no alias of ms exists in one field');
 }
 
 console.log('\n=== The nullifier is the full Poseidon output ===');
@@ -205,19 +205,20 @@ console.log('\n=== The nullifier is the full Poseidon output ===');
   ok('only Nf = H(ms, d) is accepted: a holder cannot show the verifier any other value than the one a ban names');
 }
 
-console.log('\n=== Other negative cases (prototype witness-bench) ===');
+console.log('\n=== Other negative cases ===');
 {
   const ms = next128();
   const w = witness(ms, D);
   assert.equal(await accepts({ ...w, pseudonym: String((BigInt(w.pseudonym) + 1n) % q) }), false, 'tampered pseudonym');
-  assert.equal(await accepts({ ...w, commitmentX: String((BigInt(w.commitmentX) + 1n) % q) }), false, 'tampered commitment');
-  const other = jj.toPt(jj.commit(ms, 987654321n));
-  assert.equal(await accepts({ ...w, commitmentX: String(other.x), commitmentY: String(other.y) }), false, 'commitment to another blinding factor');
+  assert.equal(await accepts({ ...w, nullifier: String((BigInt(w.nullifier) + 1n) % q) }), false, 'tampered nullifier');
+  assert.equal(await accepts({ ...w, masterSecret: String(ms + 1n) }), false, 'another ms than P and Nf were computed from');
+  assert.equal(await accepts({ ...w, domainHash: String((D + 1n) % q) }), false, 'another domainHash than P and Nf were computed from');
+  assert.equal(await accepts({ ...w, sessionNonce: '43' }), false, 'another sessionNonce than P was computed from');
   const bn = await buildPoseidon();
   const P_BN = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
   const bnPseudonym = bn.F.toObject(bn([ms, 42n, D % P_BN].map((x) => bn.F.e(x))));
   assert.equal(await accepts(witness(ms, D, { pseudonym: bnPseudonym })), false, 'pseudonym hashed with BN254 Poseidon');
-  ok('tampered pseudonym, tampered or foreign commitment and a BN254-Poseidon pseudonym all rejected');
+  ok('tampered pseudonym or nullifier; ms, domainHash or sessionNonce other than P and Nf were computed from; a BN254-Poseidon pseudonym: all rejected');
 }
 
 console.log(`\n${passed} passed`);

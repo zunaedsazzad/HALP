@@ -1,0 +1,215 @@
+{
+ "at": "2026-12-25T19:45:13.726Z",
+ "results": [
+  {
+   "name": "control: honest A1 logins verify",
+   "pass": true,
+   "detail": "ok/ok"
+  },
+  {
+   "name": "binary login size = 1,136 B (legA 656 + Groth16 192 + D,T_D,z_v 128 + 5 publics 160)",
+   "pass": true,
+   "detail": "1136 B"
+  },
+  {
+   "name": "spliceLegA (Leg A from another holder's login)",
+   "pass": true,
+   "detail": "legA"
+  },
+  {
+   "name": "publicValueTamper (P from another login)",
+   "pass": true,
+   "detail": "legA"
+  },
+  {
+   "name": "wrongDomainRejected (honest proof shown to another domain)",
+   "pass": true,
+   "detail": "domain"
+  },
+  {
+   "name": "forgedDomainSnarkRejected / forgedDomainTranscriptRejected",
+   "pass": true,
+   "detail": "legA, domain; control at d_fake: true"
+  },
+  {
+   "name": "replayUnderNewChallengeRejected",
+   "pass": true,
+   "detail": "legA, legA"
+  },
+  {
+   "name": "nullifierPlusQRejected",
+   "pass": true,
+   "detail": "parse"
+  },
+  {
+   "name": "purposeMismatchRejected",
+   "pass": true,
+   "detail": "purpose"
+  },
+  {
+   "name": "wrongIssuerKeyRejected",
+   "pass": true,
+   "detail": "legA"
+  },
+  {
+   "name": "unpinnedKeysRefused (A1 key under another VK_SHA256)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "malformedZkeyRefused (δ1 = identity, pin still passes)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "ms in circuit ≠ ms in link (D holds the credential ms)",
+   "pass": true,
+   "detail": "groth16"
+  },
+  {
+   "name": "ms in D ≠ ms in Leg A (D and circuit hold ms')",
+   "pass": true,
+   "detail": "link-D"
+  },
+  {
+   "name": "splice D from another login",
+   "pass": true,
+   "detail": "legA"
+  },
+  {
+   "name": "splice TD from another login",
+   "pass": true,
+   "detail": "legA"
+  },
+  {
+   "name": "splice zv from another login",
+   "pass": true,
+   "detail": "link-D"
+  },
+  {
+   "name": "splice Cp from another login",
+   "pass": true,
+   "detail": "groth16"
+  },
+  {
+   "name": "splice A from another login",
+   "pass": true,
+   "detail": "groth16"
+  },
+  {
+   "name": "splice B from another login",
+   "pass": true,
+   "detail": "groth16"
+  },
+  {
+   "name": "splice the link and/or the Groth16 proof from the SAME holder's other login",
+   "pass": true,
+   "detail": "legA, groth16, legA"
+  },
+  {
+   "name": "changed nullifier",
+   "pass": true,
+   "detail": "legA"
+  },
+  {
+   "name": "changed pseudonym",
+   "pass": true,
+   "detail": "legA"
+  },
+  {
+   "name": "changed domainHash",
+   "pass": true,
+   "detail": "domain"
+  },
+  {
+   "name": "changed sessionNonce",
+   "pass": true,
+   "detail": "legA"
+  },
+  {
+   "name": "transcript says changed nullifier, SNARK proves the true one",
+   "pass": true,
+   "detail": "groth16"
+  },
+  {
+   "name": "transcript says changed pseudonym, SNARK proves the true one",
+   "pass": true,
+   "detail": "groth16"
+  },
+  {
+   "name": "transcript says changed domainHash (fresh Nf for d_fake, circuit at d_real), SNARK proves the true one",
+   "pass": true,
+   "detail": "groth16"
+  },
+  {
+   "name": "changed verifier challenge",
+   "pass": true,
+   "detail": "legA"
+  },
+  {
+   "name": "Leg A over a forged signature",
+   "pass": true,
+   "detail": "legA"
+  },
+  {
+   "name": "a1VerifierKey refuses δ1 := δ1 + g1",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "a1VerifierKey refuses δ1 := IC_ms (attacker-known relation)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "a1VerifierKey refuses δ1 := g1",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "a1VerifierKey refuses δ1 = identity",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "control: a1VerifierKey accepts the true δ1 (e(δ1,g2) = e(g1,δ2))",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "positive control: with δ1' = IC_ms (unchecked) the mix-and-match forgery IS accepted",
+   "pass": true,
+   "detail": "accepted"
+  },
+  {
+   "name": "the same forgery under the pinned δ1 is rejected",
+   "pass": true,
+   "detail": "link-D"
+  },
+  {
+   "name": "positive control: tampered key, no self-check → same tag for one holder at two domains",
+   "pass": true,
+   "detail": "pin passes true, well-formed true, same true, other holder differs true"
+  },
+  {
+   "name": "openPinnedProver refuses the tampered A1 key (self-check), nothing returned",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "ms not found in either message (JSON + binary, BE/LE, hex/dec/base64, ±ms, ms·IC_ms)",
+   "pass": true,
+   "detail": "no hit"
+  },
+  {
+   "name": "positive control: a message that carried snarkjs publicSignals is caught by the search",
+   "pass": true,
+   "detail": "message 0: decimal"
+  },
+  {
+   "name": "only fixed or revealed fields repeat across two domains",
+   "pass": true,
+   "detail": "v, purpose, revealedScalars"
+  }
+ ]
+}

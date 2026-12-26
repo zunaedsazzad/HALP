@@ -2,6 +2,9 @@
 
 Date: 2026-12-09. Source: [pq-feasibility-report.md](pq-feasibility-report.md) (the "report").
 Status: **Phases 0, 1, 2 and 3 implemented (2026-12-09), not committed.** Phases 4–12 not started.
+**2026-12-26:** D1 changed (full-size `ms`), and Leg C was replaced by the D-link of method A1 (`ms` as a
+committed public input of Groth16; [a1-migration.md](a1-migration.md)). Read "Leg C" in Phases 5–9 below as "the
+D-link" where the text says so.
 
 ## 0. Decisions
 
@@ -9,10 +12,10 @@ Status: **Phases 0, 1, 2 and 3 implemented (2026-12-09), not committed.** Phases
 
 | # | Question | Decision | What it means for the plan |
 |---|---|---|---|
-| D1 | `ms` size | **Keep 128 bits** | No circuit change, no new zkey, no new constraint count. The paper claims NIST category 1 per user, with the multi-target caveat (report §9.3). The 256-bit path (report §5) stays documented and is not planned. |
+| D1 | `ms` size | ~~Keep 128 bits~~ **Changed by you on 2026-12-26: 255 bits, uniform mod q** | It came with A1, which needed a new circuit and zkey anyway (1,125 constraints, dev key, `docs/a1-migration.md`). New secrets: about 2^127 Grover work per holder, 2^112 for one of 2^30 (report §9.3 caveat). Secrets stored under the old 128-bit rule are still accepted and keep about 2^64 until re-issued. Until 2026-12-26: 128 bits, no circuit change |
 | D2 | Leg A after the move to CFRG | **Standard CFRG proof** | Leg A is a byte-standard CFRG Blind-BBS proof. HALP's own data (Leg C first round, P, Nf, context) goes into the CFRG presentation header `ph`. HALP's Fiat–Shamir challenge becomes the CFRG challenge. |
-| D3 | Trusted setup (R-3) | **Multi-party Groth16 ceremony** | Keep Groth16. The circuit does not change (D1), so the ceremony runs **once**, provided the curve is fixed first. Since 2026-12-17 Leg B is on BLS12-381 (`docs/leg-b-curve-migration.md`), so the ceremony runs on that build. It can run at any point after Phase 1. |
-| D4 | Leg C hiding level | **2^-105 per repetition, +16 B** | Drop the redundant "extraction" parameter check. `PARAMS_DEFAULT` becomes `{t:128, λc:16, λs:105, R:8}`. Soundness still rests on the circuit's `Num2Bits(129)`, as it does today. |
+| D3 | Trusted setup (R-3) | **Multi-party Groth16 ceremony** | Keep Groth16. The ceremony runs **once**, on the final circuit. Since 2026-12-17 Leg B is on BLS12-381 (`docs/leg-b-curve-migration.md`), and since 2026-12-26 it is the A1 circuit, so the ceremony runs on that build and must also output δ1 (published in `verification_key_with_delta1.json`, pinned as `VK_SHA256_D1`). It can run at any point after Phase 1. |
+| D4 | Leg C hiding level | **2^-105 per repetition, +16 B** | Drop the redundant "extraction" parameter check. `PARAMS_DEFAULT` becomes `{t:128, λc:16, λs:105, R:8}`. Soundness still rests on the circuit's `Num2Bits(129)`, as it does today. *Moot since 2026-12-26: Leg C and `Num2Bits(129)` are removed.* |
 
 ### 0.2 Defaults I chose (say so if you want them changed)
 
@@ -30,7 +33,7 @@ Status: **Phases 0, 1, 2 and 3 implemented (2026-12-09), not committed.** Phases
   - No commit or push unless you ask.
   - Do not touch the tag `stack-l-final`.
 - **Circuit and keys:**
-  - No circuit change at all (D1).
+  - No circuit change at all (D1). *Lifted once on 2026-12-26 for A1, by your decision (`docs/a1-migration.md`).*
   - The zkey changes only in Phase 9, and only with your OK at that time.
 - **Paper outputs:** no overwrite of `paper/halp-eval-tables.tex` or `eval_figures/` outputs. Benches go to
   `BENCH_OUT_DIR=scratch/...`. I report the numbers and ask before regenerating the paper files.
@@ -56,12 +59,12 @@ Status: **Phases 0, 1, 2 and 3 implemented (2026-12-09), not committed.** Phases
 | Credential signature | BBS+ `(A, e, s)`, HALP-specific generators and hashing (`bbs-noble.ts`) | **CFRG BBS `(A, e)`**, ciphersuite BLS12-381-SHA-256 (BBS -15) |
 | Issuance | HALP blind BBS+: `C = s'·h0 + ms·h1`, Schnorr PoK, `s = s' + s''` | **CFRG Blind BBS -05**: `C = Q_2·secret_prover_blind + J_1·ms`, CFRG commitment proof, `BlindSign`, `BlindVerify`. One documented extension: `ms` is a raw 128-bit committed **scalar**, not a hashed message (same pattern as the nym draft's `prover_nyms`) |
 | Leg A | CDL16 proof, challenge = HALP SHA-256 mod ℓ_bj, 656 B | **CFRG `BlindProofGen` output**, `ph` = HALP transcript, challenge = CFRG `hash_to_scalar` mod r. About 590 B (estimate) |
-| Leg C | λs = 88, 1,552 B; link ① uses `c mod ℓ` | **λs = 105, 1,568 B** (λs = 106 since the Jubjub port of 2026-12-17; the size is unchanged); link ① uses the CFRG challenge mod r; per-repetition `c_i` derived from it |
-| Leg B (circuit, zkey) | `HalpAuth(20,129)` on BLS12-381, 19,837 constraints, single-party **dev-only** zkey (BN254 with 19,879 constraints until 2026-12-17; `docs/leg-b-curve-migration.md`) | **Same circuit** (since 2026-12-23 it is `HalpAuth(129)`, 7,288 constraints, with no ban tree; record §17). zkey from a **multi-party ceremony**, new `VK_SHA256` pin; prover also checks the zkey is well-formed |
-| `ms` | 128 bits | 128 bits (D1) |
+| Leg C | λs = 88, 1,552 B; link ① uses `c mod ℓ` | **Removed 2026-12-26 (A1).** Replaced by the D-link: `D = ms·IC_ms + v·δ1`, `T_D`, `z_v` (128 B), answered with Leg A's own response for `ms` under the one challenge mod q (= r) |
+| Leg B (circuit, zkey) | `HalpAuth(20,129)` on BLS12-381, 19,837 constraints, single-party **dev-only** zkey (BN254 with 19,879 constraints until 2026-12-17; `docs/leg-b-curve-migration.md`) | Since 2026-12-26 the A1 circuit `HalpAuth()`: 1,125 constraints, six public inputs, `masterSecret` committed (2026-12-23 → 26: `HalpAuth(129)`, 7,288 constraints; record §17, §18). zkey from a **multi-party ceremony** that also outputs δ1, new `VK_SHA256_D1` pin; prover also checks the zkey is well-formed |
+| `ms` | 128 bits | 255 bits, uniform mod q (D1 as changed on 2026-12-26); old 128-bit secrets still accepted |
 | Baseline | none | **CFRG per-verifier pseudonyms** (`bbs-pseudonym.ts`, nym -05) and a crossover benchmark for N = 1, 10, 100, 1000 |
 | HTTP | issuance and login answer 501 | Stage 5 issuance and Stage 6 login run on the new formats; end-to-end latency measured |
-| Paper claim | "PQ-unlinkable, revocable" | "**Post-quantum computational** cross-verifier unlinkability for unlimited verifiers (Poseidon, Grover ≈ 2^64 per user); classical soundness and revocation" |
+| Paper claim | "PQ-unlinkable, revocable" | "**Post-quantum computational** cross-verifier unlinkability for unlimited verifiers (Poseidon, Grover ≈ 2^127 per user since 2026-12-26; ≈ 2^64 for secrets stored under the old 128-bit rule); classical soundness and revocation" |
 
 Login cost after the plan is an estimate:
 
@@ -355,6 +358,11 @@ constant.
 
 ### Phase 5 — HALP issuance on Blind BBS with raw committed `ms` (1 week)
 
+> **To check first (2026-12-26, not built).** With a full-size `ms` (D1 as changed), this phase may not need its
+> raw-scalar extension at all: `ms` could be an ordinary committed message, and the wallet would use its scalar
+> (the output of `messages_to_scalars`) in `D` and in the circuit. Check that the scalar is uniform mod q and that
+> nothing else needs the raw value, before building step 1. Steps 2's "`ms < 2^128`" checks become "`ms < q`".
+
 1. **The `ms` extension, isolated and named** (in `bbs-cfrg-blind.ts`).
    - Add `commitScalars(scalars)`: the same as `commit`, but committed values are passed as **raw scalars**,
      not mapped by `messages_to_scalars`. The precedent is nym -05 §7.1.1.
@@ -369,8 +377,9 @@ constant.
    - The holder keeps `secret_prover_blind` (replacing `s'`) and stores `(A, e, secret_prover_blind)`.
    - Signer messages = VC attributes through CFRG `messages_to_scalars`.
    - The header holds the credential type and the issuer DID, for domain separation.
-   - The holder checks `ms < 2^128` before committing.
+   - The holder checks `ms < 2^128` before committing. *Since 2026-12-26: `ms < q`.*
    - The issuer **cannot** check the range of `ms`; that stays enforced at login by the circuit (unchanged).
+     *Since 2026-12-26 (A1) no range is needed: `ms` is one value mod q everywhere.*
 3. **`bbs-proof-utils.ts`:** `credentialToMessages` keeps its canonical bytes. Only the scalar mapping changes
    (CFRG `map_to_scalar` instead of the 32-byte SHA-256 reduction).
 
@@ -390,37 +399,40 @@ passing on the old path.
 
 ### Phase 6 — Leg A as a standard CFRG proof; orchestrator v3 (1.5–2 weeks)
 
+> **Since 2026-12-26 the D-link replaces Leg C** (method A1). Steps 1.2, 1.6, 2 and 3 below are written for it.
+> Leg C's `c mod ℓ_J` challenge, its per-repetition `c_i` and `C_bj` are gone, so the CFRG challenge (mod r = q)
+> is used directly.
+
 1. **Prover flow in `auth-orchestrator.ts` `proveAuth`:**
    1. `bbs-cfrg-blind` `proofInit` over `(A, e)`, with:
       - undisclosed = hidden attributes, `secret_prover_blind` and `ms`;
       - output: `(Abar, Bbar, D, T1, T2)` and the nonce `m~_ms`.
-   2. Leg C `proveCommit(ms, ρ_ms = m~_ms)`. This gives `C_bj`, `P_bls`, `T_link` and the repetitions.
-   3. `ph` = `HALP_AUTH_V3` transcript:
-      `purpose ‖ challengeId ‖ verifier challenge ‖ domainHash ‖ LegC commit bytes ‖ P ‖ Nf ‖ nonce`.
+   2. D-link commit with `ρ_ms = m~_ms`: `v, ρ_v ←$ Z_q`, `D = ms·IC_ms + v·δ1`, `T_D = m~_ms·IC_ms + ρ_v·δ1`.
+   3. `ph` = the HALP transcript (`HALP_AUTH_V4` today, then V5):
+      `VK_SHA256_D1 ‖ purpose ‖ challengeId ‖ verifier challenge ‖ domainHash ‖ D ‖ T_D ‖ P ‖ Nf ‖ nonce`.
       The issuer pk, the disclosed messages and Leg A's points are already inside the CFRG challenge.
    4. `c = proofChallengeCalculate(..., ph)`. This is the CFRG challenge, mod r.
    5. `proofFinalize(c)` gives the standard Leg A proof. `sMs = m^_ms`.
-   6. Leg C `proveFinish(c)`.
-   7. SNARK binding challenge = `SHA256("HALP_SNARK_BIND_V2" ‖ ph ‖ Abar ‖ Bbar ‖ D ‖ c) mod q` (q is the
-      BLS12-381 scalar field; it was `mod p_BN254` until the 2026-12-17 port).
-      `challenge` is public input 5 of 7.
-2. **`crossgroup-bounded.ts`:**
-   - link ① and `z_t` use `c mod r` (replace `cL(c)` at `:384`, `:436` for link ①);
-   - per-repetition `c_i = H("HALP_CG_V3" ‖ c ‖ params ‖ i) mod 2^λc`;
-   - the transcript label changes to V3.
+   6. D-link response `z_v = ρ_v + c·v`.
+   7. SNARK binding challenge = `SHA256("HALP_SNARK_BIND_V3" ‖ ph ‖ Abar ‖ Bbar ‖ D_cfrg ‖ c) mod q` (q is the
+      BLS12-381 scalar field; it was `mod p_BN254` until the 2026-12-17 port; `D_cfrg` is the CFRG proof's own
+      point D, not the D-link's). `challenge` is public input 3 of 6. Then the Groth16 proof with `ms`
+      committed, and `C' = C − v·G1`.
+2. ~~`crossgroup-bounded.ts`~~ (removed 2026-12-26). The D-link needs no change of challenge: it is already
+   mod q, which is the CFRG r.
 3. **Verifier (`verifyAuth`, `verifyLogin`):**
    - rebuild `ph` from the verifier's own challenge record and the package;
    - run the standard `blindProofVerify(pk, proof, header, ph, disclosed)`;
    - read `m^_ms` from the proof at the `ms` index;
-   - `verifyCrossGroup(legC, c, m^_ms)`;
-   - every existing check (domain, P/Nf/nonce equality, `C_bj` == SNARK commitment, public signals < q, SNARK
-     challenge) stays.
+   - the D-link equation `m^_ms·IC_ms + z_v·δ1 = T_D + c·D`;
+   - every existing check (domain, values < q, the committed Groth16 check with the verifier's own five public
+     values and `D`, the pinned `VK_SHA256_D1`) stays.
 4. **Wire format** (`toWire`, `parseAuthPackage`): replace `legA` with the CFRG proof octets plus a `header`
    field; the strict parser rejects the old shape.
 5. **`verifier-service/src/services/auth-checks.ts`:** no logic change. The pinned issuer keys
    (`ISSUER_PUBLIC_KEYS`) stay G2 points, now CFRG public keys.
-6. **e2e (`e2e-halp.mjs`):** CFRG issuance → login. All 16 rejection cases must still be rejected. Two new
-   cases:
+6. **e2e (`e2e-halp.mjs`):** CFRG issuance → login. All rejection cases must still be rejected (22 since
+   2026-12-26). Two new cases:
    - **`phTamperRejected`**: any change to `ph` breaks the CFRG proof.
    - **`legAStandardVerifies`**: Leg A passes a plain `blindProofVerify` called with no HALP code around it,
      which shows D2.
@@ -442,7 +454,7 @@ Tests rewritten for the new Leg A:
 Each keeps its intent. Only the way credentials and packages are built changes.
 
 **Done when:** the full suite and the e2e pass on CFRG credentials; Leg A is accepted by the stand-alone CFRG
-verifier; the mix-and-match splices (Leg A from user X, Leg C from user Y) are still rejected.
+verifier; the mix-and-match splices (Leg A from user X, D-link and Groth16 from user Y) are still rejected.
 
 ### Phase 7 — hiding proof and simulator tests (1–2 weeks, parallel)
 
@@ -484,8 +496,9 @@ verifier; the mix-and-match splices (Leg A from user X, Leg C from user Y) are s
 
 ### Phase 9 — multi-party Groth16 ceremony (D3)
 
-The circuit does not change (D1), so this runs once. It needs Phase 1b, so that provers can check
-well-formedness of the result.
+It runs once, on the A1 circuit of 2026-12-26 (the circuit changed with A1; D1 as changed). It needs Phase 1b,
+so that provers can check well-formedness of the result. **It must output δ1**: δ1 is in the final zkey only;
+`export-keys.js` reads it twice, checks it, and publishes `verification_key_with_delta1.json` and `VK_SHA256_D1`.
 
 Since the BLS12-381 port (2026-12-17, `docs/leg-b-curve-migration.md` §6) the ceremony has two phases.
 The Hermez Powers of Tau is BN254-only, so phase 1 is HALP's own BLS12-381 Powers of Tau
@@ -501,13 +514,14 @@ until this phase replaces it.
    - `20-contribute.md`: instructions for one contributor (download the latest zkey, `zkey contribute` with OS
      entropy, publish the printed hash, wipe).
    - `30-beacon.sh`: a public randomness value fixed in advance.
-   - `40-verify-export.sh`: `zkey verify`, export, `export-keys.js` (writes the new `VK_SHA256`).
+   - `40-verify-export.sh`: `zkey verify`, export, `export-keys.js` (writes the new `VK_SHA256` and `VK_SHA256_D1`,
+     and `verification_key_with_delta1.json`).
 2. **Dry run (1 day):** three local contributors. It must produce a verifying zkey, a new pin, and pass the full
    suite and the e2e with the new pin.
 3. **Real ceremony (your part):** at least 3 independent contributors, at least one outside the project. I
    prepare the instructions. You pick the people and the beacon source.
-4. **After it:** publish the transcript; update `VK_SHA256` in the overview §3, the README and the paper. The
-   new zkey replaces the dev one **only with your OK**.
+4. **After it:** publish the transcript and δ1; update `VK_SHA256_D1` (and `VK_SHA256`) in the overview §3, the
+   README and the paper. The new zkey replaces the dev one **only with your OK**.
 
 **Done when:** the published transcript verifies, the new pin is set everywhere, and the full suite and the e2e
 pass.
@@ -573,7 +587,6 @@ Tests:
 | CFRG drafts change (BBS -15, Blind -05, nym -05) | Phases 2, 3, 5 | Pin versions (Phase 0); keep the vectors in the repo; one `api_id` constant per draft |
 | Draft inconsistencies (nym §5 vs §8.3 `api_id`; Blind `signer_blind` unused) | Phase 3, 5 | Follow the sections the vectors match; note it in `pq-claim.md` |
 | Exposing `m~_ms` from `proofInit` breaks single use | Phase 2, 6 | Single-use state object (as G-10), test for a second finalize |
-| The mod-ℓ → mod-r challenge change in Leg C breaks a hidden assumption | Phase 6 | Link ① is BLS-only; `c_i` is hashed from `c`; the rational-witness and splice tests rerun |
 | Dropping the extraction check weakens something unexpected | Phase 1a | Written theorem + the rational-witness regression test against the circuit; `verifyAuth` fail-closed without the SNARK commitment |
 | "Standard BBS" disputed because of the raw-scalar `ms` | Paper | One named extension, the same pattern as nym -05; Leg A verifies with a plain CFRG verifier (Phase 6 test) |
 | Benchmark unfairness (snarkjs wasm vs noble JS) | Phase 4, 11 | Same arithmetic for the BBS parts; a separate column that names library-bound costs |

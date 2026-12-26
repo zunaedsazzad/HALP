@@ -16,7 +16,10 @@
  *
  * Uses the SDK, the REAL verifier ChallengeManager + verifier-domain policy, an in-memory
  * ban list, and the real circuit and verification key. The HTTP routes are 501 until Stage 6,
- * so the verifier below follows the step list in proof-verification.ts.
+ * so the verifier below follows the step list in proof-verification.ts. A1 (2026-12-26): one
+ * verifyLogin call does Leg A, the D-link and the committed-input Groth16 with publics the
+ * verifier rebuilds; a proof for another domain now fails with reason 'domain' (was
+ * 'domain-transcript').
  *
  * Run (needs `npm run build` and circuits/build/*):  node test/domain-origin.test.mjs
  */
@@ -25,13 +28,13 @@ import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { strict as assert } from 'node:assert';
-import * as snarkjs from 'snarkjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SDK = resolve(HERE, '..');
 const ROOT = resolve(SDK, '..');
 const require = createRequire(import.meta.url);
 const ao = require(resolve(SDK, 'dist/auth-orchestrator.js'));
+const gc = require(resolve(SDK, 'dist/groth16-committed.js'));
 const bi = require(resolve(SDK, 'dist/blind-issuance.js'));
 const bbs = require(resolve(SDK, 'dist/bbs-noble.js'));
 const { FieldOperations } = require(resolve(SDK, 'dist/crypto-utils.js'));
@@ -45,13 +48,13 @@ const { loadVerifierDomain, checkClientDomain } = vsRequire(resolve(ROOT, 'verif
 
 const WASM = resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm');
 const ZKEY = resolve(ROOT, 'circuits/build/halp-auth_final.zkey');
-const VK = resolve(ROOT, 'verifier-service/circuits/verification_key.json');
+const VK = resolve(ROOT, 'verifier-service/circuits/verification_key_with_delta1.json');
+const PIN_D1 = readFileSync(resolve(ROOT, 'verifier-service/circuits/verification_key_with_delta1.sha256'), 'utf8').trim();
 const vKey = JSON.parse(readFileSync(VK, 'utf8'));
+const key = gc.loadVerifierKey(vKey, PIN_D1);
 const wasm = { type: 'mem', data: new Uint8Array(readFileSync(WASM)) };
 const zkey = { type: 'mem', data: new Uint8Array(readFileSync(ZKEY)) };
-
-const F_Q = FieldOperations.FIELD_MODULUS;
-const hexToDec = (h) => BigInt('0x' + h).toString();
+const wallet = await gc.openCommittedProver(zkey, wasm, PIN_D1);
 const toHex = (x) => x.toString(16).padStart(64, '0');
 async function quiet(fn) {
   const l = console.log, w = console.warn; console.log = console.warn = () => {};
@@ -61,7 +64,7 @@ let passed = 0;
 const ok = (n) => { console.log(`  ✓ ${n}`); passed++; };
 
 await PoseidonHash.init();
-assert.equal(vKey.nPublic, 7, 'expects the circuit with a public domainHash (G-11) and no ban tree');
+assert.equal(vKey.nPublic, 6, 'expects the A1 circuit: [P, Nf, ch, domainHash, nonce, ms (committed)], no ban tree');
 
 // ── holder ────────────────────────────────────────────────────────────────────
 const ms = FieldOperations.randomMasterSecret();
@@ -99,37 +102,25 @@ function makeVerifier(configured) {
       const cv = await quiet(() => cm.validateAndConsume(req.challengeId, req.challenge));        // step 2
       if (!cv.valid) return { ok: false, reason: 'challenge' };
       if (cv.challenge.domain !== domain) return { ok: false, reason: 'challenge-domain' };
-      const vl = ao.verifyLogin(issuerPk, req.pkg, req.publicSignals, { ...ctxOf(cv.challenge), domainHash: PoseidonHash.domainHash(domain) }); // step 4
+      const pkg = ao.parseAuthPackage(JSON.parse(JSON.stringify(req.wire)));                     // step 3
+      const vl = await ao.verifyLogin(issuerPk, pkg, { ...ctxOf(cv.challenge), domainHash: PoseidonHash.domainHash(domain) }, key); // steps 4–5
       if (!vl.ok) return { ok: false, reason: vl.reason };
-      if (!(await snarkjs.groth16.verify(vKey, req.publicSignals, req.proof))) return { ok: false, reason: 'groth16' };
-      const iNf = ao.PUBLIC_SIGNAL_ORDER.indexOf('nullifier');
-      if (bans.has(toHex(BigInt(req.publicSignals[iNf])))) return { ok: false, reason: 'revoked' };
-      return { ok: true, nullifier: req.publicSignals[iNf] };
+      if (bans.has(vl.nullifier)) return { ok: false, reason: 'revoked' };                          // step 6
+      return { ok: true, nullifier: vl.nullifier };
     },
   };
 }
 
 /** Prove for a given domainHash. A banned holder can still prove: the verifier's list refuses. */
 async function prove(domainHash, ch) {
-  const sessionNonce = bbs.randScalar() % F_Q;
+  const sessionNonce = FieldOperations.randomScalar();
   const Nf = PoseidonHash.deriveNullifier(ms, domainHash);
-  const pkg = ao.proveAuth({
+  const pkg = await ao.proveAuth({
     context: ctxOf(ch), issuerPk,
     sig: bi.deserializeSig(sig), ms, scalars: bi.fullScalars(ms, cred), revealedIdx: [],
     pseudonym: PoseidonHash.hash3(ms, sessionNonce, domainHash), nullifier: Nf, domainHash, sessionNonce,
-  });
-  const lb = ao.snarkLegBInputs(pkg);
-  const input = {
-    pseudonym: hexToDec(lb.pseudonym), nullifier: hexToDec(lb.nullifier),
-    commitmentX: hexToDec(lb.commitmentX), commitmentY: hexToDec(lb.commitmentY),
-    challenge: hexToDec(lb.challenge),
-    domainHash: hexToDec(lb.domainHash), sessionNonce: hexToDec(lb.sessionNonce),
-    masterSecret: ms.toString(), blindingFactor: hexToDec(lb.blindingFactor),
-  };
-  const wtns = { type: 'mem' };
-  await snarkjs.wtns.calculate(input, wasm, wtns);
-  const { proof, publicSignals } = await snarkjs.groth16.prove(zkey, wtns);
-  return { challengeId: ch.challengeId, challenge: ch.challenge, domain: ch.domain, pkg, proof, publicSignals };
+  }, wallet);
+  return { challengeId: ch.challengeId, challenge: ch.challenge, domain: ch.domain, wire: ao.toWire(pkg) };
 }
 
 /** The HONEST wallet: domain from the verifier's origin; refuses a mismatching challenge. */
@@ -166,7 +157,7 @@ ok('control: genuine bank.example login is accepted');
   const stripped = { ...(await bank.challenge()), domain: undefined };
   const r = await bank.verify(await walletLogin(EVIL, stripped));
   assert.equal(r.ok, false);
-  assert.equal(r.reason, 'domain-transcript');
+  assert.equal(r.reason, 'domain');
   ok('S1b: relayed bank challenge refused; with its domain stripped the proof is for evil.example and the bank rejects it');
 }
 
@@ -177,13 +168,13 @@ assert.notEqual(atEvil.nullifier, Nf_bank);
 ok('S1c: logging in at evil.example yields Nf_evil ≠ Nf_bank (no cross-site link)');
 
 // S2: evil registers what it has (G-1 still open). The user is NOT banned at the bank.
-bans.add(toHex(BigInt(atEvil.nullifier)));
+bans.add(atEvil.nullifier);
 const stillIn = await bank.verify(await walletLogin(BANK, await bank.challenge()));
 assert.equal(stillIn.ok, true, `bank login after evil's insert: ${stillIn.reason}`);
 ok('S2: evil inserting Nf_evil into the registry does not ban the user at bank.example');
 
 // S3: the bank bans the user; the user then tries spelling variants of bank.example.
-bans.add(toHex(BigInt(Nf_bank)));
+bans.add(Nf_bank);
 assert.equal((await bank.verify(await walletLogin(BANK, await bank.challenge()))).reason, 'revoked', 'banned');
 let issuedFor = new Set();
 for (const v of ['BANK.example', 'bank.example.', 'bank.example:443', 'https://Bank.Example/login']) {
@@ -196,7 +187,7 @@ for (const v of ['BANK.example', 'bank.example.', 'bank.example:443', 'https://B
   const raw = PoseidonHash.hashMany(PoseidonHash.domainChunks(v));
   const r = await bank.verify(await prove(raw, await bank.challenge()));
   assert.equal(r.ok, false);
-  assert.equal(r.reason, 'domain-transcript');
+  assert.equal(r.reason, 'domain');
 }
 assert.deepEqual([...issuedFor], ['bank.example']);
 ok('S3: variants all map to bank.example; the banned user cannot get a fresh nullifier (4/4 rejected)');

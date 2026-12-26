@@ -100,9 +100,10 @@ and what to leave until after.
     paper: `bench-nym.mjs` stops at N = 1024 because of our own cap (`MAX_MESSAGES` in `bbs-cfrg.ts`).
   - Say in the paper: a ban on a daily ID lasts one day; CFRG users could renew the credential every month
     instead; IDs per scope are already proposed in arXiv 2510.05419.
-- [ ] **Decide: commit-and-prove on top of option A?** (record §16) Estimated from measured parts: prove 1.8 s → 0.57 s,
-  login 2.7 KB → 1.1 KB, `ms` could be 255-bit (Grover 2^127 instead of 2^64). Still not faster than CFRG.
-  Costs: removes Leg C / the cross-group binding from the design, needs a Rust prover, new security arguments.
+- [x] **Decide: commit-and-prove on top of option A?** (record §16) Decided 2026-12-26: method A1 (committed-input
+  Groth16, Crescent style; `docs/leg-c-decision.md`), built on branch `a1-migration` (`docs/a1-migration.md`,
+  record §18). Leg C is removed, `ms` is uniform mod q (Grover about 2^127 per holder for new secrets). No Rust
+  prover was needed (snarkjs). Measured numbers: `docs/a1-migration.md` §4. Still not faster than CFRG at small N.
 - [ ] **Plan Phase 7: hiding proof and simulator test** (1–2 weeks). See §3.
 - [ ] **Comparison table** (Table I): EL PASSO (a reviewer asked for it), FAB, ShadowPath, NACRE, zk-promises,
   SNARKBlock, BLAC, CFRG pseudonyms, Crescent, Longfellow, zkLogin, World ID, Self, Privado ID.
@@ -115,7 +116,9 @@ and what to leave until after.
 - [ ] **Limitations, said plainly:**
   - soundness is not quantum-safe (pairings);
   - the key is a dev key until the ceremony;
-  - the 128-bit `ms` gives about 2^64 per target against Grover (state the multi-target bound too);
+  - a full-size `ms` gives about 2^127 per target against Grover, 2^112 for one of 2^30 (state the multi-target
+    bound); secrets stored under the old 128-bit rule keep about 2^64 until re-issued;
+  - the D-link's soundness rests on the website's δ1 being the real one (pinned with `VK_SHA256_D1`);
   - Poseidon has no published quantum analysis (it is an assumption).
 - [ ] **Fix the wrong references** in the latest draft (`~/Downloads/HALP_SP (2).pdf`):
   - [19] Coconut omits Sarah Meiklejohn;
@@ -137,10 +140,10 @@ Phases 0–4 are done (Phase 4: 2026-12-23).
 |---|---|---|---|---|
 | 4 | Crossover benchmark `bench-nym.mjs`: CFRG pseudonyms vs HALP for N = 1, 10, 100, 1000 contexts; median, p95, size; a column that names library-bound costs | 3 | 2–3 days | [x] |
 | 5 | HALP issuance on Blind BBS with a raw committed `ms` | 2 | 1 week | [ ] |
-| 6 | Leg A as a standard CFRG proof; orchestrator v3; Leg C on the mod-r challenge | 1, 5 | 1.5–2 weeks | [ ] |
+| 6 | Leg A as a standard CFRG proof; orchestrator v3; the D-link (Leg C removed 2026-12-26) | 1, 5 | 1.5–2 weeks | [ ] |
 | 7 | `docs/pq-hiding-proof.md` (hybrid argument against an unbounded adversary) + `test/hvzk-simulator.test.ts` | 1; Leg A part needs 6 | 1–2 weeks | [ ] |
 | 8 | Remove BBS+ (`bbs-noble.ts`), move curve helpers to `bls-curve.ts`, update benches and docs | 6 | 2–3 days | [ ] |
-| 9 | Multi-party ceremony: HALP's own BLS12-381 Powers of Tau + phase 2, new `VK_SHA256` | 1 | 2–3 days + people | [ ] |
+| 9 | Multi-party ceremony: HALP's own BLS12-381 Powers of Tau + phase 2 on the A1 circuit; it must output δ1; new `VK_SHA256_D1` | 1 | 2–3 days + people | [ ] |
 | 10 | Stage 5 issuance + **Stage 6 login over HTTP** (§4) | 6, 8 | 2–3 weeks | [ ] |
 | 11 | Final benchmarks, paper tables (with your OK), final docs | 4, 9, 10 | 3–4 days | [ ] |
 | 12 | *(optional)* zk-promises enrolment | 10 | — | [ ] |
@@ -181,9 +184,11 @@ Notes:
   Options: each verifier keeps its own list, or downloads it and looks up locally.
 - [ ] **The per-session pseudonym `P` adds nothing while `Nf` is public**, and the IDS and session tracker key
   on `P`. Drop it or justify it.
-- [ ] **Is Leg C still needed?** Since the port, both sides use the BLS12-381 scalar field, so a commit-and-prove
-  SNARK (LegoGroth16) could replace it. Say why Leg C stays.
-- [ ] **The 128-bit `ms` caps the quantum claim** at about 2^64 per target (Grover).
+- [x] **Is Leg C still needed?** No. Removed on 2026-12-26 by method A1: `ms` is a committed public input of the
+  Groth16 proof, linked to Leg A by the D-link (`docs/a1-migration.md`). Say in the paper that this is the
+  Crescent / zk-creds technique, not new (`docs/related-work-study.md`).
+- [x] **The 128-bit `ms` caps the quantum claim** at about 2^64 per target (Grover). New secrets are full size since
+  2026-12-26 (about 2^127). Still open: a re-issuance flow for secrets stored under the old rule.
 - [ ] **The R-2 threshold OPRF is discrete-log based:** a quantum computer could recover `ms` for known
   identities.
 - [ ] **No issuer-enforced revocation or expiry** of credentials.
@@ -210,14 +215,16 @@ From the port ([docs/implementation-record.md](docs/implementation-record.md) §
   run (restore it from git after each run, or fix the script).
 - [ ] `verifier-service/src/services/snark-verifier.ts` `parseProof` (demo stub) cuts coordinates to 64 hex
   digits; BLS12-381 needs 96. Nothing uses it today.
-- [ ] `wallet-sdk/test/investigation/phase1-defects.mjs` loads the deleted `dist/babyjub-noble.js` (historical
-  script; delete or mark it).
+- [ ] `wallet-sdk/test/investigation/phase1-defects.mjs` loads the deleted `dist/babyjub-noble.js` and Leg C
+  modules (historical script; delete or mark it).
+- [ ] `bench-pic.js`, `bench-emit-csv.mjs` and `gen-paper-tables.mjs` still load the removed Leg C modules (A1,
+  2026-12-26). Rebuild them with the paper tables (plan step 10 of `docs/leg-c-decision.md` §7).
 - [ ] CFRG modules: SHA-256 suite only, not exported from `index.ts`, not benchmarked. Only the Blind BBS
   SHA-256 fixtures were fetched (not the -15 or per-verifier ones). The CFRG pseudonym draft is now -07; the
   baseline implements -05.
 - [ ] A registry audit log written by the tree design is refused at start (its nullifiers no longer match). Move
   any old log aside and ban again.
-- [ ] The benchmark scripts (`bench-emit-csv.mjs`, `bench-verifier.mjs`) call `groth16.prove` directly. That is
+- [ ] The benchmark script `bench-emit-csv.mjs` calls `groth16.prove` directly (since A1, `bench-verifier.mjs` proves through `openCommittedProver`). That is
   fine for measuring, but nothing that sends a proof may do it.
 
 ---

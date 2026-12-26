@@ -483,6 +483,14 @@ Source: [M: P/witness-bench.json]. Witness times from other files used other ses
 
 ## 8. Alternative: same-group commit-and-prove (LegoGroth16)
 
+> **Note, 2026-12-26.** The same-group idea of this section was built, but not with LegoGroth16: method A1 makes
+> `ms` a committed public input of plain snarkjs Groth16 (the Crescent technique: γ2 = g2, `D = ms·IC_ms + v·δ1`,
+> `C' = C − v·G1`), and a Schnorr equation that shares Leg A's response for `ms` links the two. No Rust prover,
+> no new ceremony tool (the snarkjs phase-2 MPC still applies; it must also output δ1). Leg C, the Jubjub
+> commitment, `Num2Bits(129)` and the rational-witness issue are gone, as listed below. Circuit 1,125 constraints;
+> link 128 B; measured numbers in `docs/a1-migration.md` §4. The "Toolchain" and "Setup" paragraphs below apply to
+> LegoGroth16 only. Decision: `docs/leg-c-decision.md`; checks: `docs/leg-c-checks.md`.
+
 ### The idea
 
 Replace Groth16 with LegoGroth16 (Campanelli–Fiore–Querol, from the LegoSNARK paper) on BLS12-381.

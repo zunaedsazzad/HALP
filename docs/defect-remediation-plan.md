@@ -14,7 +14,7 @@ prints one verdict per item).
 | G-4 | **CONFIRMED**, partly **DIFFERENT FROM THE DOC** | Registry tree, verifier challenges / nonce guard / sessions, wallet-service credentials are in memory. PoC: registry restart → banned `Nf` gone, non-membership witness available again. The issuer service holds **no** BBS+ key yet (`/approve` is 501), so "restart invalidates issued credentials" is a Stage 5 requirement, not current behaviour | Restart lifts every ban; restart reopens the replay window (G-5) |
 | G-5 | **CONFIRMED** | Nothing in `proveAuth` / the SNARK depends on the verifier challenge (`auth-orchestrator.ts` `authChallenge`). PoC: a captured package + proof is accepted under a NEW challenge on another instance / after restart; only the wallet-chosen `sessionNonce` guard stops same-instance replay. Challenge sampled mod `r_BLS` (`challenge-manager.ts:118-120`): ~58 % of values ≥ `p_BN254` | Replay / relay of a captured login; G-4 widens it |
 | G-6 | **CONFIRMED**, worse than the doc | `AuthPackage.blindingFactorHex` is an ordinary field; `JSON.stringify` includes it. With `r`, `C_bj − r·H_bj = ms·G_bj` is a **static tag**: two logins on two domains give the same point | Full cross-domain linkability if the package is ever sent as-is (the doc only implied a 2^64 dlog) |
-| G-7 | **CONFIRMED** (doc) | `crossgroup-bounded.ts:74-77` claims 2^-120 for the relaxed-opening prover; the 2026-11-24 audit built a rational-witness forgery accepted with advantage `b^-R = 2^-8` | Not exploitable end-to-end: `Num2Bits(129)` on `masterSecret` (`halp-auth.circom:243`) is the range proof Leg C needs. The docstring misleads anyone who would relax it |
+| G-7 | **CONFIRMED** (doc); **closed by removal 2026-12-26** | `crossgroup-bounded.ts:74-77` claims 2^-120 for the relaxed-opening prover; the 2026-11-24 audit built a rational-witness forgery accepted with advantage `b^-R = 2^-8` | Not exploitable end-to-end: `Num2Bits(129)` on `masterSecret` (`halp-auth.circom:243`) is the range proof Leg C needs. The docstring misleads anyone who would relax it. *2026-12-26:* Leg C, `crossgroup-bounded.ts` and `Num2Bits(129)` are removed by A1 (`docs/a1-migration.md`); the attack needed two group orders and there is now one field |
 | G-8 | **CONFIRMED**, **DIFFERENT FROM THE DOC** | `challenge-manager.ts:228-241` falls back to `SHA256("HALP_EMPTY_TREE_ROOT_V1")`. It is not a Poseidon root and is ≥ `p_BN254`, so no proof can satisfy it, and step 6 (`atomicNullifierAndRootCheck`) already fails closed | Availability / observability, not a bypass: the verifier hides the outage and hands out unusable challenges |
 | G-9 | **CONFIRMED** (latent) | `jwt-manager.ts:3` `dev-secret`; PoC token signed offline verifies. No `iss`/`aud`/`jti`; HS path has no algorithm pin (`:16`) | Forged sessions the moment Stage 6 step 7 is wired |
 | G-10 | **CONFIRMED** | PoC: `proveHiddenFinish` twice on one state → `(sMs1−sMs2)/(c1−c2) = ms`; `crossgroup proveFinish` twice → `(z1−z2)/(c1_i−c2_i) = ms` over ℤ | Any caller that retries a finish with a new challenge leaks `ms`. Most likely trigger: Stage 6 retry after a challenge expiry |
@@ -61,6 +61,9 @@ digests, no default (dev: random per-process key printed once with a warning). U
 **Chosen: A.** B is a policy question (Q4).
 
 ### G-7 — Leg C docstring
+*Closed by removal on 2026-12-26 (A1): Leg C no longer exists, so neither the docstring nor the range check it
+relied on does. The text below is the record of the 2026-12-07 fix.*
+
 **Chosen:** correct the docstring (standalone soundness ≈ 2^-8 against a rational-witness prover; system
 soundness relies on the circuit's `Num2Bits(129)`; do not relax it), and a circuit regression test:
 a witness with `ms = 2^129` fails, `ms = 2^129 − 1` does not fail the range check. Same test file pins
@@ -173,6 +176,12 @@ Recommendation: **1 now** (cheap, documents the limit honestly) and **2 as the r
    `VK_SHA256 = sha256(canonical JSON)`. Pin it in three places: the verifier config (refuse to start
    if the loaded vk's hash differs), the wallet SDK (refuse to prove with a different zkey/vk), and the
    paper/README.
+   *Since A1 (2026-12-26) the ceremony must also output δ1.* δ1 is in `final.zkey` only, not in snarkjs's
+   verification key, and the website needs it for the D-link. Run `circuits/scripts/export-keys.js` on the
+   final zkey: it reads δ1 twice (its own zkey parser and `snarkjs zkey export json`), refuses if they differ
+   or if the committed-input key checks fail (γ2 = g2, δ1 valid with `e(δ1, g2) = e(g1, δ2)`, IC_ms ≠ 0), and
+   writes `verification_key_with_delta1.json` and its pin **`VK_SHA256_D1`**. Publish δ1 with the transcript,
+   and pin `VK_SHA256_D1` (not only `VK_SHA256`) in the verifier config, the wallet and the paper.
 7. **Publish** the transcript: all intermediate hashes, names, beacon source, verify output.
 
 Soundness then holds if **one** contributor was honest. The current single-party key stays for

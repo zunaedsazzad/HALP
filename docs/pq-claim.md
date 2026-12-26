@@ -1,6 +1,6 @@
 # What HALP claims against quantum adversaries (Phase 0 of the PQ change plan)
 
-Status: **draft for review** (2026-12-09).
+Status: **draft for review** (2026-12-09; updated 2026-12-26 for A1: Leg C removed, `ms` full size).
 
 - Source analysis: [pq-feasibility-report.md](pq-feasibility-report.md).
 - Plan: [pq-migration-plan.md](pq-migration-plan.md).
@@ -15,19 +15,22 @@ disagree, one of them is wrong.
 > statistically, against an adversary with unlimited computing power. The only values that depend on `ms`
 > are Poseidon outputs: the per-verifier nullifier `Nf = Poseidon(ms, domainHash)` and the
 > per-session pseudonym `P = Poseidon(ms, nonce, domainHash)`. Linking one holder's sessions across verifiers
-> therefore needs a Poseidon preimage (or a distinguisher for Poseidon as a PRF keyed by `ms`). With a
-> 128-bit `ms`, Grover's search costs about 2^64 Poseidon evaluations per targeted holder (NIST category 1,
-> like AES-128 key search).
+> therefore needs a Poseidon preimage (or a distinguisher for Poseidon as a PRF keyed by `ms`). Since
+> 2026-12-26 a new `ms` is uniform mod q (255 bits), so Grover's search costs about 2^127 Poseidon
+> evaluations per targeted holder. A secret stored under the old 128-bit rule (2026-08 → 2026-12-26) keeps
+> about 2^64 (NIST category 1, like AES-128 key search) until the holder is re-issued with a new secret.
 
 Conditions the claim depends on:
 
 1. **Per-target security.** An adversary who wants *any one* of T holders in one domain needs about
-   √(2^128 / T) evaluations; with T = 2^30 that is about 2^49. State it this way. Do not state "2^64 for every
-   holder at once".
-2. **Statistical terms.** The leakage from all login components is at most about Q·2^-102 over Q logins (Leg C,
-   λs = 105 since plan Phase 1a; it was Q·2^-85 at λs = 88). Since the Jubjub port (2026-12-17) λs = 106, so
-   the bound is about Q·2^-103; Q·2^-102 remains a valid, slightly loose statement. Random scalars are drawn
-   wide (48 bytes mod q), so "perfect" hiding is really statistical at about 2^-128.
+   √(q / T) evaluations for full-size secrets; with T = 2^30 that is about 2^112. For secrets stored under the
+   old 128-bit rule it is √(2^128 / T), about 2^49 for T = 2^30. State it this way. Do not state "2^127 for
+   every holder at once".
+2. **Statistical terms.** Since A1 (2026-12-26) no login value is a masked integer: Leg C and its responses
+   `z_i` are gone, and with them the term of about Q·2^-103 over Q logins (λs = 106; Q·2^-102 at λs = 105,
+   Q·2^-85 at λs = 88). Every value is either a uniform group element or scalar, or fixed by a verification
+   equation (`docs/leg-c-checks.md` §5). Random scalars are drawn wide (48 bytes mod q), so "perfect" hiding is
+   really statistical at about 2^-128.
 3. **Well-formed proving key, and a proof that verifies.** Groth16 hides the witness perfectly, no matter
    who ran the setup, when (a) δ1 and δ2 are well-formed and (b) the proof verifies under the pinned
    verification key. (a) makes A and B uniform; (b) is what makes C a function of A, B and the public
@@ -35,8 +38,14 @@ Conditions the claim depends on:
    shifted L entry for `masterSecret` passes both key checks, and every proof it makes carries
    e(E, δ2)^ms, a static tag computable from public data (`wallet-sdk/test/zkey-query-tamper.test.mjs`).
    `openPinnedProver` (`vk-pin.ts`) checks (a) once and (b) for every proof, and never returns a proof that
-   fails (b). Today only the e2e prover uses it; the Stage 6 SDK prover must use it too. The R-3 ceremony is
-   about soundness, not privacy.
+   fails (b). Since A1 the SDK's only login prover is `openCommittedProver` (`groth16-committed.ts`), which
+   adds: (c) two independent readers of the zkey give the same δ1, and (d) the vk **with δ1** matches the pin
+   `VK_SHA256_D1`, with γ2 = g2, δ1 valid and tied to δ2 by `e(δ1, g2) = e(g1, δ2)`, and IC_ms ≠ 0. The
+   website pins the same `VK_SHA256_D1` and runs the same key checks. `D = ms·IC_ms + v·δ1` is perfectly
+   hiding for any δ1 ≠ 0, so for privacy (c)–(d) only add fail-closed checks; for soundness the website's δ1
+   must be the real one (a website that took δ1' = IC_ms on trust accepts a ban-evading forgery;
+   `test/committed-groth16.test.mjs`). The Stage 6 wallet-service must use `openCommittedProver`. The R-3
+   ceremony is about soundness, not privacy; it must output δ1.
 4. **Assumption on Poseidon.** There is no published quantum (or post-quantum algebraic) analysis of
    Poseidon over the BLS12-381 scalar field (width 3 and 4: `x5_255_3` and its width-4 sibling, from the
    reference generator; `docs/leg-b-curve-migration.md` §2) as a PRF or one-way function. Until the port of
@@ -47,8 +56,8 @@ Conditions the claim depends on:
 
 | Not claimed | Why |
 |---|---|
-| **Everlasting** unlinkability | One `Nf` determines `ms` information-theoretically: a 128-bit input maps to a 255-bit output. An unbounded classical adversary finds `ms` by exhaustive search. The word "everlasting" must not be used for HALP. |
-| Post-quantum **soundness** | A cryptographically relevant quantum computer (CRQC) recovers the BBS issuer key from its public key, the Groth16 trapdoor from the CRS, and openings of every Pedersen commitment. It can then forge credentials and logins. |
+| **Everlasting** unlinkability | `Nf` values determine `ms` information-theoretically. For a 128-bit `ms` one `Nf` already does (a 128-bit input maps to a 255-bit output). For a full-size `ms`, one `Nf` leaves only a few candidates (for a random function from F_q to F_q, about two on average), and `Nf` at a second domain pins `ms` down with overwhelming probability [A]. An unbounded classical adversary finds `ms` by exhaustive search. The word "everlasting" must not be used for HALP. |
+| Post-quantum **soundness** | A cryptographically relevant quantum computer (CRQC) recovers the BBS issuer key from its public key, the Groth16 trapdoor from the CRS, and the discrete log between IC_ms and δ1 (so it can open `D` to any `ms`). It can then forge credentials and logins. |
 | Post-quantum **revocation** | A banned `Nf` is refused by the verifier's own ban list, but a CRQC can forge a Groth16 proof that carries a different `Nf`. "Revocable" holds only against classical adversaries **at login time**. |
 | Unlinkability of **revealed attributes** | A revealed attribute is as linkable as its value. The claim covers only hidden attributes. |
 | Network or timing unlinkability | IP addresses, timing and TLS metadata are out of scope. |
@@ -58,7 +67,7 @@ Conditions the claim depends on:
 
 | | HALP | CFRG BBS per-verifier pseudonyms (draft -05) |
 |---|---|---|
-| Hiding type with a CRQC | computational (Poseidon, Grover ≈ 2^64 per holder at 128-bit `ms`) | **information-theoretic** ("limited everlasting") |
+| Hiding type with a CRQC | computational (Poseidon, Grover ≈ 2^127 per holder at full-size `ms`; ≈ 2^64 for a secret stored under the old 128-bit rule) | **information-theoretic** ("limited everlasting") |
 | Number of verifiers covered | **unlimited** | **N** contexts per credential. With a CRQC, N pseudonyms of one Prover are perfectly unlinkable and N + 1 are linked with certainty; with N = 1, two contexts already link. §10.1 says both "unlinkable if N > M" and "not more than N" contexts; the second is exact (5.2) |
 | Cost growth | constant in the number of verifiers | proof and issuance grow linearly with N: the proof is `8 + 272 + 32·(N + 1)` B when nothing else is hidden, plus the 48 B pseudonym; the commitment is `112 + 32·N` B. N is fixed at issuance (§7.1.1) and bound into the signature (§11.2) |
 | Without a CRQC | DL and Poseidon | DL |
@@ -71,11 +80,14 @@ for few contexts, and HALP covers unlimited contexts at constant cost.
 After plan Phases 2–6:
 
 - **Issuance** uses CFRG Blind BBS (draft -05, BLS12-381-SHA-256) with **one named extension:** `ms` is a raw
-  128-bit committed *scalar*, not a hashed committed message. Per-verifier draft -05 §7.1.1 does the same
-  with `prover_nyms`. No signer entropy is added to `ms`.
+  committed *scalar*, not a hashed committed message. Per-verifier draft -05 §7.1.1 does the same
+  with `prover_nyms`. No signer entropy is added to `ms`. Since `ms` is full size (2026-12-26), this extension
+  may not be needed: `ms` could be an ordinary committed message whose scalar the wallet uses in `D` and in the
+  circuit (to check in plan Phase 5).
 - **Leg A** is a standard CFRG Blind-BBS proof. HALP's data is carried in the presentation header `ph`, and a
   plain CFRG verifier accepts Leg A.
-- Leg B (Groth16) and Leg C (cross-group link) are HALP-specific.
+- Leg B (Groth16 with `ms` as a committed public input) and the D-link are HALP-specific. (Leg C, the cross-group
+  link, was removed on 2026-12-26.)
 
 Until those phases are done, the code uses a HALP-specific BBS+ and this section does not apply.
 

@@ -6,8 +6,9 @@
  *
  * Why this exists (docs/pq-migration-plan.md, Phase 2, default A1)
  * ----------------------------------------------------------------
- * HALP's Leg A becomes a byte-standard CFRG BBS proof (decision D2). Leg C must reuse the
- * proof's per-message nonce m~ for ms, and no BBS library exposes it, so the draft is
+ * HALP's Leg A becomes a byte-standard CFRG BBS proof (decision D2). The ms link (Leg C until
+ * 2026-12-26, the D-link of auth-orchestrator.ts since) must reuse the proof's per-message nonce
+ * m~ for ms, and no BBS library exposes it, so the draft is
  * implemented here on the curve library the stack already uses (no new dependency).
  * The pinned draft version and its known issues are listed in docs/pq-claim.md.
  * Section numbers in this file are those of the -15 draft.
@@ -569,8 +570,8 @@ export interface ProofState {
   readonly undisclosedIndexes: readonly number[];
   /**
    * m~_j for each undisclosed index j: the random scalar that blinds message j in T2, so the
-   * proof's response is m^_j = m~_j + m_j·c. HALP's Leg C reuses the one for ms as its own
-   * nonce (plan decision D2). Zeroed by proofFinalize.
+   * proof's response is m^_j = m~_j + m_j·c. HALP's ms link (the D-link since 2026-12-26) reuses
+   * the one for ms as its own nonce (plan decision D2). Zeroed by proofFinalize.
    */
   readonly mTilde: ReadonlyMap<number, bigint>;
   /** Set by proofFinalize. */

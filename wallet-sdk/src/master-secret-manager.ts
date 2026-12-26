@@ -80,9 +80,11 @@ export interface MasterSecretMetadata {
   // keep it inside their authenticated metadata; it is ignored on read and dropped on re-wrap,
   // import and export (see withoutLegacy).
   /**
-   * Bit bound of the stored secret. Secrets minted before the 128-bit bound have no
-   * `msBits` and are rejected on retrieval: they are out of range for Leg C, and their
-   * pseudonyms were derived as ms·G rather than from a hashed key. Regenerate.
+   * Which rule the stored secret was minted under (checkStoredSecret):
+   *   255 (FieldOperations.MS_BITS_FULL)   — uniform mod q, since 2026-12-26 (A1); 0 <= ms < q.
+   *   128 (FieldOperations.MS_BITS_LEGACY) — the Leg C bound of 2026-08 → 2026-12-26; still
+   *        accepted, with 0 <= ms < 2^128 (~2^64 Grover work per holder until re-issued).
+   * Anything else, including no `msBits` (the 250-bit secrets of before 2026-08), is refused.
    */
   msBits?: number;
   createdAt: number;
@@ -95,6 +97,28 @@ function withoutLegacy<T extends object | null | undefined>(m: T): T {
   const { pseudonym: _legacy, ...rest } = m as Record<string, unknown>;
   return rest as T;
 }
+
+/**
+ * The storage rule for a master secret and its `msBits` tag. `raw` is the value as stored, NOT
+ * reduced mod q (a value ≥ q must be refused, not silently rewritten). Messages carry no value.
+ */
+function checkStoredSecret(raw: bigint, msBits: unknown, where: string): bigint {
+  if (msBits === FieldOperations.MS_BITS_FULL) {
+    if (raw >= 0n && raw < FieldOperations.FIELD_MODULUS) return raw;
+    throw new MasterSecretStorageError(`${where}: secret tagged msBits=${FieldOperations.MS_BITS_FULL} is not below q`);
+  }
+  if (msBits === FieldOperations.MS_BITS_LEGACY) {
+    if (raw >= 0n && raw < 1n << 128n) return raw;
+    throw new MasterSecretStorageError(`${where}: secret tagged msBits=${FieldOperations.MS_BITS_LEGACY} is not below 2^128`);
+  }
+  throw new MasterSecretStorageError(
+    `${where}: stored secret declares msBits=${msBits === undefined ? 'none' : String(msBits)}; this build accepts ` +
+      `${FieldOperations.MS_BITS_FULL} (uniform mod q) and ${FieldOperations.MS_BITS_LEGACY} (the old 128-bit rule). ` +
+      'Secrets minted under the 250-bit bound of before 2026-08 are not valid — regenerate with generateMasterSecret().',
+  );
+}
+
+const rawScalar = (b: Uint8Array): bigint => BigInt('0x' + (Buffer.from(b).toString('hex') || '0'));
 
 const aad = (did: string, metadataJson: string) => Buffer.from(`halp-ms-v2|${did}|${metadataJson}`, 'utf8');
 
@@ -136,6 +160,7 @@ class SecureStorage {
 
   async storeMasterSecret(holderDid: string, masterSecret: bigint, metadata: MasterSecretMetadata): Promise<void> {
     FieldOperations.assertMasterSecret(masterSecret, 'SecureStorage.storeMasterSecret');
+    checkStoredSecret(masterSecret, metadata?.msBits, 'SecureStorage.storeMasterSecret');
     const kek = await this.getKek();
     const metadataJson = JSON.stringify(metadata);
     const iv = randomBytes(12);
@@ -176,18 +201,10 @@ class SecureStorage {
       throw new MasterSecretStorageError(`unknown master secret storage version ${data.version}`);
     }
 
-    // bytesToScalar reduces mod q (BLS12-381 Fr), which is a no-op for an in-range secret but
-    // would silently rewrite a legacy 250-bit one. Check the bound here so the failure
-    // names storage, rather than surfacing later as an unexplained Leg C rejection.
-    const ms = FieldOperations.bytesToScalar(plain);
-    if (metadata?.msBits !== FieldOperations.MS_BITS) {
-      throw new Error(
-        `SecureStorage.getMasterSecret: stored secret declares msBits=${metadata?.msBits ?? 'none'}, ` +
-          `this build requires ${FieldOperations.MS_BITS}. Secrets minted under the old ` +
-          `250-bit bound are not valid — regenerate with generateMasterSecret().`,
-      );
-    }
-    FieldOperations.assertMasterSecret(ms, 'SecureStorage.getMasterSecret');
+    // Read the stored value WITHOUT reducing mod q (bytesToScalar would silently rewrite a value
+    // ≥ q), then apply the rule of its msBits tag, so a failure names storage rather than
+    // surfacing later as an unexplained login rejection.
+    const ms = checkStoredSecret(rawScalar(plain), metadata?.msBits, 'SecureStorage.getMasterSecret');
     if (data.version === 1) {
       console.warn(`[MasterSecretManager] migrated the master secret of ${holderDid} from the v1 (constant-key) format`);
       await this.storeMasterSecret(holderDid, ms, { ...withoutLegacy(metadata), version: STORAGE_VERSION });
@@ -267,12 +284,13 @@ export class MasterSecretManager {
     } catch {
       throw new MasterSecretStorageError('wrong passphrase or corrupted export');
     }
-    const ms = FieldOperations.bytesToScalar(plain);
-    FieldOperations.assertMasterSecret(ms, 'importMasterSecret');
+    // The export keeps the secret's msBits tag: an old 128-bit secret stays tagged 128.
+    const msBits = e.metadata?.msBits;
+    const ms = checkStoredSecret(rawScalar(plain), msBits, 'importMasterSecret');
     if (!opts.overwrite && (await this.storage.getMetadata(e.did))) {
       throw new MasterSecretStorageError('a master secret already exists for this DID (pass { overwrite: true } to replace it)');
     }
-    const metadata: MasterSecretMetadata = { ...withoutLegacy(e.metadata), msBits: FieldOperations.MS_BITS, version: STORAGE_VERSION };
+    const metadata: MasterSecretMetadata = { ...withoutLegacy(e.metadata), msBits, version: STORAGE_VERSION };
     await this.storage.storeMasterSecret(e.did, ms, metadata);
     return metadata;
   }
@@ -294,17 +312,13 @@ export class MasterSecretManager {
     }
 
     console.log('Step 1: Generating cryptographically secure random scalar');
-    console.log(`  Algorithm: Random ${FieldOperations.MS_BITS}-bit scalar (Jubjub / BLS12-381 compatible)`);
-    console.log(`  Security: ${FieldOperations.MS_BITS}-bit entropy from crypto.randomBytes()`);
-    // Generate cryptographically secure master secret.
-    // Bounded to < 2^128 — the parameter `t` of Leg C's bounded-response cross-group
-    // proof, and what lets that proof avoid bit decomposition. See FieldOperations.MS_BITS.
+    console.log('  Algorithm: uniform scalar mod q (BLS12-381 scalar field), 48 random bytes from crypto.randomBytes()');
+    // Uniform mod q (FieldOperations.randomMasterSecret); see FieldOperations.MS_BITS_FULL.
     const masterSecret = FieldOperations.randomMasterSecret();
-    console.log('  ✓ Master secret generated (never exposed)');
-    console.log(`  Bit length: ${masterSecret.toString(2).length} bits (bound: 2^${FieldOperations.MS_BITS})\n`);
+    console.log('  ✓ Master secret generated (never exposed)\n');
 
     const metadata: MasterSecretMetadata = {
-      msBits: FieldOperations.MS_BITS,
+      msBits: FieldOperations.MS_BITS_FULL,
       createdAt: Date.now(),
       version: STORAGE_VERSION
     };

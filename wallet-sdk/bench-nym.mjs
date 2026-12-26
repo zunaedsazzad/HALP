@@ -10,8 +10,10 @@
  *   CFRG "msm"    the same code with its two multi-exponentiation functions replaced by noble's
  *                 Pippenger MSM, in a temporary copy of dist/. Faster; variable time, so it flatters
  *                 CFRG. Checked byte for byte against "repo" before timing.
- *   HALP          e2e-halp.mjs, run once pinned to one core with single-threaded snarkjs, and once
- *                 on all cores (snarkjs' default).
+ *   HALP          e2e-halp.mjs (A1 since 2026-12-26: Leg A + D-link + committed-input Groth16, no
+ *                 Leg C), run once pinned to one core with single-threaded snarkjs, and once on all
+ *                 cores (snarkjs' default). prove = proveAuth, verify = verifyLogin (wall clock, as
+ *                 before A1); the website's parseAuthPackage is reported next to it.
  *
  * CFRG runs on one core (noble is single-threaded). Both credentials sign the same 9 attributes and
  * reveal one of them.
@@ -52,7 +54,7 @@ function stats(a) {
   const s = [...a].sort((x, y) => x - y);
   const q = (p) => s[Math.min(s.length - 1, Math.ceil(p * s.length) - 1)];
   const median = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
-  return { n: a.length, median, p95: q(0.95), mean: a.reduce((p, c) => p + c, 0) / a.length, raw: a };
+  return { n: a.length, median, p05: q(0.05), p95: q(0.95), mean: a.reduce((p, c) => p + c, 0) / a.length, raw: a };
 }
 const time = (fn) => { const t0 = performance.now(); const value = fn(); return [value, performance.now() - t0]; };
 
@@ -220,15 +222,16 @@ function runHalp(config) {
   const r = JSON.parse(readFileSync(join(dir, 'bench-results.json'), 'utf8'));
   const t = Object.fromEntries(Object.entries(r.timings_ms).map(([k, v]) => [k, v.raw]));
   const sum = (...keys) => t[keys[0]].map((_, i) => keys.reduce((a, k) => a + t[k][i], 0));
-  const { legA, legC, groth16 } = r.sizes_bytes;
+  const { binaryTotal, wireJson } = r.sizes_bytes;
   return {
     snarkThreads: r.platform.snarkThreads,
-    prove: stats(sum('proveAC', 'wtns', 'snarkProve', 'snarkSelfVerify')),
-    verify: stats(sum('verifyAC', 'verifySnark')),
+    prove: stats(t.prove),
+    verify: stats(t.verify),
+    verifyWithParse: stats(sum('parse', 'verify')),
     issue: stats(t.issue),
     parts: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, stats(v).median])),
-    loginBytes: legA + groth16 + legC,                 // Groth16 part as JSON, as e2e reports it
-    loginBytesBinary: legA + (48 + 96 + 48) + 7 * 32 + legC, // compressed proof + 7 public inputs
+    loginBytes: wireJson,            // the wire JSON as sent
+    loginBytesBinary: binaryTotal,   // Leg A + A, B, C' + D, T_D, z_v + 5 public values (ao.binarySize)
   };
 }
 
@@ -265,20 +268,21 @@ function crossovers(cfrg, halp) {
 function report(res, reps = REPS) {
   const ms = (x) => (x >= 100 ? x.toFixed(0) : x.toFixed(1));
   const B = (x) => x.toLocaleString('en-US');
+  const pr = (s) => (s.p05 === undefined ? ms(s.median) : `${ms(s.median)} [${ms(s.p05)}–${ms(s.p95)}]`);
   const h1 = res.halp['one-core'], hn = res.halp['all-cores'];
   const lines = [
     '# CFRG BBS per-verifier pseudonyms (draft -05) vs HALP',
     '',
     `Generated ${res.generatedAt} by \`wallet-sdk/bench-nym.mjs\`. ${res.platform.cpu}, Node ${res.platform.node}, ` +
       `governor ${res.platform.governor}, load ${res.platform.loadStart} → ${res.platform.loadEnd}. ` +
-      `Medians of ${reps} logins (p95 and raw values in bench-nym.json).`,
+      `Medians of ${reps} logins after one warm-up; p05–p95 in brackets for HALP (raw values in bench-nym.json).`,
     '',
     '## HALP (does not depend on N)',
     '',
-    '| | Prove (ms) | Verify (ms) | Issue (ms) | Login bytes |',
-    '|---|---|---|---|---|',
-    `| one core | ${ms(h1.prove.median)} | ${ms(h1.verify.median)} | ${ms(h1.issue.median)} | ${B(h1.loginBytes)} (${B(h1.loginBytesBinary)} in binary) |`,
-    `| all cores (${hn.snarkThreads} snarkjs threads) | ${ms(hn.prove.median)} | ${ms(hn.verify.median)} | ${ms(hn.issue.median)} | same |`,
+    '| | Prove (ms) | Verify (ms) | Verify incl. parse (ms) | Issue (ms) | Login bytes |',
+    '|---|---|---|---|---|---|',
+    `| one core | ${pr(h1.prove)} | ${pr(h1.verify)} | ${pr(h1.verifyWithParse)} | ${ms(h1.issue.median)} | ${B(h1.loginBytes)} (${B(h1.loginBytesBinary)} in binary) |`,
+    `| all cores (${hn.snarkThreads} snarkjs threads) | ${pr(hn.prove)} | ${pr(hn.verify)} | ${pr(hn.verifyWithParse)} | ${ms(hn.issue.median)} | same |`,
     '',
     '## CFRG, one core',
     '',
@@ -299,7 +303,7 @@ function report(res, reps = REPS) {
     '|---|---|---|',
     ...Object.entries(res.crossover).map(([k, v]) => `| ${k} | ${v.repo} | ${v.msm} |`),
     '',
-    'Times are library-bound: CFRG and HALP Legs A and C run on noble (JavaScript), HALP Leg B on snarkjs',
+    'Times are library-bound: CFRG and HALP Leg A and D-link run on noble (JavaScript), HALP Groth16 on snarkjs',
     '(WebAssembly). A native library would change both sides by factors not measured here. Sizes are not',
     'library-bound.',
     '',
@@ -333,11 +337,11 @@ function orchestrate() {
     halp, cfrg, crossover: cross,
   };
   writeFileSync(join(OUT, 'bench-nym.json'), JSON.stringify(res, null, 2));
-  const csv = ['scheme,N,measure,median,p95,samples'];
-  const row = (scheme, N, measure, s) => csv.push(`${scheme},${N},${measure},${s.median.toFixed(3)},${s.p95.toFixed(3)},${s.n}`);
+  const csv = ['scheme,N,measure,median,p05,p95,samples'];
+  const row = (scheme, N, measure, s) => csv.push(`${scheme},${N},${measure},${s.median.toFixed(3)},${s.p05.toFixed(3)},${s.p95.toFixed(3)},${s.n}`);
   for (const v of ['repo', 'msm']) for (const N of NS) for (const m of ['prove', 'verify', 'issue']) row(`cfrg-${v}`, N, `${m}_ms`, cfrg[v][N][m]);
-  for (const N of NS) csv.push(`cfrg,${N},login_bytes,${cfrg.repo[N].loginBytes},${cfrg.repo[N].loginBytes},1`);
-  for (const [c, s] of Object.entries(halp)) for (const m of ['prove', 'verify', 'issue']) row(`halp-${c}`, '', `${m}_ms`, s[m]);
+  for (const N of NS) csv.push(`cfrg,${N},login_bytes,${cfrg.repo[N].loginBytes},${cfrg.repo[N].loginBytes},${cfrg.repo[N].loginBytes},1`);
+  for (const [c, s] of Object.entries(halp)) for (const m of ['prove', 'verify', 'verifyWithParse', 'issue']) row(`halp-${c}`, '', `${m}_ms`, s[m]);
   writeFileSync(join(OUT, 'bench-nym.csv'), csv.join('\n') + '\n');
   writeFileSync(join(OUT, 'RESULTS.md'), report(res));
   console.log('\n' + report(res));

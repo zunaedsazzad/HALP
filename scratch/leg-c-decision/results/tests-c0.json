@@ -1,0 +1,85 @@
+{
+ "when": "2026-12-25T20:02:33.827Z",
+ "results": [
+  {
+   "name": "control: honest login, holder X",
+   "expectOk": true,
+   "reference": true,
+   "combined": true,
+   "reason": null,
+   "pass": true
+  },
+  {
+   "name": "control: honest login, holder Y",
+   "expectOk": true,
+   "reference": true,
+   "combined": true,
+   "reason": null,
+   "pass": true
+  },
+  {
+   "name": "Leg A over a forged signature (pairing only)",
+   "expectOk": false,
+   "reference": false,
+   "combined": false,
+   "reason": "batch-pairing",
+   "pass": true
+  },
+  {
+   "name": "wrong issuer key (pairing)",
+   "expectOk": false,
+   "reference": false,
+   "combined": false,
+   "reason": "snark-challenge",
+   "pass": true
+  },
+  {
+   "name": "Groth16 proof + publics from another login",
+   "expectOk": false,
+   "reference": false,
+   "combined": false,
+   "reason": "publics",
+   "pass": true
+  },
+  {
+   "name": "Groth16 proof from another login, publics kept",
+   "expectOk": false,
+   "reference": false,
+   "combined": false,
+   "reason": "batch-pairing",
+   "pass": true
+  },
+  {
+   "name": "Groth16 pi_b swapped",
+   "expectOk": false,
+   "reference": false,
+   "combined": false,
+   "reason": "batch-pairing",
+   "pass": true
+  },
+  {
+   "name": "Leg C Jubjub response +1",
+   "expectOk": false,
+   "reference": false,
+   "combined": false,
+   "reason": "batch-Jubjub",
+   "pass": true
+  },
+  {
+   "name": "Leg A sHat +1",
+   "expectOk": false,
+   "reference": false,
+   "combined": false,
+   "reason": "batch-G1",
+   "pass": true
+  },
+  {
+   "name": "control: original login re-verified",
+   "expectOk": true,
+   "reference": true,
+   "combined": true,
+   "reason": null,
+   "pass": true
+  }
+ ]
+}

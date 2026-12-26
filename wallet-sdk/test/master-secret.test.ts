@@ -79,7 +79,9 @@ async function main() {
 
   console.log('\n=== Group 3: v1 blobs migrate ===');
   const ks3 = memoryKeyStore();
-  const legacyMs = FieldOperations.randomMasterSecret();
+  // A real v1 blob holds a secret minted under the old 128-bit rule (since 2026-12-26 new secrets
+  // are full-size, and msBits=128 with ms ≥ 2^128 is refused: Group 6).
+  const legacyMs = BigInt('0x' + randomBytes(16).toString('hex'));
   const iv = randomBytes(16);
   const c = createCipheriv('aes-256-gcm', LEGACY, iv);
   const ct = Buffer.concat([c.update(Buffer.from(FieldOperations.scalarToBytes(legacyMs))), c.final()]);
@@ -97,7 +99,7 @@ async function main() {
   const m4 = new MasterSecretManager({ keyStore: ks4 });
   await quiet(() => m4.generateMasterSecret('did:example:seed')); // creates the KEK
   const kek4 = Buffer.from(ks4.m.get('halp-credential-system:kek:v2')!, 'base64');
-  const oldMs = FieldOperations.randomMasterSecret();
+  const oldMs = BigInt('0x' + randomBytes(16).toString('hex')); // an old (128-bit) v2 blob
   const oldMeta = JSON.stringify({ pseudonym: 'a1'.repeat(48), msBits: 128, createdAt: 1, version: 2 });
   const iv4 = randomBytes(12);
   const c4 = createCipheriv('aes-256-gcm', kek4, iv4);
@@ -137,6 +139,61 @@ async function main() {
   for (const f of ['deriveNymKey', 'derivePseudonym']) assert.equal((G1Operations as any)[f], undefined, `G1Operations.${f}`);
   for (const f of ['deriveContextPseudonym', 'getBasePseudonym']) assert.equal((mgr as any)[f], undefined, `MasterSecretManager.${f}`);
   ok('G1Operations.deriveNymKey / derivePseudonym and MasterSecretManager.deriveContextPseudonym / getBasePseudonym are removed');
+
+  console.log('\n=== Group 6: the msBits rule (A1, 2026-12-26: ms uniform mod q) ===');
+  // old rule: msBits must be 128 and ms < 2^128.  new rule: msBits 255 → ms < q; msBits 128 → ms < 2^128; else refused.
+  const Q = FieldOperations.FIELD_MODULUS;
+  const ks6 = memoryKeyStore();
+  const m6 = new MasterSecretManager({ keyStore: ks6 });
+  await quiet(() => m6.generateMasterSecret('did:example:seed6')); // creates the KEK
+  const kek6 = Buffer.from(ks6.m.get('halp-credential-system:kek:v2')!, 'base64');
+  const put = (d: string, value: bigint, meta: Record<string, unknown>) => {
+    const mj = JSON.stringify(meta);
+    const iv6 = randomBytes(12);
+    const c6 = createCipheriv('aes-256-gcm', kek6, iv6);
+    c6.setAAD(Buffer.from(`halp-ms-v2|${d}|${mj}`, 'utf8'));
+    const ct6 = Buffer.concat([c6.update(Buffer.from(value.toString(16).padStart(64, '0'), 'hex')), c6.final()]);
+    ks6.m.set(ENTRY(d), JSON.stringify({ version: 2, alg: 'A256GCM', iv: iv6.toString('hex'),
+      authTag: c6.getAuthTag().toString('hex'), ciphertext: ct6.toString('hex'), metadata: mj }));
+  };
+  const fresh = await m6.getMasterSecret('did:example:seed6');
+  assert.equal((await m6.getMetadata('did:example:seed6'))!.msBits, 255, 'new secrets are tagged msBits=255');
+  ok('a new secret is tagged msBits=255 and loads');
+  let big = 0n;
+  for (let i = 0; i < 64 && big < 1n << 250n; i++) big = FieldOperations.randomMasterSecret();
+  assert.ok(big >= 1n << 250n && big < Q, 'drew a full-size secret');
+  put('did:example:full', big, { msBits: 255, createdAt: 1, version: 2 });
+  assert.equal(await m6.getMasterSecret('did:example:full'), big);
+  ok('full-size secret (msBits=255, ms ≥ 2^250) → accepted');
+  const old128 = BigInt('0x' + randomBytes(16).toString('hex'));
+  put('did:example:old', old128, { msBits: 128, createdAt: 1, version: 2 });
+  assert.equal(await m6.getMasterSecret('did:example:old'), old128);
+  const expOld = JSON.parse(await m6.exportMasterSecret('did:example:old', 'correct horse battery staple'));
+  assert.equal(expOld.metadata.msBits, 128, 'an export keeps the msBits tag');
+  const m6b = new MasterSecretManager({ keyStore: memoryKeyStore() });
+  await m6b.importMasterSecret(JSON.stringify(expOld), 'correct horse battery staple');
+  assert.equal(await m6b.getMasterSecret('did:example:old'), old128);
+  assert.equal((await m6b.getMetadata('did:example:old'))!.msBits, 128);
+  ok('old 128-bit secret (msBits=128, ms < 2^128) → accepted, exported and re-imported with its tag');
+  for (const [d, v] of [['did:example:q', Q], ['did:example:qplus', Q + 5n], ['did:example:max', (1n << 256n) - 1n]] as const) {
+    put(d, v, { msBits: 255, createdAt: 1, version: 2 });
+    await assert.rejects(m6.getMasterSecret(d), MasterSecretStorageError);
+  }
+  ok('ms ≥ q (q, q + 5, 2^256 − 1) with msBits=255 → refused (not reduced mod q)');
+  for (const [d, tag] of [['did:example:t250', 250], ['did:example:t129', 129], ['did:example:tnone', undefined], ['did:example:tstr', '255']] as const) {
+    put(d, 7n, tag === undefined ? { createdAt: 1, version: 2 } : { msBits: tag, createdAt: 1, version: 2 });
+    await assert.rejects(m6.getMasterSecret(d), MasterSecretStorageError);
+  }
+  ok('unknown msBits (250, 129, none, the string "255") → refused');
+  for (const [d, v] of [['did:example:o128', 1n << 128n], ['did:example:obig', big]] as const) {
+    put(d, v, { msBits: 128, createdAt: 1, version: 2 });
+    await assert.rejects(m6.getMasterSecret(d), MasterSecretStorageError);
+  }
+  ok('msBits=128 with ms ≥ 2^128 (2^128, a full-size value) → refused');
+  await assert.rejects(new MasterSecretManager({ keyStore: memoryKeyStore() })
+    .importMasterSecret(JSON.stringify({ ...expOld, metadata: { ...expOld.metadata, msBits: 129 } }), 'correct horse battery staple'));
+  ok('an import whose msBits is unknown → refused');
+  void fresh;
 
   console.log('\n=== Group 5: fail closed without the OS keychain ===');
   let keytarLoads = true;

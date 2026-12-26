@@ -57,8 +57,16 @@ const N8Q = new DataView(real.buffer).getUint32(section(real, 2).off, true);
 assert.equal(N8Q, 48, 'the build is a BLS12-381 zkey (48-byte base field)');
 assert.equal(VK.curve, 'bls12381', 'the build is a BLS12-381 verification key');
 const t0 = Date.now();
-assert.equal(await verifyBuild({}, silent), PIN);
-ok(`the real build verifies (pin, δ well-formed, verifyFromR1cs) in ${((Date.now() - t0) / 1000).toFixed(1)} s and returns VK_SHA256`);
+const built = await verifyBuild({}, silent);
+assert.equal(built.hash, PIN);
+// A1 (2026-12-26): verifyBuild also reads δ1 twice (vk-pin.readZkeyDeltas and snarkjs zkey export
+// json), builds verification_key_with_delta1.json, runs the committed-input key checks on it and
+// returns its pin VK_SHA256_D1.
+const PIN_D1 = readFileSync(join(BUILD, 'verification_key_with_delta1.sha256'), 'utf8').trim();
+assert.equal(built.hashD1, PIN_D1);
+assert.deepEqual(built.vkD1, JSON.parse(readFileSync(join(BUILD, 'verification_key_with_delta1.json'), 'utf8')));
+assert.equal(pin.vkHash(built.vkD1), PIN_D1);
+ok(`the real build verifies (pin, δ well-formed, verifyFromR1cs, δ1 read twice, committed-input key checks) in ${((Date.now() - t0) / 1000).toFixed(1)} s and returns VK_SHA256 and VK_SHA256_D1`);
 
 // δ1 = identity: same vk (δ1 is not in it), so the R-3 check alone exported it.
 const d = pin.readZkeyDeltas(real);

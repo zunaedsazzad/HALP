@@ -1,0 +1,90 @@
+{
+ "at": "2026-12-25T22:01:36.814Z",
+ "constants": {
+  "circuit prime, real halp-auth.r1cs header": "0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001",
+  "circuit prime, A1 prototype r1cs header": "0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001",
+  "Groth16 scalar field r, A1 zkey header": "0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001",
+  "FieldOperations.FIELD_MODULUS (crypto-utils.ts:31)": "0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001",
+  "BBS+ message field bbs-noble ORDER (bbs-noble.ts:41)": "0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001",
+  "noble bls12_381 Fr.ORDER": "0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001",
+  "POSEIDON_FIELD_MODULUS (poseidon-constants-bls12381.ts:17)": "0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001"
+ },
+ "L_J": "0xe7db4ea6533afa906673b0101343b00a6682093ccc81082d0970e5ed6f72cb7",
+ "results": [
+  {
+   "name": "all seven field constants are the same prime q",
+   "pass": true,
+   "detail": "q = 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001 (255 bits)"
+  },
+  {
+   "name": "Jubjub subgroup order ℓ_J differs from q (only Leg C uses it)",
+   "pass": true,
+   "detail": "ℓ_J = 0xe7db4ea6533afa906673b0101343b00a6682093ccc81082d0970e5ed6f72cb7"
+  },
+  {
+   "name": "circom compiled for bls12381 (r1cs prime = BLS12-381 Fr)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "real verification_key.json: vk_gamma_2 = G2 generator",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "A1 prototype key: vk_gamma_2 = G2 generator",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "control: vk_delta_2 is NOT the G2 generator (the comparison can fail)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "fullScalars(ms, cred)[0] is ms itself (blind-issuance.ts:56-57)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "the stored signature verifies over [ms, attrs…]",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "control: it does NOT verify over [messageToScalar(ms bytes), attrs…]",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "attributes 1..L ARE hashed: fullScalars[1] = messageToScalar(canonical bytes)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "honest login: Leg A over BBS+ message 0 = ms, circuit masterSecret = ms, D over ms → accepted",
+   "pass": true,
+   "detail": "ok"
+  },
+  {
+   "name": "wallet Nf = Poseidon(ms, dh) is what the circuit proved (the login above carries it)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "control: circuit fed messageToScalar(ms bytes) instead of ms → rejected",
+   "pass": true,
+   "detail": "groth16"
+  },
+  {
+   "name": "wallet draws ms below 2^MS_BITS, MS_BITS = 128 (crypto-utils.ts:56)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "A1 accepts a full-width ms (no Num2Bits); MS_BITS could stay 128 for stored secrets",
+   "pass": true,
+   "detail": "ok"
+  }
+ ]
+}

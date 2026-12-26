@@ -11,11 +11,12 @@ import { checkClientDomain } from '../services/verifier-domain';
  * Stage 6 wires POST /proof/verify/hybrid to Stack N. Steps 2–6 are DONE in one function:
  *   1. IDS block checks                                                      (below, kept)
  *   2–6. verifyLoginRequest(body, { challenges: getSharedChallengeManager(), nonces: getSharedNonceGuard(),
- *          issuers: loadTrustedIssuers(), vk: snarkVerifier.getVerificationKey(), domain: verifierDomain(),
+ *          issuers: loadTrustedIssuers(), key: snarkVerifier.getCommittedKey(), domain: verifierDomain(),
  *          purpose: 'login' })                                   (services/auth-checks.ts; G-5, G-11, G-12)
- *        — consumes the challenge FIRST, checks its domain, parses the package strictly, nonce single-use,
- *          verifyLogin against the PINNED issuer keys and the verifier's own challenge record,
- *          groth16.verify, ban list (nullifier from the verified signals not revoked)
+ *        — consumes the challenge FIRST, checks its domain, parses { challengeId, package } strictly (a
+ *          request with publicSignals → 400), nonce single-use, verifyLogin (Leg A, D-link, committed-input
+ *          Groth16) against the PINNED issuer keys, the PINNED key (VK_SHA256_D1) and the verifier's own
+ *          challenge record, ban list (the verified package's nullifier not revoked)
  *      On failure feed ids.recordFailedProof / recordReplayAttempt (see routes/revocation.ts self-revoke).
  *   7. sessionTracker.recordSession + jwtManager.sign({ sub: pseudonym }) → session token     (Stage 6)
  * Until then the route answers 501 without consuming the challenge.
@@ -44,14 +45,14 @@ const proofRoutes: FastifyPluginAsync = async (fastify) => {
     //   reject if !cv.valid or cv.challenge.domain !== verifierDomain(). Not called yet, so a 501 does not burn the challenge.
     return reply.status(501).send({
       success: false,
-      error: 'Not implemented: Stack N verification (verifyAuth + groth16.verify) is pending integration',
+      error: 'Not implemented: Stack N verification (verifyLoginRequest) is pending integration',
     });
   });
 
   fastify.get('/verify/hybrid/status', async () => ({
     ready: false,
     stack: 'N',
-    supportedProofs: ['bbs-noble Leg A', 'Groth16 Leg B', 'cross-group Leg C (bounded)'],
+    supportedProofs: ['bbs-noble Leg A', 'Groth16 Leg B (ms as a committed public input)', 'D-link (shared Schnorr response)'],
     circuitId: 'halp-auth',
     note: 'pending Stage 6 integration',
   }));

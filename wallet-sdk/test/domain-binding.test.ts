@@ -1,7 +1,8 @@
 /**
- * G-11 unit tests: canonical domainHash and AuthOrchestrator.verifyLogin's public-signal
- * checks. No Groth16 here (publicSignals are built from the package, as an honest prover's
- * would be); test/domainhash-forgery.test.mjs runs the real circuit.
+ * G-11 unit tests: canonical domainHash and AuthOrchestrator.verifyLogin's domain and public-value
+ * checks. Since A1 (2026-12-26) these run the real committed-input Groth16 (the verifier rebuilds
+ * the public inputs; there are no client publicSignals); test/domainhash-forgery.test.mjs runs
+ * the full forgery through the verifier service.
  *
  * Build+run:  npx tsc -p tsconfig.test.json && node _tbuild/test/domain-binding.test.js
  */
@@ -10,10 +11,9 @@ import { poseidon } from '@noble/curves/abstract/poseidon.js';
 import { Field } from '@noble/curves/abstract/modular.js';
 import { POSEIDON_CONSTANTS, POSEIDON_FIELD_MODULUS } from '../src/poseidon-constants-bls12381';
 import * as ao from '../src/auth-orchestrator';
-import * as bi from '../src/blind-issuance';
-import * as bbs from '../src/bbs-noble';
 import { PoseidonHash } from '../src/poseidon-hash';
 import { FieldOperations } from '../src/crypto-utils';
+import { Q, hex, newCtx, issue, loginInput, openWallet, verifierKey, roundTrip, adversary } from './lib/a1-env';
 
 let passed = 0;
 const ok = (n: string) => { console.log(`  ✓ ${n}`); passed++; };
@@ -66,84 +66,79 @@ async function main() {
     ok('distinct domains differ; variants canonicalize alike; empty and invalid domains are refused');
   }
 
-  console.log('\n=== Group 2: verifyLogin public-signal checks ===');
-  const ms = FieldOperations.randomMasterSecret();
-  const { skHex, pkHex } = bi.issuerKeyGen();
-  const cred = {
-    '@context': ['https://www.w3.org/ns/credentials/v2'], id: 'urn:uuid:g11',
-    type: ['VerifiableCredential'], issuer: { id: 'did:example:issuer' },
-    validFrom: '2026-06-11T00:00:00Z', credentialSubject: { id: 'nym:x', name: 'Alice', age: 30 },
-  };
-  const { msg, sPrimeHex } = bi.holderCommit(ms);
-  const { partial } = bi.issuerBlindSign(skHex, msg, cred);
-  const sig = bi.deserializeSig(bi.holderUnblind(pkHex, partial, sPrimeHex, ms, cred));
-  const pk = bbs.ser.g2FromHex(pkHex);
+  console.log('\n=== Group 2: verifyLogin domain and public-value checks ===');
+  // Since A1 (2026-12-26) there are no client publicSignals: the verifier rebuilds the five revealed
+  // Groth16 inputs from the package (and recomputes ch), so the package's domainHash is the ONE
+  // value used by the transcript and the circuit. The old reasons map as follows:
+  //   domain-transcript / domain-snark → domain (package domainHash ≠ the verifier's), or legA /
+  //   groth16 (a value that differs between transcript and circuit can no longer be expressed on
+  //   the wire: it is tested with the test adversary, which builds the circuit for another value);
+  //   pseudonym / nullifier / sessionNonce / Cbj-snark / snark-challenge → groth16 (circuit for
+  //   another value) or legA (wire value changed after signing); publicSignals-shape → parse errors.
+  const wallet = await openWallet();
+  const key = verifierKey();
+  const X = issue();
   const D = PoseidonHash.domainHash('relying-party.example.com');
-  const CTX: ao.LoginContext = {
-    challengeId: 'ch_test', purpose: 'login',
-    challenge: (bbs.randScalar() % FieldOperations.FIELD_MODULUS).toString(16).padStart(64, '0'),
+  const OTHER = PoseidonHash.domainHash('other-party.example.org');
+  const ctx = newCtx();
+  const E = (d = D): ao.LoginExpectation => ({ ...ctx, domainHash: d });
+  const reason = async (p: ao.AuthPackage, d = D) => (await ao.verifyLogin(X.issuerPk, p, E(d), key)).reason ?? 'ok';
+  const session = async (d: bigint) => roundTrip(await ao.proveAuth(loginInput(X, d, { ctx, revealedIdx: [] }), wallet));
+  /** A login whose Groth16 proof is for other public values than the transcript's (test adversary). */
+  const forged = async (circuit: (i: ao.AuthProveInput) => Record<string, bigint>, d = D) => {
+    const i = loginInput(X, d, { ctx, revealedIdx: [] });
+    return (await adversary.prove(i, wallet, { circuit: circuit(i) })).pkg;
   };
 
-  const OTHER = PoseidonHash.domainHash('other-party.example.org');
+  assert.deepEqual([...ao.PUBLIC_SIGNAL_ORDER], ['pseudonym', 'nullifier', 'challenge', 'domainHash', 'sessionNonce', 'masterSecret']);
+  ok("PUBLIC_SIGNAL_ORDER is the circuit's six public inputs, domainHash fourth, masterSecret (committed) last");
 
-  function session(transcriptDomain: bigint) {
-    const sessionNonce = bbs.randScalar() % FieldOperations.FIELD_MODULUS;
-    const pkg = ao.proveAuth({
-      context: CTX, issuerPk: pk,
-      sig, ms, scalars: bi.fullScalars(ms, cred), revealedIdx: [],
-      pseudonym: PoseidonHash.hash3(ms, sessionNonce, transcriptDomain),
-      nullifier: PoseidonHash.deriveNullifier(ms, transcriptDomain),
-      domainHash: transcriptDomain, sessionNonce,
-    });
-    const lb = ao.snarkLegBInputs(pkg);
-    const dec = (h: string) => BigInt('0x' + h).toString();
-    const signals: Record<ao.PublicSignalName, string> = {
-      pseudonym: dec(lb.pseudonym), nullifier: dec(lb.nullifier),
-      commitmentX: dec(lb.commitmentX), commitmentY: dec(lb.commitmentY),
-      challenge: dec(lb.challenge),
-      domainHash: dec(lb.domainHash), sessionNonce: dec(lb.sessionNonce),
-    };
-    return { pkg, publicSignals: ao.PUBLIC_SIGNAL_ORDER.map((n) => signals[n]) };
-  }
-  const idx = (n: ao.PublicSignalName) => ao.PUBLIC_SIGNAL_ORDER.indexOf(n);
-  const withSignal = (ps: string[], n: ao.PublicSignalName, v: string) => ps.map((x, i) => (i === idx(n) ? v : x));
-  const reason = (pkg: ao.AuthPackage, ps: string[], d = D) => ao.verifyLogin(pk, pkg, ps, { ...CTX, domainHash: d }).reason;
+  const a = await session(D);
+  const b = await session(D);
+  const fake = await session(OTHER);
+  assert.equal(await reason(a), 'ok');
+  ok('honest package verifies (publics rebuilt by the verifier)');
 
-  assert.deepEqual([...ao.PUBLIC_SIGNAL_ORDER],
-    ['pseudonym', 'nullifier', 'commitmentX', 'commitmentY', 'challenge', 'domainHash', 'sessionNonce']);
-  ok('PUBLIC_SIGNAL_ORDER is the circuit\'s seven public inputs, domainHash sixth');
+  assert.equal(await reason(a, OTHER), 'domain');
+  ok('verifier of another domain rejects (domain)');
 
-  const a = session(D);
-  const b = session(D);
-  assert.equal(ao.verifyLogin(pk, a.pkg, a.publicSignals, { ...CTX, domainHash: D }).ok, true);
-  ok('honest package + matching publicSignals verify');
+  assert.equal(await reason({ ...a, domainHash: hex(D + 1n) }), 'domain');
+  assert.equal(await reason({ ...fake, domainHash: hex(D) }), 'legA');
+  ok('package domainHash ≠ verifier domain rejects (domain); relabelling another domain\'s login to this domain breaks the transcript (legA)');
 
-  assert.equal(reason(a.pkg, a.publicSignals, OTHER), 'domain-transcript');
-  ok('verifier of another domain rejects (domain-transcript)');
+  const dFake = (D + 1n) % Q;
+  assert.equal(await reason(await forged((i) => ({ domainHash: dFake, nullifier: PoseidonHash.deriveNullifier(X.ms, dFake), pseudonym: PoseidonHash.hash3(X.ms, i.sessionNonce, dFake) }))), 'groth16');
+  ok('circuit proven for another domainHash (with its own Nf), transcript for this one → groth16');
 
-  assert.equal(reason(a.pkg, withSignal(a.publicSignals, 'domainHash', (D + 1n).toString())), 'domain-snark');
-  ok('public domainHash ≠ verifier domain rejects (domain-snark), even with the right transcript');
-
-  const fake = session(OTHER);
-  assert.equal(reason(fake.pkg, withSignal(fake.publicSignals, 'domainHash', D.toString())), 'domain-transcript');
-  ok('transcript domainHash ≠ verifier domain rejects, even with the right public signal');
-
-  assert.equal(reason(a.pkg, withSignal(a.publicSignals, 'pseudonym', b.publicSignals[idx('pseudonym')])), 'pseudonym');
   // (Nf is static per domain, so take another domain's nullifier: b's would be identical.)
-  assert.equal(reason(a.pkg, withSignal(a.publicSignals, 'nullifier', fake.publicSignals[idx('nullifier')])), 'nullifier');
-  assert.equal(reason(a.pkg, withSignal(a.publicSignals, 'sessionNonce', b.publicSignals[idx('sessionNonce')])), 'sessionNonce');
-  ok('SNARK pseudonym / nullifier / sessionNonce must equal the transcript values');
+  for (const [k, v] of [['pseudonym', b.pseudonym], ['nullifier', fake.nullifier], ['sessionNonce', b.sessionNonce]] as const) {
+    assert.notEqual(v, a[k]);
+    assert.equal(await reason({ ...a, [k]: v }), 'legA', `${k} from another login`);
+  }
+  // The transcript (and the wire) say a changed value; the circuit proves the true one, which is
+  // all an attacker can prove. Only the Groth16 check can catch these.
+  for (const k of ['pseudonym', 'nullifier', 'sessionNonce'] as const) {
+    const i0 = loginInput(X, D, { ctx, revealedIdx: [] });
+    const changed = { ...i0, [k]: (i0[k] + 1n) % Q };
+    const circuit = k === 'sessionNonce' ? { sessionNonce: i0.sessionNonce, pseudonym: i0.pseudonym } : { [k]: i0[k] };
+    if (k === 'sessionNonce') changed.pseudonym = PoseidonHash.hash3(X.ms, changed.sessionNonce, D);
+    const p = (await adversary.prove(changed, wallet, { circuit })).pkg;
+    assert.equal(await reason(p), 'groth16', `transcript says another ${k}`);
+  }
+  ok('P / Nf / sessionNonce: the circuit must prove the transcript\'s values (groth16); wire values from another session break the transcript (legA)');
 
-  assert.equal(reason(a.pkg, withSignal(a.publicSignals, 'commitmentX', b.publicSignals[idx('commitmentX')])), 'Cbj-snark');
-  assert.equal(reason(a.pkg, withSignal(a.publicSignals, 'challenge', b.publicSignals[idx('challenge')])), 'snark-challenge');
-  assert.equal(reason(a.pkg, b.publicSignals), 'pseudonym');
-  ok("SNARK C_bj and challenge must match this package's Leg C; another session's publicSignals are refused");
+  assert.equal(await reason(await forged(() => ({ challenge: FieldOperations.randomScalar() }))), 'groth16');
+  assert.equal(await reason({ ...a, A: b.A, B: b.B, Cp: b.Cp }), 'groth16');
+  assert.equal(await reason({ ...a, D: b.D, TD: b.TD, zv: b.zv }), 'legA');
+  ok("the SNARK challenge and D must be this package's; another session's Groth16 proof or D-link is refused");
 
-  assert.equal(reason(a.pkg, a.publicSignals.slice(0, 6)), 'publicSignals-shape');
-  assert.equal(reason(a.pkg, withSignal(a.publicSignals, 'pseudonym', '0x12')), 'publicSignals-shape');
-  ok('wrong length or non-decimal publicSignals are refused');
+  const w = JSON.parse(JSON.stringify(ao.toWire(a)));
+  for (const bad of [{ ...w, pseudonym: '0x12' }, { ...w, domainHash: w.domainHash.slice(2) }, { ...w, publicSignals: [] }]) {
+    assert.throws(() => ao.parseAuthPackage(bad), ao.WireFormatError);
+  }
+  ok('malformed public values, or a publicSignals field, are refused by the parser');
 
   console.log(`\n${passed} passed`);
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+main().then(() => process.exit(0)).catch((e) => { console.error(e?.message ?? e); process.exit(1); });

@@ -6,13 +6,15 @@
  * Why this exists
  * ---------------
  * HALP "Option 1" (see option1_hidden_ms_link_proof.md) binds a BBS+ credential
- * to a Groth16 SNARK via a cross-group equality proof on the master secret `ms`.
+ * to a Groth16 SNARK through the master secret `ms` (since 2026-12-26: the D-link of
+ * auth-orchestrator.ts, a Schnorr relation on D = ms·IC_ms + v·δ1 that shares Leg A's
+ * ms-response; until then the cross-group proof Leg C).
  * That binding needs two capabilities that `@mattrglobal/bbs-signatures` (sealed
  * WASM) does NOT expose:
  *   1. Blind issuance  — sign `message[0] = ms` without the issuer learning `ms`.
  *   2. A signature proof-of-knowledge that (a) accepts an EXTERNAL Fiat–Shamir
  *      challenge `c` and (b) RETURNS the hidden-`ms` response `s_ms = ρ_ms + c·ms`
- *      and its nonce `ρ_ms`, so the cross-group module can share `(c, ρ_ms, s_ms)`.
+ *      and its nonce `ρ_ms`, so the D-link can share `(c, ρ_ms, s_ms)`.
  * This module provides exactly those, on the BLS12-381 curve already in the stack.
  *
  * Scheme: classic BBS+ with signature (A, e, s) — the `h₀^s` blinding variant
@@ -310,8 +312,8 @@ export function unblind(
 //
 // Proves knowledge of (A, e, s, {m_i}_{i∈H}) for a valid σ, revealing m_i (i∈R),
 // hiding the rest. The Fiat–Shamir challenge `c` is supplied EXTERNALLY so the
-// cross-group module (Leg C) can bind to the same `c`, and the hidden-ms response
-// `sMs = ρ_ms + c·ms` (+ its nonce ρ_ms) is returned for link ①.
+// D-link (auth-orchestrator.ts) can bind to the same `c`, and the hidden-ms response
+// `sMs = ρ_ms + c·ms` (+ its nonce ρ_ms) is returned for it.
 //
 // Construction (additive), with b = B(scalars, s):
 //   r1 ←$ Fr*, r2 ←$ Fr, r3 = 1/r1
@@ -388,7 +390,7 @@ export function proveHiddenCommit(
     scalars, hidden, revealedIdx,
     eT, r2T, r3T, sT, mT,
   };
-  // rhoMs = the ms-nonce (mT for code index 0); Leg C reuses it for link ① (only if ms is hidden).
+  // rhoMs = the ms-nonce (mT for code index 0); the D-link reuses it in T_D (only if ms is hidden).
   const rhoMs = mT[0] ?? 0n;
   return { commitments: [Aprime, Abar, d, C1, C2], state, rhoMs };
 }
@@ -412,7 +414,7 @@ export function proveHiddenFinish(
     eHat, r2Hat, r3Hat, sHat, mHat,
     revealedIdx: [...state.revealedIdx], L: state.scalars.length,
   };
-  // ms is code index 0 (must be hidden for the cross-group binding)
+  // ms is code index 0 (must be hidden for the D-link)
   if (state.mT[0] === undefined) {
     throw new Error('proveHiddenFinish: ms (index 0) must be hidden to expose sMs');
   }
@@ -439,7 +441,7 @@ export function proveHidden(
 /**
  * Verify a HiddenProof against external challenge `c` and the revealed scalars
  * (map: code-index → scalar). Returns the exposed `sMs` on success so a caller
- * can cross-check the cross-group binding.
+ * can check the D-link.
  */
 export function verifyHidden(
   pk: G2Point,
@@ -496,6 +498,5 @@ export const ser = {
   scalarFromHex: (h: string): bigint => fc(BigInt('0x' + h)),
 };
 
-// Re-export the curve handles the cross-group module (Stage 2) will reuse,
-// so Leg C commits on the SAME G1 / generators as Leg A.
+// Re-export the curve handles, so the D-link (auth-orchestrator.ts) works in the SAME G1 as Leg A.
 export const curve = { bls, G1, G2, g1, g2, Fr, Fp12, mulG1, mulG2, fAdd, fMul, fSub, fNeg, fInv, fc };

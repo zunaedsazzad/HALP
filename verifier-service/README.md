@@ -14,7 +14,7 @@ Required configuration (the service refuses to start without the first three):
 | `ADMIN_API_KEY` | ≥ 32 bytes, not a known placeholder (G-2) | random per process, printed once + warning |
 | `ISSUER_PUBLIC_KEYS` | comma-separated compressed G2 hex of the trusted issuers; needed to verify any proof (503 otherwise) | — |
 | `VERIFIER_REGISTRY_KEY` | base64 Ed25519 seed; the registry lists its public key for this domain (G-1b). `node -e "console.log(require('wallet-sdk').generateRegistryKeyPair())"` | random per process; the line to paste into the registry's `REGISTRY_VERIFIERS` is printed |
-| `VK_SHA256` | SHA-256 fingerprint of the trusted Groth16 verification key (R-3): the value in `circuits/verification_key.sha256`. Missing or mismatched → refuses to start | trusts the key on disk and prints its hash |
+| `VK_SHA256_D1` | SHA-256 fingerprint of the trusted Groth16 verification key WITH δ1 (R-3; A1 since 2026-12-26): the value in `circuits/verification_key_with_delta1.sha256`. The service loads `circuits/verification_key_with_delta1.json` and also checks γ2 = G2 generator, δ1 valid with e(δ1,g2) = e(g1,δ2), IC_ms ≠ 0. Missing, mismatched or failing a check → refuses to start. (`VK_SHA256` alone is refused: it does not cover δ1) | trusts the key on disk (after the checks) and prints its hash |
 | `HALP_DATA_DIR` | directory for the challenges / nonces / sessions / revocations logs (G-4) | memory only + warning |
 | `REGISTRY_SERVICE_URL` | registry base URL; challenges are refused (503) while it is unreachable (G-8) | `http://localhost:3003` |
 

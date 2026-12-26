@@ -4,8 +4,7 @@
  * The nonce guard was kept from the removed Stack L hybrid-verifier (git tag `stack-l-final`).
  */
 
-import * as snarkjs from 'snarkjs';
-import { AuthOrchestrator, BbsNoble, PoseidonHash, AppendLog, MemoryLog, canonicalNullifier } from 'wallet-sdk';
+import { AuthOrchestrator, BbsNoble, Groth16Committed, PoseidonHash, AppendLog, MemoryLog, canonicalNullifier } from 'wallet-sdk';
 import { storeLog } from './stores';
 import { verifierDomain } from './verifier-domain';
 import type { ChallengeManager } from './challenge-manager';
@@ -13,8 +12,9 @@ import type { ChallengeManager } from './challenge-manager';
 const REGISTRY_SERVICE_URL = process.env.REGISTRY_SERVICE_URL || 'http://localhost:3003';
 
 /**
- * Public-signal order of circuits/halp-auth.circom (HalpAuth(129)), from the SDK (single
- * source of truth).
+ * Public-input order of circuits/halp-auth.circom (template HalpAuth), from the SDK (single source of
+ * truth). The last one, masterSecret, is committed (D): it is never sent, and the verifier
+ * rebuilds the other five itself.
  */
 export const PUBLIC_SIGNAL_ORDER = AuthOrchestrator.PUBLIC_SIGNAL_ORDER;
 
@@ -121,7 +121,8 @@ export interface VerifyRequestDeps {
   challenges: Pick<ChallengeManager, 'consume'>;
   nonces: NonceReplayGuard;
   issuers: IssuerKey[];
-  vk: object;
+  /** the pinned, checked Groth16 key (SnarkVerifier.getCommittedKey / Groth16Committed.loadVerifierKey) */
+  key: Groth16Committed.CommittedKey;
   /** canonical VERIFIER_DOMAIN */
   domain: string;
   purpose: AuthOrchestrator.AuthPurpose;
@@ -133,27 +134,32 @@ export type VerifyRequestResult =
   | { ok: true; nullifier: string; pseudonym: string; sessionNonce: string }
   | { ok: false; status: number; reason: string };
 
-const hex64 = (dec: string) => BigInt(dec).toString(16).padStart(64, '0');
-
 /**
- * Verify one login (or self-revocation) request: { challengeId, package (wire), proof, publicSignals }.
+ * Verify one login (or self-revocation) request: exactly { challengeId, package (wire v2) }.
  *   2. consume the challenge FIRST (single use, before anything expensive); its domain must be ours
- *   3. strict package parse; the package must answer this challengeId; sessionNonce single-use
- *   4. verifyLogin with the verifier's OWN challenge record, Poseidon(VERIFIER_DOMAIN), and each
- *      PINNED issuer key (G-5, G-11, G-12)
- *   5. groth16.verify
+ *   3. strict request and package parse: a request that still carries `publicSignals` (or any other
+ *      field) is refused with 400, and so is any public value ≥ q; the package must answer this
+ *      challengeId; sessionNonce single-use
+ *   4–5. AuthOrchestrator.verifyLogin with the verifier's OWN challenge record,
+ *      Poseidon(VERIFIER_DOMAIN), each PINNED issuer key and the PINNED Groth16 key: Leg A, the
+ *      D-link and the committed-input Groth16 check, with the five public values rebuilt from the
+ *      package (G-5, G-11, G-12)
  *   6. ban list: the nullifier is not revoked in this domain (fails closed)
- * Returns the nullifier from the VERIFIED public signals (never a client-supplied value).
+ * Returns the nullifier of the VERIFIED package (the value the Groth16 proof is for).
  */
 export async function verifyLoginRequest(body: unknown, deps: VerifyRequestDeps): Promise<VerifyRequestResult> {
   const fail = (status: number, reason: string): VerifyRequestResult => ({ ok: false, status, reason });
-  if (typeof body !== 'object' || body === null) return fail(400, 'body');
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return fail(400, 'body');
   const req = body as Record<string, unknown>;
 
   const cv = deps.challenges.consume(req.challengeId);
   if (!cv.valid) return fail(401, 'challenge');
   const record = cv.challenge;
   if (record.domain !== deps.domain) return fail(401, 'challenge-domain');
+
+  // Since A1 the client never sends public signals (they would hold ms) or a separate proof.
+  if ('publicSignals' in req) return fail(400, 'publicSignals');
+  if (Object.keys(req).sort().join(',') !== 'challengeId,package') return fail(400, 'request');
 
   let pkg: AuthOrchestrator.AuthPackage;
   try {
@@ -163,7 +169,7 @@ export async function verifyLoginRequest(body: unknown, deps: VerifyRequestDeps)
   }
   if (pkg.challengeId !== record.challengeId) return fail(401, 'challenge-mismatch');
   if (pkg.purpose !== deps.purpose) return fail(401, 'purpose');
-  if (!Array.isArray(req.publicSignals) || typeof req.proof !== 'object' || req.proof === null) return fail(400, 'proof');
+  if (!deps.key) return fail(503, 'key');
   if (!deps.nonces.checkAndRecord(pkg.sessionNonce)) return fail(401, 'replay');
 
   const expected = {
@@ -172,28 +178,20 @@ export async function verifyLoginRequest(body: unknown, deps: VerifyRequestDeps)
     purpose: deps.purpose,
     domainHash: await PoseidonHash.domainHashAsync(deps.domain),
   };
-  let accepted = false;
+  let accepted: AuthOrchestrator.AuthVerifyResult | undefined;
   let reason = 'issuer';
   for (const pk of deps.issuers) {
-    const r = AuthOrchestrator.verifyLogin(pk, pkg, req.publicSignals as string[], expected);
-    if (r.ok) { accepted = true; break; }
+    const r = await AuthOrchestrator.verifyLogin(pk, pkg, expected, deps.key);
+    if (r.ok) { accepted = r; break; }
     reason = r.reason ?? 'login';
   }
   if (!accepted) return fail(401, reason);
 
-  let snarkOk = false;
-  try {
-    snarkOk = await snarkjs.groth16.verify(deps.vk as any, req.publicSignals as string[], req.proof as any);
-  } catch {
-    snarkOk = false;
-  }
-  if (!snarkOk) return fail(401, 'groth16');
-
-  const ps = req.publicSignals as string[];
-  // The one spelling the ban list is keyed by. verifyLogin and snarkjs both refused signals >= q.
+  // The one spelling the ban list is keyed by: the verified package's nullifier (parse refused
+  // values >= q, and the Groth16 check was for exactly this value).
   let nullifier: string;
   try {
-    nullifier = canonicalNullifier(hex64(ps[PUBLIC_SIGNAL_ORDER.indexOf('nullifier')]));
+    nullifier = canonicalNullifier(accepted.nullifier);
   } catch {
     return fail(401, 'nullifier');
   }

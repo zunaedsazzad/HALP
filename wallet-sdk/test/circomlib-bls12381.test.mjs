@@ -8,7 +8,8 @@
  *                     its truncated AliasCheck constant).
  *   Bits2Num_strict   canonical 255-bit strings accepted; x + q aliases and 2^255 − 1 rejected.
  *   CompConstant(ct)  out == (x > ct) for 255-bit strings around several constants (the 128-chunk port).
- *   BabyAdd/BabyCheck Jubjub's (a, d): G_J + H_J matches jubjub-noble; a Baby JubJub point fails BabyCheck.
+ *   BabyAdd/BabyCheck Jubjub's (a, d): G_J + H_J matches noble's jubjub; a Baby JubJub point fails BabyCheck.
+ *                     (Not used by the A1 login circuit; the fork still ships them.)
  *
  * Run (needs `npm run build` and circom on PATH):  node test/circomlib-bls12381.test.mjs
  */
@@ -25,7 +26,22 @@ const ROOT = resolve(SDK, '..');
 const FORK = resolve(ROOT, 'circuits/vendor/circomlib-bls12381/circuits');
 const STOCK = resolve(ROOT, 'circuits/node_modules/circomlib/circuits');
 const require = createRequire(import.meta.url);
-const jj = require(resolve(SDK, 'dist/jubjub-noble.js'));
+// Jubjub reference (noble). wallet-sdk's jubjub-noble.ts was deleted with Leg C (A1, 2026-12-26):
+// the login no longer uses Jubjub, but the vendored fork still ships BabyAdd/BabyCheck for it, so
+// they are still checked against an independent implementation. G_J, H_J are the old Leg C
+// generators (GroupHash("G"/"H", "HALP_PC_")), kept here as fixed test points.
+const { jubjub } = require('@noble/curves/misc.js');
+const JP = jubjub.Point;
+const jj = {
+  P_J: JP.Fp.ORDER,
+  G_J_COORDS: { x: 47129452321676890884166195660743329439780233072997490236376334856986402939257n, y: 46239393566321487931055422701610930696119456803447433319924633562518545994245n },
+  H_J_COORDS: { x: 48052028316928163968109215887614270754739935414577109764863589940357097897253n, y: 22351311275035544006326775039188608171252957369252987169831005288575734201532n },
+};
+jj.G_J = JP.fromAffine(jj.G_J_COORDS);
+jj.H_J = JP.fromAffine(jj.H_J_COORDS);
+jj.toPt = (P) => { const a = P.toAffine(); return { x: a.x, y: a.y }; };
+jj.commit = (v, r) => jj.G_J.multiply(v).add(jj.H_J.multiply(r));
+jj.G_J.assertValidity(); jj.H_J.assertValidity();
 
 let passed = 0;
 const ok = (n) => { console.log(`  ✓ ${n}`); passed++; };
@@ -127,7 +143,7 @@ try {
     assert.equal(await check.accepts({ x: G.x.toString(), y: (G.y + 1n).toString() }), false, 'off-curve point');
     // Baby JubJub's Base8 (old BASE_G) is not a Jubjub point
     assert.equal(await check.accepts({ x: '5299619240641551281634865583518297030282874472190772894086521144482721001553', y: '16950150798460657717958625567821834550301663161624707787222815936182638968203' }), false, 'Baby JubJub point rejected');
-    ok('BabyAdd matches jubjub-noble (G_J + H_J, doubling); BabyCheck accepts G_J, rejects off-curve and Baby JubJub points');
+    ok('BabyAdd matches noble jubjub (G_J + H_J, doubling); BabyCheck accepts G_J, rejects off-curve and Baby JubJub points');
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });

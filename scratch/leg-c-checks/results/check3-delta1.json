@@ -1,0 +1,155 @@
+{
+ "at": "2026-12-25T22:01:43.135Z",
+ "results": [
+  {
+   "name": "real: verification_key.json has no vk_delta_1",
+   "pass": true,
+   "detail": "protocol,curve,nPublic,vk_alpha_1,vk_beta_2,vk_gamma_2,vk_delta_2,vk_alphabeta_12,IC"
+  },
+  {
+   "name": "real: δ1 from vk-pin.readZkeyDeltas == δ1 from snarkjs zKey.exportJson (CLI \"zkey export json\")",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "A1: verification_key.json has no vk_delta_1",
+   "pass": true,
+   "detail": "protocol,curve,nPublic,vk_alpha_1,vk_beta_2,vk_gamma_2,vk_delta_2,vk_alphabeta_12,IC"
+  },
+  {
+   "name": "A1: δ1 from vk-pin.readZkeyDeltas == δ1 from snarkjs zKey.exportJson (CLI \"zkey export json\")",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "real: δ1 on E(Fp) (checked by hand), in the order-q subgroup (noble assertValidity), not the identity",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "real: e(δ1, g2) == e(g1, δ2)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "A1: δ1 on E(Fp) (checked by hand), in the order-q subgroup (noble assertValidity), not the identity",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "A1: e(δ1, g2) == e(g1, δ2)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "control: the A1 key's δ2 does NOT pair with the δ1 of another setup of the same circuit",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "VK_SHA256 = vkHash(vk) is the published pin and has no δ1 input",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "VK_SHA256_D1 = vkHash(vk + vk_delta_1) is the pin written by setup.mjs",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "changing δ1 changes VK_SHA256_D1 (and cannot change VK_SHA256)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "zkey with another setup's δ1: today's VK_SHA256 pin PASSES (it does not cover δ1)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "…the existing pairing check (assertZkeyWellFormed) refuses it",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "…the proposed VK_SHA256_D1 pin refuses it too",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "…and the prototype wallet (openA1Prover) refuses to prove with it",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "the test point is on E(Fp) and q·P ≠ 0 (outside the subgroup, checked without noble's validity check); control q·g1 = 0",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "δ1 := δ1 + g1: refused by the VK_SHA256_D1 pin AND by the point/pairing checks alone",
+   "pass": true,
+   "detail": "e(δ1, g2) ≠ e(g1, δ2): δ1 does not belong to the"
+  },
+  {
+   "name": "δ1 := 2·δ1: refused by the VK_SHA256_D1 pin AND by the point/pairing checks alone",
+   "pass": true,
+   "detail": "e(δ1, g2) ≠ e(g1, δ2): δ1 does not belong to the"
+  },
+  {
+   "name": "δ1 := −δ1: refused by the VK_SHA256_D1 pin AND by the point/pairing checks alone",
+   "pass": true,
+   "detail": "e(δ1, g2) ≠ e(g1, δ2): δ1 does not belong to the"
+  },
+  {
+   "name": "δ1 := g1: refused by the VK_SHA256_D1 pin AND by the point/pairing checks alone",
+   "pass": true,
+   "detail": "e(δ1, g2) ≠ e(g1, δ2): δ1 does not belong to the"
+  },
+  {
+   "name": "δ1 := IC_ms (relation known to everyone): refused by the VK_SHA256_D1 pin AND by the point/pairing checks alone",
+   "pass": true,
+   "detail": "e(δ1, g2) ≠ e(g1, δ2): δ1 does not belong to the"
+  },
+  {
+   "name": "δ1 := δ1 of another setup: refused by the VK_SHA256_D1 pin AND by the point/pairing checks alone",
+   "pass": true,
+   "detail": "e(δ1, g2) ≠ e(g1, δ2): δ1 does not belong to the"
+  },
+  {
+   "name": "δ1 := identity (0,0): refused by the VK_SHA256_D1 pin AND by the point/pairing checks alone",
+   "pass": true,
+   "detail": "δ1 is the identity"
+  },
+  {
+   "name": "δ1 := off the curve (x, y+1): refused by the VK_SHA256_D1 pin AND by the point/pairing checks alone",
+   "pass": true,
+   "detail": "δ1 is not a valid G1 point"
+  },
+  {
+   "name": "δ1 := on E(Fp) but outside the order-q subgroup: refused by the VK_SHA256_D1 pin AND by the point/pairing checks alone",
+   "pass": true,
+   "detail": "δ1 is not a valid G1 point"
+  },
+  {
+   "name": "control: the true δ1 is accepted by both",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "positive control: with δ1' = IC_ms taken on trust, X's credential + a circuit proof for a fresh ms' IS accepted",
+   "pass": true,
+   "detail": "accepted"
+  },
+  {
+   "name": "the same login under the pinned, checked δ1 is rejected",
+   "pass": true,
+   "detail": "link-D"
+  },
+  {
+   "name": "…and its nullifier differs from X's real one in this domain (what the forgery buys)",
+   "pass": true,
+   "detail": ""
+  }
+ ]
+}

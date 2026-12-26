@@ -1,13 +1,13 @@
 {
   "devOnly": true,
   "warning": "Single-party Groth16 setup: whoever ran it could forge proofs. Development, tests and benchmarks only. The R-3 multi-party ceremony (docs/defect-remediation-plan.md §5) replaces these keys.",
-  "created": "2026-12-22T22:05:02.074Z",
+  "created": "2026-12-26T09:30:53.774Z",
   "tool": "circuits/scripts/trusted-setup.js, snarkjs 0.7.6",
   "curve": "bls12381",
   "r1cs": {
     "file": "halp-auth.r1cs",
-    "sha256": "c2b0af3840329f3e935ac0205ad0092f4997b3d83335e46fee1198d2acf71a5b",
-    "constraints": 7288
+    "sha256": "820c0348a0f94f67a9a8cc5a845346a6877bdaf1dec5153da644b23dd9b7b183",
+    "constraints": 1125
   },
   "phase1": {
     "file": "pot_bls12381_dev-only.ptau",
@@ -23,10 +23,19 @@
   },
   "zkey": {
     "file": "halp-auth_final.zkey",
-    "sha256": "d9769e1650984e5a8203f97a8aed3ed1b4fd5547fe88f6b84dab802e75692c9a"
+    "sha256": "b8ddf246e2a30b5b7989b1198a49dc2bc1903fde45484614170b97aa485f323e"
   },
   "verificationKey": {
     "file": "verification_key.json",
-    "sha256OfFile": "81b6118ae4367241e327b75b076301ba46ce4f9f254ac353d9d926d1d2d3d613"
+    "sha256OfFile": "e50e22f126801ea70a5561efce16cc6df84915fcbcb07b11edd14f27cd99e965"
+  },
+  "pins": {
+    "VK_SHA256": "75c2e5be0489245ddaca99b3fe67b1e521f7cac95feb8199db3fee871da4f34d",
+    "VK_SHA256_D1": "cefd12b04904ffeed6a8407d4b837c78d48fc5c3d6f0bab053289f1a47ca59ce",
+    "note": "VK_SHA256 = vkHash(verification_key.json); VK_SHA256_D1 = vkHash(verification_key_with_delta1.json), the vk with vk_delta_1 added (committed-input Groth16, wallet-sdk/src/groth16-committed.ts). Pin VK_SHA256_D1."
+  },
+  "verificationKeyWithDelta1": {
+    "file": "verification_key_with_delta1.json",
+    "sha256OfFile": "7e68833c3600e5ff12ec6138de70d37625ab70735eb6dffc7b186eaf741f8610"
   }
 }

@@ -6,44 +6,31 @@
  * pass every check while Legs A + C carried d_real in their Fiat–Shamir transcript. The
  * original PoC (3/3 forged logins accepted) is preserved in this test's git history.
  *
- * Now `domainHash` is a public input and AuthOrchestrator.verifyLogin pins both it and the
- * transcript value to the verifier's own PoseidonHash.domainHash(domain).
+ * Now `domainHash` is a public input. Since A1 (2026-12-26) the verifier rebuilds the Groth16
+ * public inputs from the package, so the package's domainHash is the ONE value used by the
+ * transcript and by the circuit check, and verifyLogin pins it to the verifier's own
+ * PoseidonHash.domainHash(domain).
  *
- * This test uses an in-memory ban list and the verifier's copy of the verification key, and
- * asserts:
+ * This test uses an in-memory ban list and the verifier's copy of the key, and asserts:
  *   1. control: an un-banned holder's honest login is ACCEPTED;
  *   2. after the ban, the honest login is a valid proof that the ban list REJECTS;
- *   3. forgery A (circuit d_fake, transcript d_real) is REJECTED  (reason domain-snark);
- *   4. forgery B (circuit d_fake, transcript d_fake) is REJECTED  (reason domain-transcript);
- *      in both, groth16.verify still returns true, so it is the domain check that stops them.
+ *   3. forgery A (circuit d_fake, transcript d_real) is REJECTED  (reason groth16; was domain-snark);
+ *   4. forgery B (circuit d_fake, transcript d_fake) is REJECTED  (reason domain; was domain-transcript);
+ *      in both, the Groth16 proof is a valid proof for d_fake (checked with d_fake in the publics),
+ *      so it is the domain binding that stops them.
+ * Forgery A needs a prover that builds the circuit for another value than its transcript: the
+ * test-only adversary (test/lib/adversary.cjs); the SDK's proveAuth cannot do it.
  *
  * Run (needs `npm run build` and circuits/build/*):  node test/domainhash-forgery.test.mjs
  */
-import { createRequire } from 'module';
 import { readFileSync } from 'fs';
-import { resolve, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { resolve } from 'path';
 import { strict as assert } from 'node:assert';
-import * as snarkjs from 'snarkjs';
+import { ao, gc, PoseidonHash, FieldOperations, ROOT, issue, openWallet, adversary, toHex, newContext } from './lib/a1-fixtures.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const SDK = resolve(HERE, '..');
-const ROOT = resolve(SDK, '..');
-const require = createRequire(import.meta.url);
-const ao = require(resolve(SDK, 'dist/auth-orchestrator.js'));
-const bi = require(resolve(SDK, 'dist/blind-issuance.js'));
-const bbs = require(resolve(SDK, 'dist/bbs-noble.js'));
-const { FieldOperations } = require(resolve(SDK, 'dist/crypto-utils.js'));
-const { PoseidonHash } = require(resolve(SDK, 'dist/poseidon-hash.js'));
-
-const WASM = resolve(ROOT, 'circuits/build/halp-auth_js/halp-auth.wasm');
-const ZKEY = resolve(ROOT, 'circuits/build/halp-auth_final.zkey');
-const VK = resolve(ROOT, 'verifier-service/circuits/verification_key.json'); // the verifier's copy
-
+const VK = resolve(ROOT, 'verifier-service/circuits/verification_key_with_delta1.json'); // the verifier's copy
+const PIN = readFileSync(resolve(ROOT, 'verifier-service/circuits/verification_key_with_delta1.sha256'), 'utf8').trim();
 const F_Q = FieldOperations.FIELD_MODULUS;
-const hexToDec = (h) => BigInt('0x' + h).toString();
-const toHex = (x) => x.toString(16).padStart(64, '0');
-const quiet = async (fn) => { const l = console.log; console.log = () => {}; try { return await fn(); } finally { console.log = l; } };
 
 let passed = 0;
 const ok = (n) => { console.log(`  ✓ ${n}`); passed++; };
@@ -52,60 +39,38 @@ await PoseidonHash.init();
 const DOMAIN = 'relying-party.example.com';
 const d_real = PoseidonHash.domainHash(DOMAIN); // the verifier computes this from its own domain
 const vKey = JSON.parse(readFileSync(VK, 'utf8'));
-const wasm = { type: 'mem', data: new Uint8Array(readFileSync(WASM)) };
-const zkey = { type: 'mem', data: new Uint8Array(readFileSync(ZKEY)) };
-assert.equal(vKey.nPublic, 7, 'circuit has 7 public inputs');
+const key = gc.loadVerifierKey(vKey, PIN);
+const wallet = await openWallet();
+assert.equal(vKey.nPublic, 6, 'circuit has 6 public inputs (ms committed)');
 
 // ── holder + credential ──────────────────────────────────────────────────────
-const ms = FieldOperations.randomMasterSecret();
-const { skHex, pkHex } = bi.issuerKeyGen();
-const cred = {
-  '@context': ['https://www.w3.org/ns/credentials/v2'], id: 'urn:uuid:poc',
-  type: ['VerifiableCredential', 'IdentityCredential'], issuer: { id: 'did:example:issuer' },
-  validFrom: '2026-06-11T00:00:00Z', credentialSubject: { id: 'nym:x', name: 'Mallory', age: 30, country: 'BD' },
-};
-const { msg, sPrimeHex } = bi.holderCommit(ms);
-const { partial } = bi.issuerBlindSign(skHex, msg, cred);
-const sig = bi.holderUnblind(pkHex, partial, sPrimeHex, ms, cred);
-const pinnedPk = bbs.ser.g2FromHex(pkHex); // verifier's trust store
+const X = issue();
+const ms = X.ms;
+const pinnedPk = X.issuerPk; // verifier's trust store
 
-const bans = new Set([0, 1, 2].map(() => toHex(bbs.randScalar()))); // other banned users
+const bans = new Set([0, 1, 2].map(() => toHex(FieldOperations.randomScalar()))); // other banned users
 
-/** A verifier challenge record (G-5). */
-let nCtx = 0;
-function newCtx() {
-  let x; do { x = bbs.randScalar() & ((1n << 254n) - 1n); } while (x >= F_Q);
-  return { challengeId: `ch_forgery_${++nCtx}`, challenge: x.toString(16).padStart(64, '0'), purpose: 'login' };
-}
-
-/** One login: Legs A + C with `transcriptDomain`, Groth16 with `circuitDomain`. */
+/** One login: transcript (and wire) with `transcriptDomain`, Groth16 with `circuitDomain`. */
 async function login(circuitDomain, transcriptDomain) {
-  const sessionNonce = bbs.randScalar() % F_Q;
+  const sessionNonce = FieldOperations.randomScalar();
   const P = PoseidonHash.hash3(ms, sessionNonce, circuitDomain);
   const Nf = PoseidonHash.deriveNullifier(ms, circuitDomain);
-  const ctx = newCtx();
-  const pkg = ao.proveAuth({
-    context: ctx, issuerPk: pinnedPk,
-    sig: bi.deserializeSig(sig), ms, scalars: bi.fullScalars(ms, cred), revealedIdx: [1],
-    pseudonym: P, nullifier: Nf, domainHash: transcriptDomain, sessionNonce,
-  });
-  const legB = ao.snarkLegBInputs(pkg);
+  const ctx = newContext();
   const input = {
-    pseudonym: hexToDec(legB.pseudonym), nullifier: hexToDec(legB.nullifier),
-    commitmentX: hexToDec(legB.commitmentX), commitmentY: hexToDec(legB.commitmentY),
-    challenge: hexToDec(legB.challenge),
-    domainHash: circuitDomain.toString(),                                  // public since G-11
-    sessionNonce: hexToDec(legB.sessionNonce), masterSecret: ms.toString(),
-    blindingFactor: hexToDec(legB.blindingFactor),
+    context: ctx, issuerPk: pinnedPk, sig: X.sig, ms, scalars: X.scalars, revealedIdx: [1],
+    pseudonym: P, nullifier: Nf, domainHash: transcriptDomain, sessionNonce,
   };
-  const wtns = { type: 'mem' };
-  await snarkjs.wtns.calculate(input, wasm, wtns);
-  const { proof, publicSignals } = await snarkjs.groth16.prove(zkey, wtns);
-
-  const groth16 = await snarkjs.groth16.verify(vKey, publicSignals, proof);
-  const vl = ao.verifyLogin(pinnedPk, pkg, publicSignals, { ...ctx, domainHash: d_real }); // d_real: verifier's own domain
-  const notRevoked = !bans.has(toHex(BigInt(publicSignals[ao.PUBLIC_SIGNAL_ORDER.indexOf('nullifier')])));
-  return { groth16, vl, accepted: groth16 && vl.ok && notRevoked };
+  const pkg = circuitDomain === transcriptDomain
+    ? await ao.proveAuth(input, wallet)                                                  // the SDK prover
+    : (await adversary.prove(input, wallet, { circuit: { domainHash: circuitDomain } })).pkg; // test-only
+  const parsed = ao.parseAuthPackage(JSON.parse(JSON.stringify(ao.toWire(pkg))));
+  // Is the Groth16 proof valid at all? Check it for the domain it was really proven for.
+  const pubs = ao.revealedPublics(pinnedPk, parsed, ctx, key);
+  pubs[3] = circuitDomain;
+  const groth16 = await gc.groth16VerifyCommitted(key, pubs, parsed.D, parsed.A, parsed.B, parsed.Cp);
+  const vl = await ao.verifyLogin(pinnedPk, parsed, { ...ctx, domainHash: d_real }, key); // d_real: verifier's own domain
+  const notRevoked = !bans.has(parsed.nullifier);
+  return { groth16, vl, accepted: vl.ok && notRevoked };
 }
 
 console.log('\n=== G-11 regression: prover-chosen domainHash ===');
@@ -132,16 +97,16 @@ bans.add(toHex(Nf_real));
 for (let i = 1; i <= 3; i++) {
   const d_fake = (d_real + BigInt(i)) % F_Q;
   const a = await login(d_fake, d_real);
-  assert.equal(a.groth16, true, 'forged proof is a valid Groth16 proof (the circuit cannot know the domain)');
+  assert.equal(a.groth16, true, 'forged proof is a valid Groth16 proof for d_fake (the circuit cannot know the domain)');
   assert.equal(a.accepted, false, `forgery A #${i} must be rejected`);
-  assert.equal(a.vl.reason, 'domain-snark');
+  assert.equal(a.vl.reason, 'groth16');
   const b = await login(d_fake, d_fake);
   assert.equal(b.groth16, true);
   assert.equal(b.accepted, false, `forgery B #${i} must be rejected`);
-  assert.equal(b.vl.reason, 'domain-transcript');
+  assert.equal(b.vl.reason, 'domain');
 }
-ok('3/3 forgeries with circuit d_fake, transcript d_real → REJECTED (domain-snark)');
-ok('3/3 forgeries with circuit d_fake, transcript d_fake → REJECTED (domain-transcript)');
+ok('3/3 forgeries with circuit d_fake, transcript d_real → REJECTED (groth16: the verifier rebuilds the publics with d_real)');
+ok('3/3 forgeries with circuit d_fake, transcript d_fake → REJECTED (domain)');
 
 console.log(`\n${passed} passed`);
 process.exit(0);

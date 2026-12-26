@@ -6,8 +6,12 @@
  * 
  * Files distributed:
  * - wallet-sdk: halp-auth.wasm (witness), halp-auth_final.zkey (proving), verification_key.json,
- *   setup-provenance.json (who made the key; DEV-ONLY until the R-3 ceremony)
- * - verifier-service: verification_key.json (for verification), setup-provenance.json
+ *   verification_key_with_delta1.json, setup-provenance.json (who made the key; DEV-ONLY until the
+ *   R-3 ceremony)
+ * - verifier-service: verification_key.json, verification_key_with_delta1.json (the key the
+ *   verifier loads since A1, 2026-12-26), setup-provenance.json
+ * - next to every copy: verification_key.sha256 (VK_SHA256) and verification_key_with_delta1.sha256
+ *   (VK_SHA256_D1, the pin of the committed-input method: it covers δ1, which snarkjs's vk lacks)
  *
  * Nothing is copied unless the build verifies first (verifyBuild):
  * - the key is a BLS12-381 key (the circuit is compiled with --prime bls12381 since the 2026-12
@@ -18,10 +22,14 @@
  * - Phase 1b: snarkjs.zKey.verifyFromR1cs(r1cs, ptau, zkey) — the key belongs to THIS circuit and
  *   THIS powers-of-tau file (PTAU=<path>, else build/pot_bls12381_dev-only.ptau from
  *   trusted-setup.js; no ptau → refuse). The Hermez ptau is BN254-only and cannot verify this key.
+ * - A1: δ1 read by vk-pin.readZkeyDeltas equals δ1 from snarkjs's zKey.exportJson
+ *   (`snarkjs zkey export json`); the vk with δ1 passes the committed-input key checks
+ *   (γ2 = G2 generator, δ1 valid with e(δ1,g2) = e(g1,δ2), IC_ms ≠ 0; groth16-committed.ts).
  */
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const BUILD_DIR = path.join(__dirname, '..', 'build');
 const WALLET_SDK_DIR = path.join(__dirname, '..', '..', 'wallet-sdk', 'circuits');
@@ -35,12 +43,14 @@ const FILES_FOR_WALLET = [
     { src: 'halp-auth_js/halp-auth.wasm', desc: 'WASM witness calculator' },
     { src: 'halp-auth_final.zkey', desc: 'Proving key (Groth16)' },
     { src: 'verification_key.json', desc: 'Verification key (for local testing)' },
+    { src: 'verification_key_with_delta1.json', desc: 'Verification key with δ1 (pinned by VK_SHA256_D1)' },
     { src: 'setup-provenance.json', desc: 'Setup provenance (dev-only flag, hashes)', optional: true }
 ];
 
 // Files needed for proof verification (verifier-service)
 const FILES_FOR_VERIFIER = [
     { src: 'verification_key.json', desc: 'Verification key' },
+    { src: 'verification_key_with_delta1.json', desc: 'Verification key with δ1 (the key the verifier loads)' },
     { src: 'setup-provenance.json', desc: 'Setup provenance (dev-only flag, hashes)', optional: true }
 ];
 
@@ -71,13 +81,15 @@ function copyFile(src, dest, desc, optional = false) {
 }
 
 /**
- * Verify a build before anything is exported. Returns the VK_SHA256; throws on any failure.
- * `files` defaults to the build directory; `pin` is wallet-sdk/dist/vk-pin.js.
+ * Verify a build before anything is exported. Returns { hash: VK_SHA256, hashD1: VK_SHA256_D1,
+ * vkD1: the vk with δ1 }; throws on any failure. `files` defaults to the build directory; `pin`
+ * is wallet-sdk/dist/vk-pin.js, `gc` wallet-sdk/dist/groth16-committed.js.
  */
 async function verifyBuild(files = {}, log = console.log) {
-    let pin;
+    let pin, gc;
     try {
         pin = require(path.join(__dirname, '..', '..', 'wallet-sdk', 'dist', 'vk-pin.js'));
+        gc = require(path.join(__dirname, '..', '..', 'wallet-sdk', 'dist', 'groth16-committed.js'));
     } catch {
         throw new Error('wallet-sdk is not built: run `cd wallet-sdk && npm run build`, then export-keys again');
     }
@@ -116,7 +128,20 @@ async function verifyBuild(files = {}, log = console.log) {
     const ok = await snarkjs.zKey.verifyFromR1cs(r1cs, ptau, zkey, { info() {}, debug() {}, warn() {}, error: console.error });
     if (ok !== true) throw new Error('snarkjs.zKey.verifyFromR1cs failed: the zkey does not belong to this circuit and ptau');
     log('  ✓ verifyFromR1cs: the zkey belongs to this circuit and this powers of tau');
-    return hash;
+
+    // A1: δ1 (in the zkey only) — two independent readers must agree, then the vk with δ1 must
+    // pass the committed-input key checks. Its hash is VK_SHA256_D1.
+    const zkeyData = typeof zkey === 'string' ? new Uint8Array(fs.readFileSync(zkey)) : zkey.data;
+    const d1Header = pin.readZkeyDeltas(zkeyData).delta1;
+    const d1Snarkjs = await gc.delta1ViaSnarkjs(typeof zkey === 'string' ? zkey : { type: 'mem', data: zkeyData });
+    if (d1Header.x !== d1Snarkjs.x || d1Header.y !== d1Snarkjs.y) {
+        throw new Error('δ1 from vk-pin.readZkeyDeltas differs from δ1 of snarkjs zkey export json');
+    }
+    const vkD1 = gc.vkWithDelta1(vk, d1Header);
+    const hashD1 = pin.vkHash(vkD1);
+    gc.loadVerifierKey(vkD1, hashD1); // γ2 = generator, δ1 valid and tied to δ2, IC_ms ≠ 0
+    log(`  ✓ δ1: readZkeyDeltas = snarkjs export json; committed-input key checks pass (VK_SHA256_D1 ${hashD1.slice(0, 16)}…)`);
+    return { hash, hashD1, vkD1 };
 }
 
 async function main() {
@@ -133,9 +158,28 @@ async function main() {
     
     // Verify before copying anything (a failed check must not leave a half-exported key behind).
     console.log('\n[verify build]');
-    let hash;
+    let hash, hashD1;
     try {
-        hash = await verifyBuild();
+        const v = await verifyBuild();
+        hash = v.hash;
+        hashD1 = v.hashD1;
+        fs.writeFileSync(path.join(BUILD_DIR, 'verification_key_with_delta1.json'), JSON.stringify(v.vkD1, null, 2));
+        // Record both pins in the provenance (written by trusted-setup.js) before it is copied.
+        const provFile = path.join(BUILD_DIR, 'setup-provenance.json');
+        if (fs.existsSync(provFile)) {
+            const prov = JSON.parse(fs.readFileSync(provFile, 'utf8'));
+            prov.pins = {
+                VK_SHA256: hash,
+                VK_SHA256_D1: hashD1,
+                note: 'VK_SHA256 = vkHash(verification_key.json); VK_SHA256_D1 = vkHash(verification_key_with_delta1.json), ' +
+                    'the vk with vk_delta_1 added (committed-input Groth16, wallet-sdk/src/groth16-committed.ts). Pin VK_SHA256_D1.',
+            };
+            prov.verificationKeyWithDelta1 = {
+                file: 'verification_key_with_delta1.json',
+                sha256OfFile: crypto.createHash('sha256').update(fs.readFileSync(path.join(BUILD_DIR, 'verification_key_with_delta1.json'))).digest('hex'),
+            };
+            fs.writeFileSync(provFile, JSON.stringify(prov, null, 2) + '\n');
+        }
     } catch (e) {
         console.error(`\n✗ ${e.message}`);
         console.error('  Nothing was exported.');
@@ -171,14 +215,16 @@ async function main() {
     }
     
     // R-3: the verification key's fingerprint (VK_SHA256, computed by verifyBuild), written next
-    // to every copy so the value can be published and pinned (verifier: VK_SHA256).
+    // to every copy so the values can be published and pinned (verifier and wallet: VK_SHA256_D1).
     if (allSuccess) {
         for (const dir of [BUILD_DIR, WALLET_SDK_DIR, VERIFIER_SERVICE_DIR]) {
             fs.writeFileSync(path.join(dir, 'verification_key.sha256'), hash + '\n');
+            fs.writeFileSync(path.join(dir, 'verification_key_with_delta1.sha256'), hashD1 + '\n');
         }
-        console.log(`\n[R-3] VK_SHA256 = ${hash}`);
-        console.log('  written to verification_key.sha256 (build, wallet-sdk, verifier-service).');
-        console.log('  Pin it in the verifier configuration: VK_SHA256=' + hash);
+        console.log(`\n[R-3] VK_SHA256    = ${hash}`);
+        console.log(`[A1]  VK_SHA256_D1 = ${hashD1}`);
+        console.log('  written to verification_key.sha256 and verification_key_with_delta1.sha256 (build, wallet-sdk, verifier-service).');
+        console.log('  Pin it in the verifier and wallet configuration: VK_SHA256_D1=' + hashD1);
     }
 
     // Summary

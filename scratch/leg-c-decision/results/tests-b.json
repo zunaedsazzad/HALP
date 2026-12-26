@@ -1,0 +1,210 @@
+{
+ "at": "2026-12-25T19:43:41.260Z",
+ "results": [
+  {
+   "name": "control: honest B logins verify (Legs A + C + Groth16)",
+   "pass": true,
+   "detail": "ok/ok"
+  },
+  {
+   "name": "binary login size = 1,584 B (legA 656 + Groth16 192 + 7 publics 224 + Leg C 512)",
+   "pass": true,
+   "detail": "1584 B"
+  },
+  {
+   "name": "parameters: 2^250 + 2^(129+64) < ℓ_J",
+   "pass": true,
+   "detail": "log2 ℓ_J ≈ 251.857"
+  },
+  {
+   "name": "spliceLegC / spliceLegA",
+   "pass": true,
+   "detail": "Cbj-snark, snark-challenge"
+  },
+  {
+   "name": "foreignCbjRejected / foreignPublicSignalsRejected (SNARK of another login)",
+   "pass": true,
+   "detail": "pseudonym"
+  },
+  {
+   "name": "publicValueTamper",
+   "pass": true,
+   "detail": "pseudonym"
+  },
+  {
+   "name": "wrongDomainRejected",
+   "pass": true,
+   "detail": "domain-transcript"
+  },
+  {
+   "name": "replayUnderNewChallengeRejected",
+   "pass": true,
+   "detail": "snark-challenge"
+  },
+  {
+   "name": "nullifierPlusQRejected",
+   "pass": true,
+   "detail": "publicSignals-range"
+  },
+  {
+   "name": "purposeMismatchRejected",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "wrongIssuerKeyRejected",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "forgedDomain (transcript real, circuit d_fake): Groth16 valid, login refused",
+   "pass": true,
+   "detail": "domain-snark"
+  },
+  {
+   "name": "forgedDomain (transcript fake, circuit d_fake): Groth16 valid, login refused",
+   "pass": true,
+   "detail": "domain-transcript"
+  },
+  {
+   "name": "circuitRejectsAliasedMs (control: alias keeps C_bj and changes Nf)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "circuit ms' with Leg C's C_bj: no witness exists",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "Leg C + circuit over ms', Leg A over X's credential",
+   "pass": true,
+   "detail": "legC"
+  },
+  {
+   "name": "Leg C over X's ms, SNARK over ms' with another C_bj",
+   "pass": true,
+   "detail": "pseudonym"
+  },
+  {
+   "name": "changed nullifier in the package",
+   "pass": true,
+   "detail": "nullifier"
+  },
+  {
+   "name": "changed pseudonym in the package",
+   "pass": true,
+   "detail": "pseudonym"
+  },
+  {
+   "name": "changed sessionNonce in the package",
+   "pass": true,
+   "detail": "sessionNonce"
+  },
+  {
+   "name": "legs say changed nullifier, SNARK proves the true one",
+   "pass": true,
+   "detail": "groth16"
+  },
+  {
+   "name": "legs say changed pseudonym, SNARK proves the true one",
+   "pass": true,
+   "detail": "groth16"
+  },
+  {
+   "name": "changed verifier challenge",
+   "pass": true,
+   "detail": "snark-challenge"
+  },
+  {
+   "name": "z = 2^192 − 1: verifier rejects (control: equations hold = true)",
+   "pass": true,
+   "detail": "got false"
+  },
+  {
+   "name": "z = 2^192: verifier accepts (control: equations hold = true)",
+   "pass": true,
+   "detail": "got true"
+  },
+  {
+   "name": "z = 2^250 − 1: verifier accepts (control: equations hold = true)",
+   "pass": true,
+   "detail": "got true"
+  },
+  {
+   "name": "z = 2^250: verifier rejects (control: equations hold = true)",
+   "pass": true,
+   "detail": "got false"
+  },
+  {
+   "name": "positive control: Leg C (B) ALONE accepts the rational forgery (≈ 2^-2 per first round)",
+   "pass": true,
+   "detail": "after 1 first rounds"
+  },
+  {
+   "name": "the two committed integers differ and are both ≥ 2^129",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "the circuit rejects the attacker's only opening of C_bj (Num2Bits(129))",
+   "pass": true,
+   "detail": "Error: Assert Failed. Error in template Num2Bits_142 line: 3"
+  },
+  {
+   "name": "forced aborts → restarts → the login verifies",
+   "pass": true,
+   "detail": "attempts 3, ok"
+  },
+  {
+   "name": "every Leg A nonce across the 3 attempts is distinct (incl. ρ_ms)",
+   "pass": true,
+   "detail": "39 nonces"
+  },
+  {
+   "name": "every attempt has new Leg C and Leg A first rounds and a new c",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "aborted Leg A states are consumed: answering them later throws (G-10)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "nothing from an aborted attempt is in the sent package",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "positive control: reusing Leg A's nonces for a second challenge recovers ms",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "positive control: reusing Leg C's k_i recovers ms over ℤ",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "abort probability per repetition is exactly 2^-58 for every ms and c (argued; formula)",
+   "pass": true,
+   "detail": "2·2^-58 = 2^-57 per attempt"
+  },
+  {
+   "name": "ms not found in either message (package + Leg C bytes + proof + publicSignals)",
+   "pass": true,
+   "detail": "no hit"
+  },
+  {
+   "name": "positive control: a message that carried the circuit inputs is caught",
+   "pass": true,
+   "detail": "message 0: decimal"
+  },
+  {
+   "name": "only fixed or revealed fields repeat across two domains",
+   "pass": true,
+   "detail": "purpose, revealedScalars"
+  }
+ ]
+}

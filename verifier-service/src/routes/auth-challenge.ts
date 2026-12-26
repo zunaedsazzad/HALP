@@ -64,7 +64,7 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
   });
 
   /* POST /auth/verify (Stack L, trusted client publicSignals) removed — Stack N verification
-   * lands in POST /proof/verify/hybrid (verifyAuth + groth16.verify). */
+   * lands in POST /proof/verify/hybrid (verifyLoginRequest: Leg A, D-link, committed-input Groth16). */
 
   /**
    * GET /auth/challenge (legacy compatibility)

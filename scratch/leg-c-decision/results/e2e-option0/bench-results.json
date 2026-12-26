@@ -1,0 +1,128 @@
+{
+  "generatedAt": "2026-12-25T19:44:03.663Z",
+  "platform": {
+    "node": "v22.22.1",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-1235U",
+    "cores": 12,
+    "memGiB": 15.3,
+    "snarkThreads": 12,
+    "runtime": "Legs A, C: single-threaded JavaScript; Leg B: snarkjs, 12 thread(s)"
+  },
+  "config": {
+    "runs": 1,
+    "legC": {
+      "kind": "bounded",
+      "params": {
+        "t": 128,
+        "lc": 16,
+        "ls": 106,
+        "R": 8
+      }
+    },
+    "bitsBackend": null,
+    "msBits": 128,
+    "revocation": "verifier ban list (not in circuit)",
+    "revealedAttributes": 1,
+    "constraints": 7288,
+    "curve": "bls12381"
+  },
+  "timings_ms": {
+    "issue": {
+      "n": 1,
+      "mean": 132.81383300000016,
+      "std": 0,
+      "p50": 132.81383300000016,
+      "p95": 132.81383300000016,
+      "raw": [
+        132.81383300000016
+      ]
+    },
+    "proveAC": {
+      "n": 1,
+      "mean": 122.38037799999984,
+      "std": 0,
+      "p50": 122.38037799999984,
+      "p95": 122.38037799999984,
+      "raw": [
+        122.38037799999984
+      ]
+    },
+    "wtns": {
+      "n": 1,
+      "mean": 49.1006239999997,
+      "std": 0,
+      "p50": 49.1006239999997,
+      "p95": 49.1006239999997,
+      "raw": [
+        49.1006239999997
+      ]
+    },
+    "snarkProve": {
+      "n": 1,
+      "mean": 352.97333000000026,
+      "std": 0,
+      "p50": 352.97333000000026,
+      "p95": 352.97333000000026,
+      "raw": [
+        352.97333000000026
+      ]
+    },
+    "snarkSelfVerify": {
+      "n": 1,
+      "mean": 12.303402000000006,
+      "std": 0,
+      "p50": 12.303402000000006,
+      "p95": 12.303402000000006,
+      "raw": [
+        12.303402000000006
+      ]
+    },
+    "verifyAC": {
+      "n": 1,
+      "mean": 108.8893079999998,
+      "std": 0,
+      "p50": 108.8893079999998,
+      "p95": 108.8893079999998,
+      "raw": [
+        108.8893079999998
+      ]
+    },
+    "verifySnark": {
+      "n": 1,
+      "mean": 11.376376000000164,
+      "std": 0,
+      "p50": 11.376376000000164,
+      "p95": 11.376376000000164,
+      "raw": [
+        11.376376000000164
+      ]
+    }
+  },
+  "sizes_bytes": {
+    "legA": 656,
+    "legC": 1568,
+    "groth16": 1618,
+    "legCJson": 7491
+  },
+  "negativeTests": {
+    "spliceLegC": true,
+    "spliceLegA": true,
+    "foreignCbjRejected": true,
+    "publicValueTamper": true,
+    "foreignPublicSignalsRejected": true,
+    "wrongDomainRejected": true,
+    "forgedDomainSnarkRejected": true,
+    "forgedDomainTranscriptRejected": true,
+    "replayUnderNewChallengeRejected": true,
+    "nullifierPlusQRejected": true,
+    "purposeMismatchRejected": true,
+    "wrongIssuerKeyRejected": true,
+    "unpinnedKeysRefused": true,
+    "malformedZkeyRefused": true,
+    "taggingZkeyRefused": true,
+    "aliasKeepsSameCbj": true,
+    "aliasYieldsNewNullifier": true,
+    "circuitRejectsAliasedMs": true
+  },
+  "note": "Every value measured in-process against the repository circuit artifacts. pi_C (Leg C) is included in every total."
+}

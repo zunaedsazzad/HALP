@@ -5,6 +5,25 @@ issuance circuit, its own trusted setup and new key-holder services; that step w
 this document. Option 1 (one live credential per identity + cool-down, `issuer-service/src/services/
 issuance-policy.ts`) stays in force until then and afterwards.
 
+> **Note, 2026-12-26 (A1).** This spec was written for a login that had Leg C, a Jubjub commitment `C_bj` and a
+> 128-bit `ms`. Since A1 (`docs/a1-migration.md`) the login has none of them: `ms` is uniform mod q (255 bits), a
+> committed public input of the login Groth16 proof, linked to Leg A by the D-link. Three parts of this spec change
+> if it is built; none of it is built now:
+>
+> - **The issuance link is new work.** §3.4 and build step 3 reuse "the existing Leg C" and `crossgroup-bounded`
+>   to tie the `ms` of the issuance SNARK to the BBS+ blind commitment. That code is removed. The replacement is
+>   the same pattern as the login: make `ms` a committed public input of `halp-issue.circom` (γ2 = g2, its own δ1
+>   and `VK_SHA256_D1`-style pin) and link its `D` to the holder's PoK in `holderCommit` with one shared response.
+>   This needs its own soundness argument (the conditions of `docs/leg-c-checks.md` §5 for a second circuit and
+>   key) and its own tests.
+> - **The `ms` formula.** `ms = Poseidon(Z.x, Z.y) mod 2^128` (§3.3 step 5, §3.4) was chosen to fit Leg C's
+>   `t = 128` and `Num2Bits(129)`. Both are gone; `ms = Poseidon(Z.x, Z.y)` (a value mod q, no truncation) fits the
+>   A1 login and keeps the Grover bound at about 2^127. The "strict decomposition" constraint goes too.
+> - **The curve.** §3.1 picks Baby JubJub because issuance ran in a BN254 circuit. Since 2026-12-17 the circuits
+>   are on BLS12-381, so the OPRF would use Jubjub (native in that field), as the login's Leg B did before A1.
+>
+> G3 ("login unchanged") still holds: the A1 login circuit takes any `ms` mod q.
+
 ## 1. Problem
 
 Every nullifier is `Nf = Poseidon(ms, domainHash) mod 2^252`, and today the holder picks `ms` at

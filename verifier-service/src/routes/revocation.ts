@@ -18,14 +18,12 @@ interface ManualRevokeBody {
 
 /**
  * Self-revocation (G-2): a fresh proof of possession under purpose "self-revoke", exactly as a
- * login: { challengeId, package (AuthOrchestrator.toWire), proof, publicSignals }. The nullifier
- * that gets revoked is the one in the VERIFIED public signals; the client cannot name one.
+ * login: { challengeId, package (AuthOrchestrator.toWire) }. The nullifier that gets revoked is the
+ * one of the VERIFIED package; the client cannot name one.
  */
 interface SelfRevokeBody {
   challengeId: string;
   package: unknown;
-  proof: unknown;
-  publicSignals: string[];
 }
 
 const revocationRoutes: FastifyPluginAsync = async (fastify) => {
@@ -102,13 +100,13 @@ const revocationRoutes: FastifyPluginAsync = async (fastify) => {
     } catch (e) {
       return reply.status(503).send({ success: false, error: (e as Error).message });
     }
-    const vk = snarkVerifier.getVerificationKey();
-    if (!vk) return reply.status(503).send({ success: false, error: 'Verification key not loaded' });
+    const key = snarkVerifier.getCommittedKey();
+    if (!key) return reply.status(503).send({ success: false, error: 'Verification key not loaded' });
 
     const result = await verifyLoginRequest(request.body, {
       challenges: getSharedChallengeManager(),
       nonces: getSharedNonceGuard(),
-      issuers, vk,
+      issuers, key,
       domain: verifierDomain(),
       purpose: 'self-revoke',
     });

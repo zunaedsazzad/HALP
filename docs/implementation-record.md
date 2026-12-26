@@ -1,7 +1,7 @@
 # HALP: what is implemented and tested (record for the paper)
 
 Date: 2026-12-09. Repository: commit `f869553` plus uncommitted work (§1). Updated 2026-12-17 on top of
-`d525cba`: Leg B moved to BLS12-381 (§13).
+`d525cba`: Leg B moved to BLS12-381 (§13). Updated 2026-12-26: Leg C replaced by method A1 (§18).
 
 This file lists the work done so far: what each piece does, where it is, how it is tested, and the measured
 numbers. It is written so that the paper can be drafted from it. Each number names its source file.
@@ -30,6 +30,8 @@ Contents:
 11. Open items
 12. Where things are
 13. Leg B on BLS12-381 (2026-12-17)
+14. G-14 and G-15 (2026-12-23) · 15. Crossover benchmark (2026-12-23) · 16. Smaller circuits (2026-12-23) ·
+    17. Ban model A (2026-12-23) · 18. Leg C replaced by committed-input Groth16, A1 (2026-12-26)
 
 ---
 
@@ -1307,3 +1309,53 @@ logins, load 1.6 → 2.9). "Before" is the tree design, `scratch/bench-nym-2026-
 - The paper tables and `eval_figures/` were not regenerated. `gen-paper-tables.mjs` had one sentence computed as
   `21918 − constraints`; it would now have claimed the range check saved 14,630 constraints, so it is fixed to
   the figure it meant (2,039).
+
+---
+
+## 18. Leg C replaced by a committed-input Groth16 proof (method A1, 2026-12-26)
+
+Branch `a1-migration` from `ban-model-a` (`2c26b6a`), **not committed**. Full report with test tables, the
+retired-test table and how to rerun: [docs/a1-migration.md](a1-migration.md). Decision:
+[docs/leg-c-decision.md](leg-c-decision.md); security argument: [docs/leg-c-checks.md](leg-c-checks.md) §5.
+
+### 18.1 What changed
+
+| | Before (§17) | Now |
+|---|---|---|
+| Login | Leg A + Leg B (opens a Jubjub commitment `C_bj`) + Leg C (cross-group proof, 1,568 B) | Leg A + Leg B with `ms` as a **committed public input** + the **D-link**: `D = ms·IC_ms + v·δ1`, `T_D`, `z_v` (128 B), answered with Leg A's own response for `ms` |
+| Circuit | `HalpAuth(129)`, 7,288 constraints, 7 public / 2 private, `Num2Bits(129)` | `HalpAuth()`, **1,125** constraints, 6 public / 0 private `[pseudonym, nullifier, challenge, domainHash, sessionNonce, masterSecret]` |
+| Groth16 at the website | snarkjs verify with `publicSignals` | `e(A,B) = e(α1,β2)·e(IC_0 + Σx_i·IC_i + D, γ2)·e(C',δ2)`; the wallet sends `C' = C − v·G1`, never `C` or `publicSignals` |
+| Transcript | `HALP_AUTH_V3` | `HALP_AUTH_V4` ‖ `VK_SHA256_D1` ‖ … ‖ `D` ‖ `T_D` ‖ … |
+| Key pin | `VK_SHA256` | **`VK_SHA256_D1`** (vk + δ1); `VK_SHA256` alone is refused. Key checks at both ends: γ2 = g2, δ1 valid and tied to δ2, IC_ms ≠ 0, two δ1 readers agree |
+| `ms` | 128 bits | uniform mod q (D1 changed by the user on 2026-12-26); secrets stored as `msBits = 128` still log in |
+| Dev key | `VK_SHA256 9deeab84…` | `VK_SHA256 75c2e5be…`, `VK_SHA256_D1 cefd12b0…` (single-party dev setup, same ptau) |
+
+Removed: `wallet-sdk/src/{crossgroup-bounded,crossgroup-eq-bits,jubjub-noble}.ts` and their tests,
+`test/legc-rational-witness.test.mjs`. Added: `wallet-sdk/src/groth16-committed.ts`,
+`test/committed-groth16.test.mjs`, `test/ms-leak.test.mjs`. G-7 is closed by removal.
+
+### 18.2 Measured (same machine and day, medians of 15 after one warm-up; `docs/a1-migration.md` §4)
+
+| | Before | Now |
+|---|---|---|
+| Prove, one core | 1,784 ms | **544 ms** |
+| Prove, 12 snarkjs threads | 497 ms | **215 ms** |
+| Verify, one core (without parse) | 112 ms | **80.6 ms** |
+| Login, binary / JSON | 2,640 / 3,841 B | **1,136** / 2,653 B |
+| Proving key | 5.2 MB | 0.79 MB |
+
+Against CFRG per-verifier pseudonyms with MSM (one core), HALP now proves faster from N ≈ 991 (before: not up to
+1,000), verifies faster from N ≈ 90 (before 188), and sends less from N ≈ 14 in binary (before 63). At N = 3,000
+and 5,000 CFRG proves in 1.39 s and 2.08 s (scratch copy with the message cap raised).
+
+**Paper note.** Do not claim the committed-input technique as new: it is Crescent's, and the D-link is the
+zk-creds pattern (`docs/related-work-study.md`). Do not call HALP faster than CFRG in general: it is cheaper
+only above the crossovers above. The paper tables, `eval_figures/` and the scripts that build them
+(`bench-pic.js`, `bench-emit-csv.mjs`, `gen-paper-tables.mjs`, which still load the removed Leg C modules) are
+not updated (step 10 of `leg-c-decision.md` §7).
+
+### 18.3 Tests
+
+31 test files pass (33 before: four Leg C files retired, two added); e2e passes its 22 rejection cases (18 before)
+and logs in with a full-size secret and with a hand-written 128-bit stored secret. The four services typecheck.
+Counts per file and the retired-test table: `docs/a1-migration.md` §3.

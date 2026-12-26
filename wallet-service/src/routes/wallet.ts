@@ -11,9 +11,10 @@ import { CredentialStore } from '../credential-store';
  * Stage 5/6 brings back, on Stack N (wallet-sdk):
  *   POST /request-credential : BlindIssuance.holderCommit → issuer /credentials/request,
  *                              then holderUnblind on the issuer's PartialSigMsg
- *   POST /authenticate       : verifier /auth/challenge → AuthOrchestrator.proveAuth
- *                              (nonce inside the FS transcript) + snarkLegBInputs → Groth16
- *                              → verifier /proof/verify/hybrid (send AuthOrchestrator.toWire(pkg); r never leaves, G-6)
+ *   POST /authenticate       : verifier /auth/challenge → AuthOrchestrator.proveAuth (Leg A, D-link and
+ *                              Groth16 with ms committed, one call; Groth16Committed.openCommittedProver
+ *                              under VK_SHA256_D1) → verifier /proof/verify/hybrid with
+ *                              { challengeId, package: AuthOrchestrator.toWire(pkg) } (ms, v, C never leave)
  * Until then both answer 501. The master secret stays in wallet-sdk MasterSecretManager.
  */
 
