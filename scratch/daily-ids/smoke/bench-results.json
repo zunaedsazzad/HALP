@@ -1,0 +1,424 @@
+{
+  "generatedAt": "2026-12-26T11:33:00.353Z",
+  "platform": {
+    "node": "v22.22.1",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-1235U",
+    "cores": 12,
+    "memGiB": 15.3,
+    "loadavgAtEnd": [
+      2.63,
+      2.36,
+      1.59
+    ],
+    "snarkThreads": 12,
+    "runtime": "Leg A, D-link: single-threaded JavaScript; Groth16: snarkjs/ffjavascript, 12 thread(s)"
+  },
+  "config": {
+    "design": "A1 (committed-input Groth16, D-link; no Leg C)",
+    "runs": 2,
+    "warmup": 1,
+    "msBits": 255,
+    "revocation": "verifier ban list (not in circuit)",
+    "revealedAttributes": 1,
+    "hiddenMessages": 9,
+    "constraints": 1125,
+    "nPublic": 6,
+    "curve": "bls12381",
+    "vkSha256D1": "cefd12b04904ffeed6a8407d4b837c78d48fc5c3d6f0bab053289f1a47ca59ce"
+  },
+  "timings_ms": {
+    "prepare": {
+      "n": 2,
+      "median": 1.6874940000000151,
+      "p05": 1.6425199999998767,
+      "p95": 1.7324680000001536,
+      "mean": 1.6874940000000151,
+      "std": 0.0636028407543633,
+      "p50": 1.6874940000000151,
+      "raw": [
+        1.6425199999998767,
+        1.7324680000001536
+      ]
+    },
+    "expected": {
+      "n": 2,
+      "median": 0.4105970000002799,
+      "p05": 0.3818630000000667,
+      "p95": 0.4393310000004931,
+      "mean": 0.4105970000002799,
+      "std": 0.040636012501530025,
+      "p50": 0.4105970000002799,
+      "raw": [
+        0.3818630000000667,
+        0.4393310000004931
+      ]
+    },
+    "issue": {
+      "n": 2,
+      "median": 149.67594399999984,
+      "p05": 149.44684899999993,
+      "p95": 149.90503899999976,
+      "mean": 149.67594399999984,
+      "std": 0.32398925607174495,
+      "p50": 149.67594399999984,
+      "raw": [
+        149.90503899999976,
+        149.44684899999993
+      ]
+    },
+    "prove": {
+      "n": 2,
+      "median": 268.96635749999996,
+      "p05": 237.9406399999998,
+      "p95": 299.9920750000001,
+      "mean": 268.96635749999996,
+      "std": 43.8769904708565,
+      "p50": 268.96635749999996,
+      "raw": [
+        237.9406399999998,
+        299.9920750000001
+      ]
+    },
+    "proveLegs": {
+      "n": 2,
+      "median": 103.56618649999973,
+      "p05": 102.27399199999945,
+      "p95": 104.85838100000001,
+      "mean": 103.56618649999973,
+      "std": 1.8274389871243133,
+      "p50": 103.56618649999973,
+      "raw": [
+        104.85838100000001,
+        102.27399199999945
+      ]
+    },
+    "wtns": {
+      "n": 2,
+      "median": 26.024392499999976,
+      "p05": 22.06139400000029,
+      "p95": 29.98739099999966,
+      "mean": 26.024392499999976,
+      "std": 5.604526226363786,
+      "p50": 26.024392499999976,
+      "raw": [
+        22.06139400000029,
+        29.98739099999966
+      ]
+    },
+    "snarkProve": {
+      "n": 2,
+      "median": 128.32875050000007,
+      "p05": 99.16083599999956,
+      "p95": 157.49666500000058,
+      "mean": 128.32875050000007,
+      "std": 41.24966027203957,
+      "p50": 128.32875050000007,
+      "raw": [
+        99.16083599999956,
+        157.49666500000058
+      ]
+    },
+    "snarkSelfVerify": {
+      "n": 2,
+      "median": 10.955102000000124,
+      "p05": 10.120960000000196,
+      "p95": 11.789244000000053,
+      "mean": 10.955102000000124,
+      "std": 1.1796549293449177,
+      "p50": 10.955102000000124,
+      "raw": [
+        11.789244000000053,
+        10.120960000000196
+      ]
+    },
+    "parse": {
+      "n": 2,
+      "median": 11.9586690000001,
+      "p05": 11.818782000000283,
+      "p95": 12.098555999999917,
+      "mean": 11.9586690000001,
+      "std": 0.19783009259942622,
+      "p50": 11.9586690000001,
+      "raw": [
+        11.818782000000283,
+        12.098555999999917
+      ]
+    },
+    "verify": {
+      "n": 2,
+      "median": 103.00316449999991,
+      "p05": 102.77523199999996,
+      "p95": 103.23109699999986,
+      "mean": 103.00316449999991,
+      "std": 0.3223452328055372,
+      "p50": 103.00316449999991,
+      "raw": [
+        103.23109699999986,
+        102.77523199999996
+      ]
+    },
+    "verifyLegs": {
+      "n": 2,
+      "median": 89.83587799999987,
+      "p05": 89.70324299999993,
+      "p95": 89.9685129999998,
+      "mean": 89.83587799999987,
+      "std": 0.18757421584526573,
+      "p50": 89.83587799999987,
+      "raw": [
+        89.70324299999993,
+        89.9685129999998
+      ]
+    },
+    "verifySnark": {
+      "n": 2,
+      "median": 13.121262500000057,
+      "p05": 12.747343,
+      "p95": 13.495182000000113,
+      "mean": 13.121262500000057,
+      "std": 0.5288020281358462,
+      "p50": 13.121262500000057,
+      "raw": [
+        13.495182000000113,
+        12.747343
+      ]
+    }
+  },
+  "timings_daily_ms": {
+    "prepare": {
+      "n": 2,
+      "median": 2.9592569999999796,
+      "p05": 1.8297630000001845,
+      "p95": 4.088750999999775,
+      "mean": 2.9592569999999796,
+      "std": 1.5973457334187469,
+      "p50": 2.9592569999999796,
+      "raw": [
+        4.088750999999775,
+        1.8297630000001845
+      ]
+    },
+    "expected": {
+      "n": 2,
+      "median": 0.8022320000000036,
+      "p05": 0.5643930000001092,
+      "p95": 1.040070999999898,
+      "mean": 0.8022320000000036,
+      "std": 0.33635513946110523,
+      "p50": 0.8022320000000036,
+      "raw": [
+        1.040070999999898,
+        0.5643930000001092
+      ]
+    },
+    "issue": {
+      "n": 2,
+      "median": 164.45199300000013,
+      "p05": 142.88503600000013,
+      "p95": 186.01895000000013,
+      "mean": 164.45199300000013,
+      "std": 30.50028308851736,
+      "p50": 164.45199300000013,
+      "raw": [
+        142.88503600000013,
+        186.01895000000013
+      ]
+    },
+    "prove": {
+      "n": 2,
+      "median": 281.3165395000001,
+      "p05": 258.99754200000007,
+      "p95": 303.6355370000001,
+      "mean": 281.3165395000001,
+      "std": 31.563828963071234,
+      "p50": 281.3165395000001,
+      "raw": [
+        303.6355370000001,
+        258.99754200000007
+      ]
+    },
+    "proveLegs": {
+      "n": 2,
+      "median": 123.61022799999955,
+      "p05": 106.16593199999943,
+      "p95": 141.05452399999967,
+      "mean": 123.61022799999955,
+      "std": 24.669959989250906,
+      "p50": 123.61022799999955,
+      "raw": [
+        141.05452399999967,
+        106.16593199999943
+      ]
+    },
+    "wtns": {
+      "n": 2,
+      "median": 30.798336500000005,
+      "p05": 30.754097,
+      "p95": 30.842576000000008,
+      "mean": 30.798336500000005,
+      "std": 0.06256410089260923,
+      "p50": 30.798336500000005,
+      "raw": [
+        30.754097,
+        30.842576000000008
+      ]
+    },
+    "snarkProve": {
+      "n": 2,
+      "median": 113.74438800000007,
+      "p05": 109.00203099999999,
+      "p95": 118.48674500000016,
+      "mean": 113.74438800000007,
+      "std": 6.706705587015102,
+      "p50": 113.74438800000007,
+      "raw": [
+        118.48674500000016,
+        109.00203099999999
+      ]
+    },
+    "snarkSelfVerify": {
+      "n": 2,
+      "median": 13.063359999999875,
+      "p05": 12.89645100000007,
+      "p95": 13.23026899999968,
+      "mean": 13.063359999999875,
+      "std": 0.2360449714818552,
+      "p50": 13.063359999999875,
+      "raw": [
+        13.23026899999968,
+        12.89645100000007
+      ]
+    },
+    "parse": {
+      "n": 2,
+      "median": 13.254470500000252,
+      "p05": 12.68373500000007,
+      "p95": 13.825206000000435,
+      "mean": 13.254470500000252,
+      "std": 0.8071418846280478,
+      "p50": 13.254470500000252,
+      "raw": [
+        12.68373500000007,
+        13.825206000000435
+      ]
+    },
+    "verify": {
+      "n": 2,
+      "median": 120.3472455000001,
+      "p05": 96.77225799999997,
+      "p95": 143.92223300000023,
+      "mean": 120.3472455000001,
+      "std": 33.34006705527638,
+      "p50": 120.3472455000001,
+      "raw": [
+        96.77225799999997,
+        143.92223300000023
+      ]
+    },
+    "verifyLegs": {
+      "n": 2,
+      "median": 104.28802700000006,
+      "p05": 84.70216700000037,
+      "p95": 123.87388699999974,
+      "mean": 104.28802700000006,
+      "std": 27.69858884274026,
+      "p50": 104.28802700000006,
+      "raw": [
+        84.70216700000037,
+        123.87388699999974
+      ]
+    },
+    "verifySnark": {
+      "n": 2,
+      "median": 16.016792000000123,
+      "p05": 12.022613999999976,
+      "p95": 20.01097000000027,
+      "mean": 16.016792000000123,
+      "std": 5.6486206981324525,
+      "p50": 16.016792000000123,
+      "raw": [
+        12.022613999999976,
+        20.01097000000027
+      ]
+    }
+  },
+  "sizes_bytes": {
+    "legA": 656,
+    "groth16": 192,
+    "link": 128,
+    "publics": 160,
+    "binaryTotal": 1136,
+    "wireJson": 2652
+  },
+  "storedSecrets": {
+    "fullSizeFromManager": true,
+    "stored128BitSecretLogsIn": true
+  },
+  "negativeTests": {
+    "spliceLink": true,
+    "spliceLegA": true,
+    "foreignDRejected": true,
+    "publicValueTamper": true,
+    "foreignGroth16Rejected": true,
+    "wrongDomainRejected": true,
+    "forgedDomainSnarkRejected": true,
+    "forgedDomainTranscriptRejected": true,
+    "replayUnderNewChallengeRejected": true,
+    "nullifierPlusQRejected": true,
+    "purposeMismatchRejected": true,
+    "wrongIssuerKeyRejected": true,
+    "unpinnedKeysRefused": true,
+    "malformedZkeyRefused": true,
+    "taggingZkeyRefused": true,
+    "aliasYieldsNewNullifier": true,
+    "aliasCircuitAccepts": true,
+    "aliasedMsRejected": true,
+    "wrongDelta1Refused": true,
+    "msInMessageRefused": true,
+    "cInsteadOfCPrimeRejected": true,
+    "publicSignalsInRequestRefused": true
+  },
+  "rejectionReasons": {
+    "spliceLink": "legA",
+    "spliceLegA": "legA",
+    "foreignDRejected": "legA",
+    "publicValueTamper": "legA",
+    "foreignGroth16Rejected": "groth16",
+    "wrongDomainRejected": "domain",
+    "forgedDomainSnarkRejected": "groth16",
+    "forgedDomainTranscriptRejected": "domain",
+    "replay (same id, new value)": "legA",
+    "replay (new record)": "context",
+    "purposeMismatchRejected": "purpose",
+    "wrongIssuerKeyRejected": "legA",
+    "aliasedMsRejected (ms + ℓ_J in D and circuit)": "link-D",
+    "δ1 forgery, on trust (positive control)": "accepted",
+    "δ1 forgery, pinned key": "link-D",
+    "ms revealed as attribute 0": "parse",
+    "C instead of C'": "groth16",
+    "service: request with publicSignals": "400 publicSignals"
+  },
+  "dailyCases": {
+    "dailyLoginAccepted": true,
+    "wrongDayRejected": true,
+    "permanentIdAtDailyVerifierRejected": true,
+    "dailyIdAtPermanentVerifierRejected": true,
+    "permanentAfterDailyRefused": true,
+    "dailyAfterPermanentRefused": true,
+    "walletRefusesAnotherDay": true,
+    "dailyBanExpires": true,
+    "loginAcrossMidnightAccepted": true
+  },
+  "dailyAnswers": {
+    "daily login": "accepted",
+    "ID of yesterday": "401 domain",
+    "ID of tomorrow": "401 domain",
+    "permanent ID at a daily website": "401 domain",
+    "daily ID at a permanent website": "401 domain",
+    "permanent login": "accepted",
+    "banned, same day": "403 revoked",
+    "banned, next day": "accepted",
+    "across midnight": "accepted"
+  },
+  "note": "Every value measured in-process against the repository circuit artifacts (dev keys). prove and verify are wall clock of proveAuth / verifyLogin; parse is separate."
+}

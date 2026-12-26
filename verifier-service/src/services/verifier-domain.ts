@@ -10,7 +10,7 @@
  * VERIFIER_DOMAIN is required. Without it the service refuses to start, unless
  * NODE_ENV=development, in which case it falls back to "localhost" with a loud warning.
  */
-import { canonicalizeDomain } from 'wallet-sdk';
+import { canonicalizeDomain, IdScope } from 'wallet-sdk';
 
 export const DEV_FALLBACK_DOMAIN = 'localhost';
 
@@ -47,6 +47,28 @@ let cached: string | undefined;
 export function verifierDomain(): string {
   if (cached === undefined) cached = loadVerifierDomain();
   return cached;
+}
+
+/**
+ * Which ID this verifier asks for (docs/daily-ids.md):
+ *   permanent (default)  one ID per holder, the same at every login: websites with accounts
+ *   daily                a new ID per holder every UTC day: websites that only need a limit per day
+ * VERIFIER_ID_SCOPE; anything else refuses to start. A wallet that already gave this website one
+ * type refuses the other, and bans do not carry over, so choose before the first login.
+ */
+export function loadVerifierIdScope(env: NodeJS.ProcessEnv = process.env): IdScope {
+  const raw = env.VERIFIER_ID_SCOPE;
+  if (raw === undefined || raw === '') return 'permanent';
+  if (raw === 'permanent' || raw === 'daily') return raw;
+  throw new Error(`VERIFIER_ID_SCOPE=${JSON.stringify(raw)} is not valid: use "permanent" (default) or "daily"`);
+}
+
+let cachedScope: IdScope | undefined;
+
+/** The ID type of this verifier (loaded once; app.ts loads it at startup). */
+export function verifierIdScope(): IdScope {
+  if (cachedScope === undefined) cachedScope = loadVerifierIdScope();
+  return cachedScope;
 }
 
 /**

@@ -14,6 +14,8 @@ export interface SessionRecord {
   nullifier: string;
   domain: string;
   lastActiveAt: number;
+  /** Daily IDs only: the UTC day this nullifier belongs to (the day of the login's challenge). */
+  day?: number;
 }
 
 import { AppendLog } from 'wallet-sdk';
@@ -44,10 +46,11 @@ export class SessionTracker {
   }
 
   /**
-   * Record a successful authentication session
+   * Record a successful authentication session. For a daily ID pass the day of the login
+   * (VerifyRequestResult.day): a ban by pseudonym must go to that day's list.
    */
-  recordSession(pseudonym: string, nullifier: string, domain: string): void {
-    const rec = { pseudonym, nullifier, domain, lastActiveAt: Date.now() };
+  recordSession(pseudonym: string, nullifier: string, domain: string, day?: number): void {
+    const rec: SessionRecord = { pseudonym, nullifier, domain, lastActiveAt: Date.now(), ...(day === undefined ? {} : { day }) };
     this.loaded();
     this.log!.append(rec);
     this.sessions.set(pseudonym, rec);

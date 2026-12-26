@@ -77,6 +77,12 @@ export class JsonlLog<T> implements AppendLog<T> {
     fs.writeSync(this.fd, JSON.stringify(record) + '\n');
     fs.fsyncSync(this.fd);
   }
+
+  /** Release the file (the next append opens it again). For logs that are deleted, such as an ended day's bans. */
+  close(): void {
+    if (this.fd !== null) fs.closeSync(this.fd);
+    this.fd = null;
+  }
 }
 
 /** Canonical JSON (sorted keys) for hashing. */

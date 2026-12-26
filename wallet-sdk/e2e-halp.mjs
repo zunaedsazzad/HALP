@@ -23,6 +23,12 @@
  * Every session uses a NEW full-size master secret (uniform mod q). Then one login with a secret
  * stored under the old 128-bit rule, read back through MasterSecretManager, and the rejection cases.
  *
+ * Daily IDs (docs/daily-ids.md): every run also makes one login with a daily ID, in alternating order,
+ * same measurements (timings_daily_ms). Two steps are timed for both ID types because only they differ:
+ *   prepare    loginTarget (domain, ID type, day, pin, context hash) + nonce, P and Nf, before proveAuth
+ *   expected   the website computes the one value it expects (domainHash or contextHash)
+ * Their cases are in dailyCases; the 22 cases of negativeTests are the same as before.
+ *
  * Run:  cd wallet-sdk && RUNS=15 node e2e-halp.mjs
  *       taskset -c 2 node --import ./bench-single-thread.mjs e2e-halp.mjs     # one core
  * Out:  bench-results.json in BENCH_OUT_DIR (default: wallet-sdk/)
@@ -41,6 +47,7 @@ import {
 import { searchMs } from './test/lib/ms-search.mjs';
 
 const { MasterSecretManager } = require('./dist/master-secret-manager.js');
+const { IdScopePins, IdScopeMismatchError, DayMismatchError, loginTarget, utcDay } = require('./dist/index.js');
 const RUNS = Number(process.env.RUNS || 3);
 // BENCH_OUT_DIR=<dir> writes the results there instead of wallet-sdk/ (scratch reruns).
 const OUT_FILE = resolve(process.env.BENCH_OUT_DIR || '.', 'bench-results.json');
@@ -80,11 +87,12 @@ async function main() {
   console.log(` VK_SHA256_D1 pinned: ${PIN_D1.slice(0, 16)}… (wallet: zkey + δ1; website: verification_key_with_delta1.json); every proof self-checked\n`);
 
   // G-11/G-12: the verifier's domain, from its origin.
+  const ORIGIN = 'https://relying-party.example.com';
   const DOMAIN = loginDomain('https://relying-party.example.com');
   const domainHash = await PoseidonHash.domainHashAsync(DOMAIN);
 
   // ── one full session ───────────────────────────────────────────────────────
-  async function session(ms = FieldOperations.randomMasterSecret()) {
+  async function session(ms = FieldOperations.randomMasterSecret(), idScope = 'permanent') {
     const t = {};
     // Blind issuance, timed as before A1 (key generation + commit + blind sign + unblind; the
     // holder's check of the signature is outside the timer).
@@ -98,7 +106,17 @@ async function main() {
     if (!bi.verifyCredentialSig(pkHex, sigStored, ms, cred)) throw new Error('issued credential failed verification');
     const X = { ms, pkHex, skHex, issuerPk: bbs.ser.g2FromHex(pkHex), cred, sig: bi.deserializeSig(sigStored), scalars: bi.fullScalars(ms, cred) };
 
-    const input = loginInput(X, domainHash);
+    // What the website asks for (POST /auth/challenge) and what the wallet decides to prove for.
+    const day = idScope === 'daily' ? utcDay() : undefined;
+    const pins = new IdScopePins();
+    t0 = performance.now();
+    const target = loginTarget(ORIGIN, { domain: DOMAIN, ...(day === undefined ? {} : { idScope, day }) }, pins);
+    const input = loginInput(X, target.contextHash);
+    t.prepare = performance.now() - t0;
+    t0 = performance.now();
+    const expectedHash = PoseidonHash.scopeHash(DOMAIN, idScope, day);
+    t.expected = performance.now() - t0;
+    if ((target.contextHash === domainHash) !== (idScope === 'permanent')) throw new Error('wrong login target');
     const pt = {};
     t0 = performance.now();
     const pkg = await ao.proveAuth(input, wallet, pt);
@@ -112,7 +130,7 @@ async function main() {
 
     const vt = {};
     t0 = performance.now();
-    const vr = await ao.verifyLogin(X.issuerPk, parsed, expectation(input), key, vt);
+    const vr = await ao.verifyLogin(X.issuerPk, parsed, expectation(input, expectedHash), key, vt);
     t.verify = performance.now() - t0;
     t.verifyLegs = vt.legs; t.verifySnark = vt.groth16;
     if (!vr.ok) throw new Error(`verifyLogin failed: ${vr.reason}`);
@@ -311,6 +329,68 @@ async function main() {
     return { out, reasons };
   }
 
+  // ── daily IDs: through the wallet's loginTarget and the verifier service's own modules ──────────
+  async function dailyCases() {
+    const vs = verifierService();
+    const { DailyBanStore, contextHashHex } = vs.r('services/daily-bans.ts');
+    const X = (await session()).X;
+    const DAY = 86400e3, day = utcDay(), out = {}, reasons = {};
+    const v = { now: day * DAY + DAY / 2 };
+    const clock = () => v.now;
+    const cm = new vs.ChallengeManager(undefined, clock), bans = new DailyBanStore(undefined, clock);
+    const issuers = vs.loadTrustedIssuers({ ISSUER_PUBLIC_KEYS: X.pkHex });
+    const challenge = (idScope) => quiet(() => cm.generateChallenge({ domain: DOMAIN, idScope }));
+    const answer = async (c, contextHash) => {
+      const pkg = await ao.proveAuth(loginInput(X, contextHash, { ctx: { challengeId: c.challengeId, challenge: c.challenge, purpose: 'login' } }), wallet);
+      return JSON.parse(JSON.stringify({ challengeId: c.challengeId, package: ao.toWire(pkg) }));
+    };
+    const website = async (name, req, idScope) => {
+      const r = await quiet(() => vs.verifyLoginRequest(req, {
+        challenges: cm, nonces: new vs.NonceReplayGuard(), issuers, key, domain: DOMAIN, purpose: 'login', idScope,
+        banCheck: idScope === 'daily' ? async (nf, ctx, d) => bans.check(d, ctx, nf) : async () => ({ banned: false }),
+      }));
+      reasons[name] = r.ok ? 'accepted' : `${r.status} ${r.reason}`;
+      return r;
+    };
+    /** An honest login: the wallet decides from the challenge, or throws. */
+    const honest = async (name, idScope, pins = new IdScopePins()) => {
+      const c = await challenge(idScope);
+      return website(name, await answer(c, loginTarget(ORIGIN, c, pins, v.now).contextHash), idScope);
+    };
+    const refuses = (fn, E) => { try { fn(); return false; } catch (e) { return e instanceof E; } };
+    const ctx = (d) => PoseidonHash.contextHash(DOMAIN, d);
+    const nfHex = (h) => toHex(PoseidonHash.deriveNullifier(X.ms, h));
+
+    const ok = await honest('daily login', 'daily');
+    out.dailyLoginAccepted = ok.ok === true && ok.nullifier === nfHex(ctx(day)) && ok.day === day;
+    // a login made for yesterday or tomorrow, on today's challenge
+    const y = await website('ID of yesterday', await answer(await challenge('daily'), ctx(day - 1)), 'daily');
+    const t = await website('ID of tomorrow', await answer(await challenge('daily'), ctx(day + 1)), 'daily');
+    out.wrongDayRejected = y.ok === false && t.ok === false && y.reason === 'domain' && t.reason === 'domain';
+    out.permanentIdAtDailyVerifierRejected = (await website('permanent ID at a daily website', await answer(await challenge('daily'), domainHash), 'daily')).reason === 'domain';
+    out.dailyIdAtPermanentVerifierRejected = (await website('daily ID at a permanent website', await answer(await challenge('permanent'), ctx(day)), 'permanent')).reason === 'domain'
+      && (await honest('permanent login', 'permanent')).nullifier === nfHex(domainHash);
+    // the wallet: the first ID type a website gets is the only one
+    const cd = await challenge('daily'), cp = await challenge('permanent');
+    const seen = (c) => { const p = new IdScopePins(); loginTarget(ORIGIN, c, p, v.now); return p; };
+    out.permanentAfterDailyRefused = refuses(() => loginTarget(ORIGIN, cp, seen(cd), v.now), IdScopeMismatchError) && loginTarget(ORIGIN, cp, seen(cp), v.now).contextHash === domainHash;
+    out.dailyAfterPermanentRefused = refuses(() => loginTarget(ORIGIN, cd, seen(cp), v.now), IdScopeMismatchError) && loginTarget(ORIGIN, cd, seen(cd), v.now).contextHash === ctx(day);
+    out.walletRefusesAnotherDay = [day - 1, day + 1].every((d) => refuses(() => loginTarget(ORIGIN, { ...cd, day: d }, new IdScopePins(), v.now), DayMismatchError));
+    // a ban holds for the rest of its day and no longer
+    bans.ban(DOMAIN, day, ok.nullifier);
+    const same = await honest('banned, same day', 'daily');
+    v.now += DAY;
+    const next = await honest('banned, next day', 'daily');
+    out.dailyBanExpires = same.ok === false && same.status === 403 && next.ok === true && next.nullifier === nfHex(ctx(day + 1)) && bans.check(day + 1, contextHashHex(DOMAIN, day + 1), next.nullifier).banned === false;
+    // 23:59:58 → 00:00:03
+    v.now = (day + 2) * DAY - 2000;
+    const c = await challenge('daily');
+    v.now += 5000;
+    const mid = await website('across midnight', await answer(c, loginTarget(ORIGIN, c, new IdScopePins(), v.now).contextHash), 'daily');
+    out.loginAcrossMidnightAccepted = mid.ok === true && mid.day === day + 1;
+    return { out, reasons };
+  }
+
   // ── storage: a full-size secret from MasterSecretManager, and one stored under the 128-bit rule ──
   async function storedSecrets() {
     const m = new Map();
@@ -339,16 +419,25 @@ async function main() {
   }
 
   // ── run ────────────────────────────────────────────────────────────────────
-  const keys = ['issue', 'prove', 'proveLegs', 'wtns', 'snarkProve', 'snarkSelfVerify', 'parse', 'verify', 'verifyLegs', 'verifySnark'];
+  const keys = ['prepare', 'expected', 'issue', 'prove', 'proveLegs', 'wtns', 'snarkProve', 'snarkSelfVerify', 'parse', 'verify', 'verifyLegs', 'verifySnark'];
   const acc = Object.fromEntries(keys.map((k) => [k, []]));
+  const accDaily = Object.fromEntries(keys.map((k) => [k, []]));
   let sizes = null;
   // One unmeasured session first: @noble/curves and snarkjs build lazy tables on first use.
   await session();
+  await session(undefined, 'daily');
+  const daily = async () => {
+    const r = await session(undefined, 'daily');
+    for (const k of keys) accDaily[k].push(r.t[k]);
+    if (Object.entries(r.sizes).some(([k, x]) => k !== 'wireJson' && sizes && x !== sizes[k])) throw new Error('a daily login has another size');
+  };
   for (let i = 0; i < RUNS; i++) {
+    if (i % 2) await daily(); // alternate which of the two goes first
     const r = await session();
     if (r.X.ms < 1n << 128n) throw new Error('a new master secret is below 2^128 (expected uniform mod q)');
     for (const k of keys) acc[k].push(r.t[k]);
     sizes = r.sizes;
+    if (!(i % 2)) await daily();
     console.log(`  run ${i + 1}/${RUNS}: prove=${r.t.prove.toFixed(0)} ms (legs ${r.t.proveLegs.toFixed(0)}, wtns ${r.t.wtns.toFixed(0)}, groth16 ${r.t.snarkProve.toFixed(0)}, self-check ${r.t.snarkSelfVerify.toFixed(0)})  verify=${r.t.verify.toFixed(0)} ms`);
   }
 
@@ -363,7 +452,14 @@ async function main() {
   console.log('  reasons: ' + Object.entries(reasons).map(([k, v]) => `${k} → ${v}`).join('; '));
   if (!Object.values(neg).every(Boolean)) throw new Error('a rejection case did NOT reject (or a control failed) — binding is broken');
 
+  console.log('\n  daily IDs (wallet loginTarget + verifier service)...');
+  const { out: dailyOut, reasons: dailyReasons } = await dailyCases();
+  for (const [k, v] of Object.entries(dailyOut)) console.log(`    ${v ? '✓' : '✗'} ${k}`);
+  console.log('  answers: ' + Object.entries(dailyReasons).map(([k, v]) => `${k} → ${v}`).join('; '));
+  if (!Object.values(dailyOut).every(Boolean)) throw new Error('a daily-ID case failed');
+
   const S = Object.fromEntries(Object.entries(acc).map(([k, v]) => [k, stats(v)]));
+  const SD = Object.fromEntries(Object.entries(accDaily).map(([k, v]) => [k, stats(v)]));
   console.log('\n WALLET (proveAuth)');
   show('total (wall clock)', S.prove);
   show('  Leg A + D-link + C\'', S.proveLegs);
@@ -375,6 +471,15 @@ async function main() {
   show('verifyLogin total (wall clock)', S.verify);
   show('  context + Leg A + D-link', S.verifyLegs);
   show('  committed Groth16', S.verifySnark);
+  console.log('\n DAILY ID AGAINST PERMANENT ID (same runs, alternating)');
+  show('wallet proveAuth, permanent', S.prove);
+  show('wallet proveAuth, daily', SD.prove);
+  show('website verifyLogin, permanent', S.verify);
+  show('website verifyLogin, daily', SD.verify);
+  show('wallet prepare, permanent', S.prepare);
+  show('wallet prepare, daily', SD.prepare);
+  show('website expected hash, permanent', S.expected);
+  show('website expected hash, daily', SD.expected);
   console.log('\n ISSUANCE (one-time, off the login path)');
   show('blind issue + unblind', S.issue);
   console.log('\n LOGIN SIZE');
@@ -402,10 +507,13 @@ async function main() {
       constraints: r1csInfo.nConstraints, nPublic: vk.nPublic, curve: vk.curve, vkSha256D1: PIN_D1,
     },
     timings_ms: S,
+    timings_daily_ms: SD,
     sizes_bytes: sizes,
     storedSecrets: storage,
     negativeTests: neg,
     rejectionReasons: reasons,
+    dailyCases: dailyOut,
+    dailyAnswers: dailyReasons,
     note: 'Every value measured in-process against the repository circuit artifacts (dev keys). prove and verify are wall clock of proveAuth / verifyLogin; parse is separate.',
   };
   writeFileSync(OUT_FILE, JSON.stringify(out, null, 2));

@@ -4,10 +4,11 @@
  * The nonce guard was kept from the removed Stack L hybrid-verifier (git tag `stack-l-final`).
  */
 
-import { AuthOrchestrator, BbsNoble, Groth16Committed, PoseidonHash, AppendLog, MemoryLog, canonicalNullifier } from 'wallet-sdk';
+import { AuthOrchestrator, BbsNoble, Groth16Committed, IdScope, PoseidonHash, AppendLog, MemoryLog, canonicalNullifier, isDay } from 'wallet-sdk';
 import { storeLog } from './stores';
 import { verifierDomain } from './verifier-domain';
-import type { ChallengeManager } from './challenge-manager';
+import type { AuthChallenge, ChallengeManager } from './challenge-manager';
+import { dailyBans } from './daily-bans';
 
 const REGISTRY_SERVICE_URL = process.env.REGISTRY_SERVICE_URL || 'http://localhost:3003';
 
@@ -93,6 +94,27 @@ export async function registryBanCheck(
   }
 }
 
+/** The ban list for daily IDs: this verifier's own store (daily-bans.ts), never the registry. */
+export async function dailyBanCheck(nullifier: string, contextHashHex: string, day: number): Promise<BanCheckResult> {
+  try {
+    return dailyBans().check(day, contextHashHex, nullifier);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'daily ban list unavailable' };
+  }
+}
+
+/**
+ * The ID type and day a consumed challenge record stands for, or undefined if it is not one this
+ * verifier can have issued with its configured type. The day comes from the RECORD, not from the clock,
+ * so a login that crosses midnight is checked against the day of its challenge.
+ */
+function recordScope(record: AuthChallenge, configured: IdScope): { idScope: 'permanent'; day?: undefined } | { idScope: 'daily'; day: number } | undefined {
+  const idScope: IdScope = record.idScope ?? 'permanent';
+  if (idScope !== configured) return undefined;
+  if (idScope === 'daily') return isDay(record.day) ? { idScope, day: record.day } : undefined;
+  return record.day === undefined ? { idScope } : undefined;
+}
+
 // ── The verifier pipeline (§10 steps 2–6), shared by Stage 6 login and self-revoke (G-5, G-2) ──
 
 
@@ -126,25 +148,37 @@ export interface VerifyRequestDeps {
   /** canonical VERIFIER_DOMAIN */
   domain: string;
   purpose: AuthOrchestrator.AuthPurpose;
-  /** step 6; defaults to the registry service (this domain's ban list) */
-  banCheck?: (nullifierHex: string, domainHashHex: string) => Promise<BanCheckResult>;
+  /**
+   * This verifier's ID type (verifierIdScope()); default permanent. A challenge record of the other
+   * type is refused, so a daily verifier that forgets to pass it accepts nothing.
+   */
+  idScope?: IdScope;
+  /**
+   * step 6; defaults to the registry service (this domain's ban list), or to dailyBanCheck for daily
+   * IDs. For daily IDs the second value is contextHash and the third is the day of the challenge.
+   */
+  banCheck?: (nullifierHex: string, domainHashHex: string, day?: number) => Promise<BanCheckResult>;
 }
 
 export type VerifyRequestResult =
-  | { ok: true; nullifier: string; pseudonym: string; sessionNonce: string }
+  /** `day` is set for a daily ID only: the day of the challenge, which the nullifier belongs to */
+  | { ok: true; nullifier: string; pseudonym: string; sessionNonce: string; idScope: IdScope; day?: number }
   | { ok: false; status: number; reason: string };
 
 /**
  * Verify one login (or self-revocation) request: exactly { challengeId, package (wire v2) }.
- *   2. consume the challenge FIRST (single use, before anything expensive); its domain must be ours
+ *   2. consume the challenge FIRST (single use, before anything expensive); its domain and its ID type
+ *      must be ours
  *   3. strict request and package parse: a request that still carries `publicSignals` (or any other
  *      field) is refused with 400, and so is any public value ≥ q; the package must answer this
  *      challengeId; sessionNonce single-use
  *   4–5. AuthOrchestrator.verifyLogin with the verifier's OWN challenge record,
- *      Poseidon(VERIFIER_DOMAIN), each PINNED issuer key and the PINNED Groth16 key: Leg A, the
+ *      Poseidon(VERIFIER_DOMAIN) — or contextHash(VERIFIER_DOMAIN, day of the record) for daily
+ *      IDs — each PINNED issuer key and the PINNED Groth16 key: Leg A, the
  *      D-link and the committed-input Groth16 check, with the five public values rebuilt from the
  *      package (G-5, G-11, G-12)
- *   6. ban list: the nullifier is not revoked in this domain (fails closed)
+ *   6. ban list: the nullifier is not revoked in this domain; for a daily ID, not on that day
+ *      (fails closed)
  * Returns the nullifier of the VERIFIED package (the value the Groth16 proof is for).
  */
 export async function verifyLoginRequest(body: unknown, deps: VerifyRequestDeps): Promise<VerifyRequestResult> {
@@ -156,6 +190,8 @@ export async function verifyLoginRequest(body: unknown, deps: VerifyRequestDeps)
   if (!cv.valid) return fail(401, 'challenge');
   const record = cv.challenge;
   if (record.domain !== deps.domain) return fail(401, 'challenge-domain');
+  const scope = recordScope(record, deps.idScope ?? 'permanent');
+  if (!scope) return fail(401, 'challenge-scope');
 
   // Since A1 the client never sends public signals (they would hold ms) or a separate proof.
   if ('publicSignals' in req) return fail(400, 'publicSignals');
@@ -176,7 +212,7 @@ export async function verifyLoginRequest(body: unknown, deps: VerifyRequestDeps)
     challengeId: record.challengeId,
     challenge: record.challenge,
     purpose: deps.purpose,
-    domainHash: await PoseidonHash.domainHashAsync(deps.domain),
+    domainHash: PoseidonHash.scopeHash(deps.domain, scope.idScope, scope.day),
   };
   let accepted: AuthOrchestrator.AuthVerifyResult | undefined;
   let reason = 'issuer';
@@ -196,11 +232,16 @@ export async function verifyLoginRequest(body: unknown, deps: VerifyRequestDeps)
     return fail(401, 'nullifier');
   }
   const dhHex = expected.domainHash.toString(16).padStart(64, '0');
-  const ban = await (deps.banCheck ?? registryBanCheck)(nullifier, dhHex);
+  const ban = deps.banCheck ? await deps.banCheck(nullifier, dhHex, scope.day)
+    : scope.idScope === 'daily' ? await dailyBanCheck(nullifier, dhHex, scope.day)
+    : await registryBanCheck(nullifier, dhHex);
   if (ban.error !== undefined) return fail(503, 'registry');
   if (ban.banned !== false) return fail(403, 'revoked');
 
-  return { ok: true, nullifier, pseudonym: pkg.pseudonym, sessionNonce: pkg.sessionNonce };
+  return {
+    ok: true, nullifier, pseudonym: pkg.pseudonym, sessionNonce: pkg.sessionNonce,
+    idScope: scope.idScope, ...(scope.day === undefined ? {} : { day: scope.day }),
+  };
 }
 
 let sharedNonces: NonceReplayGuard | undefined;

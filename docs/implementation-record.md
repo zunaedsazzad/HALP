@@ -1359,3 +1359,58 @@ not updated (step 10 of `leg-c-decision.md` §7).
 31 test files pass (33 before: four Leg C files retired, two added); e2e passes its 22 rejection cases (18 before)
 and logs in with a full-size secret and with a hand-written 128-bit stored secret. The four services typecheck.
 Counts per file and the retired-test table: `docs/a1-migration.md` §3.
+
+---
+
+## 19. Daily IDs: one ID per website per day (2026-12-26)
+
+Branch `daily-ids` from `a1-migration` (`bb3063f`), **not committed**. Full report: [docs/daily-ids.md](daily-ids.md).
+
+### 19.1 What changed
+
+| | Permanent ID (default, unchanged) | Daily ID (new) |
+|---|---|---|
+| ID | `Nf = Poseidon(ms, domainHash)` | `Nf_day = Poseidon(ms, contextHash)`, `contextHash = Poseidon(TAG_DAILY, domainHash, day)` |
+| Setting at the verifier | `VERIFIER_ID_SCOPE` absent or `permanent` | `VERIFIER_ID_SCOPE=daily` |
+| Wallet, before proving | domain from the origin | the same, then: day from its own clock (5 minutes of grace at midnight), ID type pinned per website |
+| Verifier's expected value | from its domain | from its domain and the day in its **challenge record** |
+| Bans | registry, permanent | verifier's own store, one file per day, deleted 10 minutes after the day ends |
+| Circuit, zkey, `VK_SHA256`, `VK_SHA256_D1`, transcript label `HALP_AUTH_V4`, wire format v2 | — | the same, byte for byte |
+
+`NullifierManager.deriveNullifier` hashed the domain with `hashString`, so its result matched no login; it now calls the
+canonical functions. No login used it. It also printed 25 digits of the session nonce; removed.
+
+### 19.2 Measured (i5-1235U, medians of 15 after one warm-up, one benchmark at a time)
+
+Source of the HALP numbers: `scratch/daily-ids/measure/halp-{1core,12threads}/bench-results.json`
+(`timings_ms`, `timings_daily_ms`).
+
+| | Permanent, one core | Daily, one core | Permanent, 12 threads | Daily, 12 threads |
+|---|---|---|---|---|
+| Prove | 551 ms | **556 ms** | 226 ms | 222 ms |
+| Verify (without parse) | 88.8 ms | **83.7 ms** | 83.1 ms | 82.8 ms |
+| Before the proof (`loginTarget`, `P`, `Nf`) | 1.9 ms | 3.7 ms | 1.1 ms | 1.8 ms |
+| Website's expected hash | 0.2 ms | 0.6 ms | 0.2 ms | 0.6 ms |
+| Login, binary / JSON | 1,136 / 2,653 B | the same | | |
+
+CFRG per-verifier pseudonyms with MSM, one core, N = sites × days, scratch copy with `MAX_MESSAGES` = 8,192. Source:
+`scratch/daily-ids/measure/cfrg-{year,month}/cfrg.json`.
+
+| | N | Prove | Verify | Login | Issuance (median of 5) |
+|---|---|---|---|---|---|
+| One credential a year, 3 sites | 1,095 | 659 ms | 352 ms | 35,656 B | 1,303 ms |
+| 10 sites | 3,650 | 1,654 ms | 843 ms | 117,416 B | 3,274 ms |
+| 12 sites | 4,380 | 1,899 ms | 963 ms | 140,776 B | 3,737 ms |
+| New credential every month, 3 sites | 93 | 120 ms | 83 ms | 3,592 B | 219 ms, 12 a year |
+| 10 sites | 310 | 252 ms | 148 ms | 10,536 B | 476 ms, 12 a year |
+| 12 sites | 372 | 279 ms | 162 ms | 12,520 B | 531 ms, 12 a year |
+
+**Paper note.** Daily IDs alone are not an argument that HALP proves faster: with a monthly credential CFRG proves faster up
+to about 30 sites used every day. What stays is constant cost, a smaller login, faster verification, no issuer contact, and
+no guess of N. N matters only against a later quantum computer (`docs/pq-claim.md` §3).
+
+### 19.3 Tests
+
+33 test files pass (31 before, all 31 with their 377 checks still there), 432 checks in all: `daily-ids.test.ts` 22,
+`daily-login.test.mjs` 30, 3 more in `ms-leak.test.mjs`. e2e passes its 22 rejection cases and 9 daily cases. The four
+services typecheck. Source: `scratch/daily-ids/{baseline,after-code,final}/suite/`.

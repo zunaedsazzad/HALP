@@ -1,6 +1,7 @@
 # What HALP claims against quantum adversaries (Phase 0 of the PQ change plan)
 
-Status: **draft for review** (2026-12-09; updated 2026-12-26 for A1: Leg C removed, `ms` full size).
+Status: **draft for review** (2026-12-09; updated 2026-12-26 for A1: Leg C removed, `ms` full size; and for daily
+IDs, §1.1).
 
 - Source analysis: [pq-feasibility-report.md](pq-feasibility-report.md).
 - Plan: [pq-migration-plan.md](pq-migration-plan.md).
@@ -52,6 +53,35 @@ Conditions the claim depends on:
    2026-12-17 it was circomlib's BN254 Poseidon (width 3 and 4); the assumption is the same for both.
    Grover is assumed to be the best attack. This is an assumption, not a theorem.
 
+### 1.1 Daily IDs: unlinkability across days at one website
+
+A website may use daily IDs instead of permanent ones ([daily-ids.md](daily-ids.md), built 2026-12-26):
+`Nf_day = Poseidon(ms, contextHash)` with `contextHash = Poseidon(TAG_DAILY, domainHash, day)`. What may be said:
+
+> **With daily IDs, HALP also gives post-quantum computational unlinkability of one holder's logins on different
+> days at the same website.** One website on two days is, for the proof system, the same as two websites on one
+> day: two different public numbers in the same hash. So the argument of §1 and its four conditions apply
+> unchanged, and the number of days is not limited.
+
+This is argued, not proved; it uses that `contextHash` never equals a `domainHash` or another `contextHash`
+(daily-ids.md §3) and that the wallet follows its three rules: the day comes from its own clock, one website gets
+one kind of ID, one login shows one ID.
+
+It covers **the login data only**. It does **not** hide:
+
+| Not hidden | Why |
+|---|---|
+| Logins on the same day | `Nf_day` is the same all day. That is its purpose |
+| IP address, cookies, browser fingerprint, TLS metadata | Not part of the login. A website that keeps a cookie links the days without looking at the ID |
+| Time and rhythm of the visits | The website sees when a login happens |
+| Shown attributes | As linkable as their values. A shown name links all days |
+| Two neighbouring days, within 5 minutes of midnight | An honest wallet accepts both days then (a login that is open at midnight must work), so a website can ask for both IDs in one session |
+| Days, against someone who can set the wallet's clock | The wallet has no other source for the day |
+| The two kinds of ID across two domains of one owner | The kind is stored per website; an owner of two domains can use a different kind at each and link them in one browser session. The same holds for any two domains it owns today |
+
+A ban on a daily ID ends with the day. Daily IDs and lasting bans exclude each other: a value that lets the website
+recognise a banned person tomorrow also links that person's days.
+
 ## 2. What HALP does NOT claim
 
 | Not claimed | Why |
@@ -61,7 +91,7 @@ Conditions the claim depends on:
 | Post-quantum **revocation** | A banned `Nf` is refused by the verifier's own ban list, but a CRQC can forge a Groth16 proof that carries a different `Nf`. "Revocable" holds only against classical adversaries **at login time**. |
 | Unlinkability of **revealed attributes** | A revealed attribute is as linkable as its value. The claim covers only hidden attributes. |
 | Network or timing unlinkability | IP addresses, timing and TLS metadata are out of scope. |
-| Same-verifier unlinkability | `Nf` is the same at one verifier by design. That is what makes banning possible. |
+| Same-verifier unlinkability with **permanent** IDs | `Nf` is the same at one verifier by design. That is what makes banning possible. With daily IDs: only logins on different days are unlinkable (§1.1). |
 
 ## 3. How it compares with the CFRG baseline
 
@@ -74,6 +104,27 @@ Conditions the claim depends on:
 
 The paper must report both notions side by side. Neither scheme dominates the other: CFRG is stronger in kind
 for few contexts, and HALP covers unlimited contexts at constant cost.
+
+**With an ID per site and day** (§1.1), CFRG's N counts sites × days. Measured on one core on 2026-12-26, CFRG with MSM
+([daily-ids.md](daily-ids.md) §7.2):
+
+| | N | Prove | Verify | Login | Issuances a year |
+|---|---|---|---|---|---|
+| HALP, any number of sites and days | — | 556 ms | 84 ms | 1,136 B (JSON 2,653 B) | 1 |
+| CFRG, one credential a year, 3 / 10 / 12 sites | 1,095 / 3,650 / 4,380 | 659 / 1,654 / 1,899 ms | 352 / 843 / 963 ms | 36 / 117 / 141 KB | 1 |
+| CFRG, a new credential every month, 3 / 10 / 12 sites | 93 / 310 / 372 | 120 / 252 / 279 ms | 83 / 148 / 162 ms | 3.6 / 10.5 / 12.5 KB | 12 |
+
+Sentence the paper may use:
+
+> With one credential for a year of daily IDs at 10 sites, HALP proves 3.0 times faster than CFRG per-verifier
+> pseudonyms and its login is about 100 times smaller. If the CFRG credential is re-issued every month, CFRG proves
+> faster than HALP (2.2 times at 10 sites); it then needs 11 more issuer round trips a year, an issuer that is online
+> every month, and a guess of the number of sites at each issuance, and its login is still 9 times larger.
+
+Do not leave out the second half. Two more points belong next to it: a new budget of N needs new nym secrets, so permanent
+pseudonyms at websites with accounts change at every re-issue unless they use a separate credential; and N has to cover
+sites × days only for unlinkability against a **later quantum computer** (or unlimited computing power). Against today's
+adversaries N = 1 is believed to be enough, and that login is cheaper than HALP's (53 ms, 648 B).
 
 ## 4. "Standard BBS credentials" — what may be said
 

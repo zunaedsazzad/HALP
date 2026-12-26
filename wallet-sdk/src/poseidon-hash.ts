@@ -19,7 +19,7 @@
 import { bls12_381 } from '@noble/curves/bls12-381.js';
 import { poseidon } from '@noble/curves/abstract/poseidon.js';
 import { FieldOperations, CryptoUtils } from './crypto-utils';
-import { canonicalizeDomain } from './domain';
+import { IdScope, assertDay, canonicalizeDomain } from './domain';
 import {
   POSEIDON_CONSTANTS,
   POSEIDON_FIELD_MODULUS,
@@ -142,6 +142,35 @@ export class PoseidonHash {
 
   /** Async version of domainHash. */
   static async domainHashAsync(domain: string): Promise<bigint> {
+    return this.domainHash(domain);
+  }
+
+  /**
+   * TAG_DAILY = the ASCII text "HALP_DAILY_V1" read as a big-endian number, about 2^102.
+   *
+   * It separates contextHash from domainHash. domainHash of a 63–93 byte domain is also a Poseidon
+   * of 3 inputs, so its first input must never be the tag: every chunk of a canonical domain is at
+   * least 0x74·2^248 − q ≈ 2^244.2 after the reduction mod q (domainChunks), far above the tag.
+   * Argument: docs/daily-ids.md §3; test/daily-ids.test.ts.
+   */
+  static readonly TAG_DAILY = BigInt('0x' + Buffer.from('HALP_DAILY_V1', 'ascii').toString('hex'));
+
+  /**
+   * contextHash = Poseidon(TAG_DAILY, domainHash(domain), day): what a DAILY login uses wherever a
+   * permanent login uses domainHash (P, Nf, the transcript, the circuit's public `domainHash`).
+   * day = whole UTC days since 1970-01-01 (domain.ts utcDay). domainHash itself is unchanged:
+   * changing it would change every permanent Nf and lose every ban.
+   */
+  static contextHash(domain: string, day: number): bigint {
+    assertDay(day);
+    return this.hash3(this.TAG_DAILY, this.domainHash(domain), BigInt(day));
+  }
+
+  /** The value a login of this ID type uses as `domainHash`. Wallet and verifier both call this. */
+  static scopeHash(domain: string, idScope: IdScope, day?: number): bigint {
+    if (idScope === 'daily') return this.contextHash(domain, day as number);
+    if (idScope !== 'permanent') throw new Error('scopeHash: idScope must be "permanent" or "daily"');
+    if (day !== undefined) throw new Error('scopeHash: a permanent ID has no day');
     return this.domainHash(domain);
   }
 

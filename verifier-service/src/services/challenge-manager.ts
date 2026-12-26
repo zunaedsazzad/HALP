@@ -8,13 +8,15 @@
  *    valid field element for the SNARK as well as for the Fiat–Shamir transcript
  * 2. Has a TTL to prevent stale challenge attacks
  * 3. Is bound to a specific service domain
+ * 4. Fixes the ID type and, for daily IDs, the day (docs/daily-ids.md): the login is checked against
+ *    the day in this record, so one that is open at midnight still works
  *
  * Bans are not part of the challenge: the ban list is consulted when the login is verified
  * (auth-checks.ts), so a ban takes effect at once and an unrelated ban disturbs no one.
  */
 
 import { randomBytes } from 'crypto';
-import { AppendLog, FieldOperations, MemoryLog, canonicalizeDomain } from 'wallet-sdk';
+import { AppendLog, FieldOperations, IdScope, MemoryLog, canonicalizeDomain, utcDay } from 'wallet-sdk';
 import { storeLog } from './stores';
 
 /** Challenge store events (G-4): replaying them gives the outstanding challenges after a restart. */
@@ -37,7 +39,7 @@ export function sampleChallenge(rand: (n: number) => Buffer = randomBytes): bigi
 }
 
 // Configuration
-const CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+export const CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const CIRCUIT_ID = 'halp-auth-v2'; // SNARK circuit identifier
 
 export interface AuthChallenge {
@@ -47,11 +49,17 @@ export interface AuthChallenge {
   circuitId: string;
   createdAt: number;
   expiresAt: number;
+  /** Set for daily IDs only; a record without it is for a permanent ID (so are records written before daily IDs). */
+  idScope?: 'daily';
+  /** Daily IDs only: the UTC day (days since 1970-01-01) of createdAt. */
+  day?: number;
 }
 
 export interface ChallengeRequest {
   domain: string;
   credentialType?: string;
+  /** default: permanent */
+  idScope?: IdScope;
 }
 
 /**
@@ -63,8 +71,8 @@ class ChallengeStore {
   private challenges: Map<string, AuthChallenge> = new Map();
   private cleanupInterval: NodeJS.Timeout | null = null;
   
-  constructor(private readonly log: AppendLog<ChallengeEvent> = new MemoryLog<ChallengeEvent>()) {
-    const now = Date.now();
+  constructor(private readonly log: AppendLog<ChallengeEvent> = new MemoryLog<ChallengeEvent>(), private readonly clock: () => number = () => Date.now()) {
+    const now = clock();
     for (const e of log.load()) {
       if (e.t === 'issued') this.challenges.set(e.challenge.challengeId, e.challenge);
       else this.challenges.delete(e.id);
@@ -92,7 +100,7 @@ class ChallengeStore {
   }
   
   private cleanup(): void {
-    const now = Date.now();
+    const now = this.clock();
     for (const [id, challenge] of this.challenges) {
       if (challenge.expiresAt < now) {
         this.challenges.delete(id);
@@ -116,8 +124,9 @@ const SNARK_FIELD: bigint = FieldOperations.FIELD_MODULUS;
 export class ChallengeManager {
   private store: ChallengeStore;
   
-  constructor(log?: AppendLog<ChallengeEvent>) {
-    this.store = new ChallengeStore(log);
+  /** `clock` (ms since 1970) is for tests; it defaults to the system clock. */
+  constructor(log?: AppendLog<ChallengeEvent>, private readonly clock: () => number = () => Date.now()) {
+    this.store = new ChallengeStore(log, clock);
   }
   
   /**
@@ -146,7 +155,7 @@ export class ChallengeManager {
     
     // Step 3: Set timestamps
     console.log('\nStep 4: Set challenge expiration');
-    const createdAt = Date.now();
+    const createdAt = this.clock();
     const expiresAt = createdAt + CHALLENGE_TTL_MS;
     console.log(`  Created: ${new Date(createdAt).toISOString()}`);
     console.log(`  Expires: ${new Date(expiresAt).toISOString()}`);
@@ -159,8 +168,11 @@ export class ChallengeManager {
       domain,
       circuitId: CIRCUIT_ID,
       createdAt,
-      expiresAt
+      expiresAt,
+      // Daily IDs: the day is fixed here, once, and never read from the clock again.
+      ...(request.idScope === 'daily' ? { idScope: 'daily' as const, day: utcDay(createdAt) } : {}),
     };
+    if (authChallenge.day !== undefined) console.log(`  Daily ID for day ${authChallenge.day} (UTC)`);
     
     // Step 5: Store challenge
     console.log('\nStep 4: Store challenge for verification');
@@ -197,7 +209,7 @@ export class ChallengeManager {
       return { valid: false, error: 'Challenge not found or already used' };
     }
     
-    if (Date.now() > challenge.expiresAt) {
+    if (this.clock() > challenge.expiresAt) {
       console.log('  ✗ Challenge expired');
       this.store.delete(challengeId);
       return { valid: false, error: 'Challenge has expired' };
@@ -239,7 +251,7 @@ export class ChallengeManager {
     const challenge = this.store.get(challengeId);
     if (!challenge) return { valid: false, error: 'Challenge not found or already used' };
     this.store.delete(challengeId);
-    if (Date.now() > challenge.expiresAt) return { valid: false, error: 'Challenge has expired' };
+    if (this.clock() > challenge.expiresAt) return { valid: false, error: 'Challenge has expired' };
     return { valid: true, challenge };
   }
 

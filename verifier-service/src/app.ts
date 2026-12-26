@@ -5,10 +5,11 @@ import path from 'path';
 import authRoutes from './routes/auth-challenge';
 import proofRoutes from './routes/proof-verification';
 import revocationRoutes from './routes/revocation';
-import { verifierDomain } from './services/verifier-domain';
+import { verifierDomain, verifierIdScope } from './services/verifier-domain';
 import { adminApiKey } from './services/secrets';
 import jwtManager from './services/jwt-manager';
 import { configureStores } from './services/stores';
+import { dailyBans } from './services/daily-bans';
 import { registrySigningKey } from './services/registry-key';
 import snarkVerifier from './services/snark-verifier';
 
@@ -21,13 +22,16 @@ console.log('╚═════════════════════�
 //   VERIFIER_DOMAIN (G-12) · JWT_SECRET ≥ 32 bytes (G-9) · ADMIN_API_KEY ≥ 32 bytes (G-2)
 //   VERIFIER_REGISTRY_KEY (G-1b) · HALP_DATA_DIR (G-4: challenges, nonces, sessions, revocations)
 //   VK_SHA256_D1 (R-3 / A1: the pinned fingerprint of the Groth16 verification key WITH δ1)
+// Optional: VERIFIER_ID_SCOPE = permanent (default) | daily (docs/daily-ids.md)
 let VERIFIER_DOMAIN: string;
 try {
   VERIFIER_DOMAIN = verifierDomain();
+  verifierIdScope();
   jwtManager.init();
   adminApiKey();
   registrySigningKey();
   configureStores();
+  if (verifierIdScope() === 'daily') dailyBans(); // reads today's bans; a damaged file stops the service
   // R-3 / A1: refuse to start unless the key matches the pinned VK_SHA256_D1 and passes the key checks.
   const vk = snarkVerifier.status();
   if (!vk.ready) throw new Error(vk.error ?? 'verification key not ready');
@@ -71,6 +75,7 @@ server.listen({ port, host: '0.0.0.0' })
     console.log(`\n🚀 Server listening at http://localhost:${port}`);
     console.log(`\n🌐 Web UI: http://localhost:${port}`);
     console.log(`\n🔒 Login domain (VERIFIER_DOMAIN): ${VERIFIER_DOMAIN}`);
+    console.log(`🪪 ID type (VERIFIER_ID_SCOPE): ${verifierIdScope()}`);
     console.log('\nAuthentication Endpoints (HALP Protocol):');
     console.log('  POST /auth/challenge       - Generate auth challenge for VERIFIER_DOMAIN');
     console.log('  GET  /auth/challenge       - Same, legacy GET form');

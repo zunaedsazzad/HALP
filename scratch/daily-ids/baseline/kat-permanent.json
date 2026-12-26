@@ -1,0 +1,72 @@
+[
+ {
+  "ms": "09a267423ab476b7b51c8e7814e79ec18b7648f0821df32a40ca129b7825714d",
+  "domain": "bank.example",
+  "bytes": 12,
+  "domainHash": "6e01a38fe51438aa3976f7edfb1c05f11f6a13d0c325b81f483846198d4089de",
+  "nf": "1107091504cc967b73f66df7785f194728b0e90107e35636a50ecc7375cbb41d"
+ },
+ {
+  "ms": "0000000000000000000000000000000000000000000000000000000000000005",
+  "domain": "localhost",
+  "bytes": 9,
+  "domainHash": "1aca1cfec967acb99f748bbabebc7836485052fe97243d26f0defd252c4b8a37",
+  "nf": "44a675b51f231fd794ddd8666ba131eeafe143e7c4eb00c01c822a741f1f38bb"
+ },
+ {
+  "ms": "5edaf7dbd1f5414d489abb832a397ac7e713b204be70b355c89e617b8ceecdbe",
+  "domain": "[::1]",
+  "bytes": 5,
+  "domainHash": "1a598547a91676b9984a50eb4e77923e9639b18080031577bd4d57ae0710f419",
+  "nf": "3b168d7c99b5bf00ac9cde1443f46cfa30087ac9790c99a2ee92fea9c63c1c1b"
+ },
+ {
+  "ms": "2604b196f0120a015408fc487c487fe1baa1227141ab90befe8bfd131c1bf412",
+  "domain": "xn--bcher-kva.example",
+  "bytes": 21,
+  "domainHash": "419fe67d1188e7fd80b7e6ca76bef6885ef370dce68171e87e6e01e05c68c6d9",
+  "nf": "5327bd1d80ac5c620f8e0f8249bd91cad8544709591cd83ef4f52d62dbb330d4"
+ },
+ {
+  "ms": "70dd3f3f173539ed5d3e912244ec63a98528b3665963fd7180a93ca79b22ec89",
+  "domain": "aaaaaaaaaaaaaaaaaaaaaaa.example",
+  "bytes": 31,
+  "domainHash": "6e1d36277f36ff51639d8660002f7f57866bb780a0bd4b868ce58b4ec6184e49",
+  "nf": "4eb1a87ac33ffbd7ba96be2d5701af8b5cd353a13ec4b66b29ccae84c23055ac"
+ },
+ {
+  "ms": "0d214719c957cb1ded5f43181f158ed2ff722ed765706984b366a34bb4f51f99",
+  "domain": "news-and-articles-for-everyone.example",
+  "bytes": 38,
+  "domainHash": "26ac9f098fd468f4f818229464b160c7d3bb49a09ae5a6e50bd9946e4289ecdf",
+  "nf": "53331ee6fc6fd94d034318d019d1b25ef8ca19f4aeb82532be04f6e5dd064ebb"
+ },
+ {
+  "ms": "63a5be87ea25d8ae30a2b012be3bfe9e51af192209583f0e64601ca804e0571c",
+  "domain": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt.example",
+  "bytes": 68,
+  "domainHash": "332c94024f52f02d47498d9fc49533095ab621fd1cbba9a90b13e9bcae6c69fe",
+  "nf": "62a25c8840c6e7b91e27cfc348ee3789125140041bd5267bfebc32765a3e8833"
+ },
+ {
+  "ms": "2830952940294ba76eb60f0b8fc26725d269cd5f623b5553694fdf198cb075d6",
+  "domain": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.ttttttttttttttttttttt.example",
+  "bytes": 93,
+  "domainHash": "5d104b0ecf5ebb3d5ae3d35c5d330c6002c62bee3db9745714fd36f61d28119d",
+  "nf": "00b887cdcae2b113923727db8a160dbd9c4fd395f323bf3b3b7daeae96ec409e"
+ },
+ {
+  "ms": "6ce64360cb9bf5afd2a67acf155a0c8716f0e75a054afa23b70a9382163d859b",
+  "domain": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.tttttttttttttttttttttt.example",
+  "bytes": 94,
+  "domainHash": "0a2737b0ed93b286c792308793d12c9816fe9ccf283e417afca4305fc5f818cc",
+  "nf": "23119a8725d3793bea29860fd54d34aa23a57129cab6420587aea5ef223e8595"
+ },
+ {
+  "ms": "5ba1e5ec783f1d4023bb2bbff7ca67cbe14152aab99ae167aa8a194af13a8137",
+  "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "bytes": 253,
+  "domainHash": "0964c81c6f19422fd84a6e4d6b75b8039ec980f4ae0789369f38caf6c0ef014b",
+  "nf": "6ce381e0642fa17fdf11ec50a5bf53e26d132fe5daa438c3ea466efb35896c39"
+ }
+]

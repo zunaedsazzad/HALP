@@ -20,6 +20,7 @@ import {
   issue, newContext, loginInput, expectation, adversary, zkeySection, verifierService, quiet,
 } from './lib/a1-fixtures.mjs';
 import { searchMs, msPatterns, capture } from './lib/ms-search.mjs';
+import { require, toHex } from './lib/a1-fixtures.mjs';
 
 let passed = 0;
 const ok = (n) => { console.log(`  ✓ ${n}`); passed++; };
@@ -159,6 +160,41 @@ console.log('\n=== error paths ===');
   ok(`snarkjs with a logger (debug mode), passing and failing verify: no ms logged (${lines.split('\n').length - 1} logger lines)`);
   assert.equal(cap.result.hasMs, true);
   ok('control: snarkjs publicSignals DOES hold ms (index 5) inside the wallet — proveAuth must and does drop it');
+}
+
+console.log('\n=== daily IDs (docs/daily-ids.md) ===');
+{
+  const { loginTarget, IdScopePins, NullifierManager, utcDay } = require('./dist/index.js');
+  const cm = new vs.ChallengeManager();
+  const nf = (dh) => toHex(PoseidonHash.deriveNullifier(X.ms, dh));
+  const cap = await capture(async () => {
+    const ch = await cm.generateChallenge({ domain: 'bank.example', idScope: 'daily' });
+    const target = loginTarget('https://bank.example', ch, new IdScopePins());
+    const input = loginInput(X, target.contextHash, { ctx: { challengeId: ch.challengeId, challenge: ch.challenge, purpose: 'login' } });
+    const pkg = await ao.proveAuth(input, wallet);
+    const body = JSON.stringify({ challengeId: ch.challengeId, package: ao.toWire(pkg) });
+    const served = await vs.verifyLoginRequest(JSON.parse(body), { challenges: cm, nonces: new vs.NonceReplayGuard(), issuers: vs.loadTrustedIssuers({ ISSUER_PUBLIC_KEYS: X.pkHex }), key, domain: 'bank.example', purpose: 'login', idScope: 'daily', banCheck: async () => ({ banned: false }) });
+    let refused = '';
+    try { loginTarget('https://bank.example', { ...ch, day: ch.day - 1 }, new IdScopePins()); } catch (e) { refused = String(e.stack); }
+    return { ch, target, pkg, body, served, refused };
+  });
+  assert.equal(cap.error, undefined);
+  const { ch, target, pkg, body, served, refused } = cap.result;
+  assert.equal(served.ok, true);
+  assert.ok(refused.includes('DayMismatchError'));
+  const l = { body, bin: encodeLoginBinary(JSON.parse(body).package), logs: cap.text, returned: view({ ch, target, pkg, served, refused }) };
+  const hits = searchMs(hay(l, 'daily login'), X.ms, tags(X));
+  assert.deepEqual(hits, [], hits.join('; '));
+  ok('a daily login (body, bytes, output, return values, the wallet\'s refusal of another day) carries no encoding of ms');
+  const all = [l.body, l.logs, JSON.stringify(l.returned)].join('\n');
+  assert.equal(all.includes(nf(PoseidonHash.domainHash('bank.example'))), false);
+  assert.equal(all.includes(nf(PoseidonHash.contextHash('bank.example', ch.day))), true);
+  ok('it does not carry the permanent ID of the same website either (control: the daily ID is found)');
+  const day = utcDay();
+  const nm = await capture(() => NullifierManager.deriveDailyNullifier(X.ms, 'bank.example', day));
+  assert.equal(nm.error, undefined);
+  assert.deepEqual(searchMs([['NullifierManager output', nm.text]], X.ms, tags(X)), []);
+  ok('NullifierManager.deriveDailyNullifier prints no encoding of ms');
 }
 
 console.log('\n=== positive controls: the search fails when ms is put in on purpose ===');

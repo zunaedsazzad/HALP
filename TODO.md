@@ -75,7 +75,8 @@ and what to leave until after.
 - [ ] **Answer "why not CFRG with N = 1000?"** (0.55 s prove, 33 KB). The answer: N counts IDs, not websites, and
   daily IDs (next item) use up N fast. 12 sites × 365 days is about 4,400 IDs a year. Do not present HALP as
   faster below N ≈ 4,300.
-- [ ] **Build daily IDs and measure them** (added 2026-12-23). A site that only needs a limit (one vote, five free
+- [x] **Build daily IDs and measure them** (added 2026-12-23; **built 2026-12-26** on branch `daily-ids`, not
+  committed: [docs/daily-ids.md](docs/daily-ids.md), record §19). A site that only needs a limit (one vote, five free
   articles a day) gets a new ID per time period, so its own visits cannot be linked across days. Sites with
   accounts keep the permanent `Nf`.
   - Idea: `Nf_day = Poseidon(ms, contextHash)`, where `contextHash` covers the domain **and** the period.
@@ -100,6 +101,13 @@ and what to leave until after.
     paper: `bench-nym.mjs` stops at N = 1024 because of our own cap (`MAX_MESSAGES` in `bbs-cfrg.ts`).
   - Say in the paper: a ban on a daily ID lasts one day; CFRG users could renew the credential every month
     instead; IDs per scope are already proposed in arXiv 2510.05419.
+  - **Built:** `VERIFIER_ID_SCOPE=daily`; the four safety rules are tested with positive controls; a login open at
+    midnight uses the day of its challenge. Bans on daily IDs live at the verifier, not in the registry. No new circuit
+    or key.
+  - **Result changes the answer to "why not CFRG?"** (one core): with one credential a year HALP proves 1.2× / 3.0× /
+    3.4× faster at 3 / 10 / 12 sites. With a **monthly** CFRG credential CFRG proves faster (120 / 252 / 279 ms against
+    556 ms), up to about 30 sites used every day; HALP keeps the smaller login and faster verification and saves 11
+    issuer round trips a year. The paper must show both ([docs/pq-claim.md](docs/pq-claim.md) §3).
 - [x] **Decide: commit-and-prove on top of option A?** (record §16) Decided 2026-12-26: method A1 (committed-input
   Groth16, Crescent style; `docs/leg-c-decision.md`), built on branch `a1-migration` (`docs/a1-migration.md`,
   record §18). Leg C is removed, `ms` is uniform mod q (Grover about 2^127 per holder for new secrets). No Rust

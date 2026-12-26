@@ -2,13 +2,15 @@
  * Revocation Manager
  * 
  * Orchestrates the ban lifecycle by translating application-layer identities
- * (pseudonyms) into cryptographic revocations (nullifiers in the registry's ban list).
+ * (pseudonyms) into cryptographic revocations: permanent nullifiers in the registry's ban list, daily
+ * ones in this verifier's own list for that day (daily-bans.ts), where they last until the day ends.
  */
 
 import sessionTracker from './session-tracker';
 import ids from './intrusion-detection';
 import { randomUUID } from 'crypto';
-import { AppendLog, PoseidonHash, canonicalNullifier, signRegistryWrite } from 'wallet-sdk';
+import { AppendLog, PoseidonHash, canonicalNullifier, dayEndMs, signRegistryWrite } from 'wallet-sdk';
+import { DayEndedError, dailyBans } from './daily-bans';
 import { storeLog } from './stores';
 import { registrySigningKey } from './registry-key';
 import { verifierDomain } from './verifier-domain';
@@ -28,10 +30,26 @@ export interface RevocationRecord {
   details: string;
   revokedAt: number;
   revokedBy: string; // e.g. 'ids-automated', 'admin-user-id'
+  /** the registry holds this ban; always false for a daily ID, which never goes there */
   registryTxSuccess: boolean;
   /** why the registry write failed, when it did */
   registryError?: string;
+  /** daily IDs only */
+  daily?: {
+    /** the UTC day the nullifier belongs to */
+    day: number;
+    /** end of that day (ISO, UTC): from then on the holder has a new ID and the ban does nothing */
+    endsAt: string;
+    /** the ban is on disk in this verifier's list for that day */
+    written: boolean;
+    error?: string;
+    /** the day was over before the ban was asked for, and nothing was written */
+    dayEnded?: boolean;
+  };
 }
+
+/** Is the ban in the list that logins are checked against? The one question the routes answer with. */
+export const banHolds = (r: RevocationRecord): boolean => (r.daily ? r.daily.written : r.registryTxSuccess);
 
 export class RevocationManager {
   private registryServiceUrl: string;
@@ -62,7 +80,8 @@ export class RevocationManager {
   }
 
   /**
-   * Revoke access for a specific nullifier by adding it to this domain's ban list
+   * Revoke access for a specific nullifier by adding it to this domain's ban list. With `day` the
+   * nullifier is a daily ID: it goes to this verifier's own list for that day, not to the registry.
    */
   async revoke(
     nullifier: string,
@@ -70,9 +89,11 @@ export class RevocationManager {
     domain: string,
     reason: RevocationType,
     details: string,
-    revokedBy: string
+    revokedBy: string,
+    day?: number
   ): Promise<RevocationRecord> {
-    
+    if (day !== undefined) return this.revokeDaily(nullifier, pseudonym, domain, reason, details, revokedBy, day);
+
     console.log(`\n[RevocationManager] Executing Revocation for Nullifier: ${nullifier.substring(0, 24)}...`);
     console.log(`  Reason: ${reason} | Details: ${details}`);
 
@@ -118,10 +139,34 @@ export class RevocationManager {
       ...(registryError ? { registryError } : {}),
     };
 
+    return this.audit(record);
+  }
+
+  private revokeDaily(
+    nullifier: string, pseudonym: string | null, domain: string,
+    reason: RevocationType, details: string, revokedBy: string, day: number,
+  ): RevocationRecord {
+    console.log(`\n[RevocationManager] Daily ban for day ${day}, nullifier ${nullifier.substring(0, 24)}...`);
+    const daily: NonNullable<RevocationRecord['daily']> = { day, endsAt: new Date(dayEndMs(day)).toISOString(), written: false };
+    try {
+      nullifier = dailyBans().ban(verifierDomain(), day, nullifier, reason).nullifier;
+      daily.written = true;
+      console.log(`  ✓ Banned until ${daily.endsAt}.`);
+    } catch (e) {
+      daily.error = e instanceof Error ? e.message : 'daily ban list unavailable';
+      if (e instanceof DayEndedError) daily.dayEnded = true;
+      console.error(`  ✗ Daily ban not written: ${daily.error}`);
+    }
+    return this.audit({
+      id: randomUUID(), nullifier, pseudonym, domain, reason, details,
+      revokedAt: Date.now(), revokedBy, registryTxSuccess: false, daily,
+    });
+  }
+
+  private audit(record: RevocationRecord): RevocationRecord {
     this.records();
     this.log!.append(record);
     this.auditLog.set(record.id, record);
-
     return record;
   }
 
@@ -149,7 +194,8 @@ export class RevocationManager {
       session.domain,
       reason,
       details,
-      revokedBy
+      revokedBy,
+      session.day
     );
   }
 

@@ -11,7 +11,11 @@ import { CredentialStore } from '../credential-store';
  * Stage 5/6 brings back, on Stack N (wallet-sdk):
  *   POST /request-credential : BlindIssuance.holderCommit → issuer /credentials/request,
  *                              then holderUnblind on the issuer's PartialSigMsg
- *   POST /authenticate       : verifier /auth/challenge → AuthOrchestrator.proveAuth (Leg A, D-link and
+ *   POST /authenticate       : verifier /auth/challenge → loginTarget(verifierUrl, challenge, pins), which
+ *                              decides the domain, the ID type and the day or refuses (docs/daily-ids.md;
+ *                              pins = new IdScopePins(openLog('id-scopes')), one per process; no HTTP
+ *                              route may reset a pin while this service has no authentication)
+ *                              → AuthOrchestrator.proveAuth (Leg A, D-link and
  *                              Groth16 with ms committed, one call; Groth16Committed.openCommittedProver
  *                              under VK_SHA256_D1) → verifier /proof/verify/hybrid with
  *                              { challengeId, package: AuthOrchestrator.toWire(pkg) } (ms, v, C never leave)

@@ -12,13 +12,15 @@ import { checkClientDomain } from '../services/verifier-domain';
  *   1. IDS block checks                                                      (below, kept)
  *   2–6. verifyLoginRequest(body, { challenges: getSharedChallengeManager(), nonces: getSharedNonceGuard(),
  *          issuers: loadTrustedIssuers(), key: snarkVerifier.getCommittedKey(), domain: verifierDomain(),
- *          purpose: 'login' })                                   (services/auth-checks.ts; G-5, G-11, G-12)
- *        — consumes the challenge FIRST, checks its domain, parses { challengeId, package } strictly (a
+ *          purpose: 'login', idScope: verifierIdScope() })       (services/auth-checks.ts; G-5, G-11, G-12)
+ *        — consumes the challenge FIRST, checks its domain and ID type, parses { challengeId, package } strictly (a
  *          request with publicSignals → 400), nonce single-use, verifyLogin (Leg A, D-link, committed-input
  *          Groth16) against the PINNED issuer keys, the PINNED key (VK_SHA256_D1) and the verifier's own
  *          challenge record, ban list (the verified package's nullifier not revoked)
  *      On failure feed ids.recordFailedProof / recordReplayAttempt (see routes/revocation.ts self-revoke).
- *   7. sessionTracker.recordSession + jwtManager.sign({ sub: pseudonym }) → session token     (Stage 6)
+ *   7. sessionTracker.recordSession(pseudonym, nullifier, domain, result.day)
+ *        + jwtManager.sign({ sub: pseudonym }) → session token                                 (Stage 6)
+ *      The day (daily IDs) must be recorded: a ban by pseudonym goes to that day's list.
  * Until then the route answers 501 without consuming the challenge.
  */
 const proofRoutes: FastifyPluginAsync = async (fastify) => {

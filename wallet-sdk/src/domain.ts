@@ -144,3 +144,67 @@ export function loginDomain(verifierUrl: string, challenge?: { domain?: unknown 
   if (canonical !== own) throw new DomainMismatchError(own, String(named));
   return own;
 }
+
+// ── ID types: permanent and daily (docs/daily-ids.md) ─────────────────────────
+
+/**
+ * Which ID a website gets.
+ *   permanent  Nf     = Poseidon(ms, domainHash)                the same at every login (accounts)
+ *   daily      Nf_day = Poseidon(ms, contextHash(domain, day))  a new one every UTC day
+ */
+export type IdScope = 'permanent' | 'daily';
+
+export const DAY_MS = 86_400_000;
+/** The wallet takes the neighbouring day only this close to midnight, on its own clock (= the challenge lifetime). */
+export const DAY_GRACE_MS = 5 * 60 * 1000;
+/** Last day a JavaScript Date can name (8.64e15 ms after 1970), so a day always prints as a date. */
+const MAX_DAY = 100_000_000;
+
+/** A day number is an integer: whole UTC days since 1970-01-01. */
+export function isDay(day: unknown): day is number {
+  return typeof day === 'number' && Number.isInteger(day) && day >= 0 && day < MAX_DAY;
+}
+export function assertDay(day: unknown): asserts day is number {
+  if (!isDay(day)) throw new DomainError('day: must be a whole number of UTC days since 1970-01-01');
+}
+
+/** day = floor(unix seconds / 86400), UTC, from a time in milliseconds. */
+export function utcDay(nowMs: number = Date.now()): number {
+  const day = Math.floor(nowMs / DAY_MS);
+  assertDay(day);
+  return day;
+}
+
+/** The moment (ms) a day ends: the next UTC midnight. A daily ID, and a ban on it, end here. */
+export function dayEndMs(day: number): number {
+  assertDay(day);
+  return (day + 1) * DAY_MS;
+}
+
+/** The wallet was asked for the daily ID of a day that is not today. */
+export class DayMismatchError extends DomainError {
+  constructor(readonly walletDay: number, readonly challengeDay: unknown) {
+    super(
+      `refusing to prove: the challenge asks for the ID of day ${String(challengeDay)}, and today is day ${walletDay} (UTC). ` +
+        'A website that gets the ID of another day can link two days.',
+    );
+    this.name = 'DayMismatchError';
+  }
+}
+
+/**
+ * The day the wallet proves for. The wallet works out the day itself, from its OWN clock (UTC);
+ * the day in the challenge is only checked against it. The neighbouring day is accepted within
+ * DAY_GRACE_MS of midnight, so that a login open at midnight, or a clock that is slightly off,
+ * still works. Everything else throws DayMismatchError: a website that could ask for yesterday's
+ * ID today would link the two days.
+ */
+export function loginDay(challengeDay: unknown, nowMs: number = Date.now()): number {
+  const today = utcDay(nowMs);
+  if (!isDay(challengeDay)) throw new DayMismatchError(today, challengeDay);
+  if (challengeDay === today) return today;
+  const sinceMidnight = nowMs - today * DAY_MS;
+  if (challengeDay === today - 1 && sinceMidnight <= DAY_GRACE_MS) return challengeDay;
+  if (challengeDay === today + 1 && DAY_MS - sinceMidnight <= DAY_GRACE_MS) return challengeDay;
+  throw new DayMismatchError(today, challengeDay);
+}

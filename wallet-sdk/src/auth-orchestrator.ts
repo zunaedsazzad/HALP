@@ -57,7 +57,11 @@ export interface LoginContext {
   purpose: AuthPurpose;
 }
 
-/** What a verifier expects for one login: its challenge record plus Poseidon(VERIFIER_DOMAIN). */
+/**
+ * What a verifier expects for one login: its challenge record plus the hash of its own domain:
+ * PoseidonHash.domainHash(VERIFIER_DOMAIN) for permanent IDs, PoseidonHash.contextHash(VERIFIER_DOMAIN,
+ * the record's day) for daily IDs (PoseidonHash.scopeHash gives both).
+ */
 export interface LoginExpectation extends LoginContext {
   domainHash: bigint;
 }
@@ -98,6 +102,11 @@ export interface AuthProveInput {
   revealedIdx: number[]; // attribute indices to reveal (ms at 0 is never revealed)
   pseudonym: bigint;  // Poseidon(ms, sessionNonce, domainHash)
   nullifier: bigint;  // Poseidon(ms, domainHash)
+  /**
+   * What this login is for: loginTarget(...).contextHash (id-scope.ts). That is domainHash(domain) for
+   * a permanent ID and contextHash(domain, day) for a daily one. P, Nf, the transcript and the circuit
+   * all use this one value, so one login never shows both IDs.
+   */
   domainHash: bigint;
   sessionNonce: bigint;
 }
@@ -186,7 +195,15 @@ interface TranscriptFields {
   sessionNonce: bigint;
 }
 
-/** The Fiat–Shamir transcript (HALP_AUTH_V4; V3 carried Leg C's commitment instead of D, T_D). Every field is fixed-length or length-prefixed. */
+/**
+ * The Fiat–Shamir transcript (HALP_AUTH_V4; V3 carried Leg C's commitment instead of D, T_D). Every
+ * field is fixed-length or length-prefixed.
+ *
+ * A daily login puts contextHash(domain, day) in the domainHash field; the label stays V4. The ID type
+ * and the day are bound through that hash: another (type, domain, day) with the same value would be a
+ * Poseidon collision, and then Nf itself would be the same too, so writing them out would stop nothing
+ * more (docs/daily-ids.md §3).
+ */
 function authTranscript(t: TranscriptFields): Uint8Array {
   if (typeof t.keyPin !== 'string' || !/^[0-9a-f]{64}$/.test(t.keyPin)) throw new Error('authTranscript: the key pin (VK_SHA256_D1) is required');
   const parts: Uint8Array[] = [
@@ -537,7 +554,8 @@ export interface AuthVerifyResult {
  * accepts banned holders. `pkg` must come from parseAuthPackage (points validated).
  *
  *   1. context: the package answers the verifier's OWN challenge record, for its purpose;
- *   2. domain (G-11): the package's domainHash is `expected.domainHash` = Poseidon(VERIFIER_DOMAIN);
+ *   2. domain (G-11): the package's domainHash is `expected.domainHash` = Poseidon(VERIFIER_DOMAIN), or
+ *      contextHash(VERIFIER_DOMAIN, day of the challenge record) for a daily login;
  *   3. transcript, c and ch recomputed from the package, the verifier's record, the PINNED issuer
  *      key `pk` and the key pin VK_SHA256_D1;
  *   4. Leg A under c → ŝ_ms;

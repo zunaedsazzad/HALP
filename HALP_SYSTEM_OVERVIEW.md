@@ -1,9 +1,10 @@
 # HALP — System Overview and Protocol Flow
 
-> **Matches the code of 2026-12-26** (branch `a1-migration`, from `ban-model-a` `2c26b6a`; not committed yet). Every
+> **Matches the code of 2026-12-26** (branch `daily-ids`, from `a1-migration` `bb3063f`; not committed yet). Every
 > formula, message field and check below was read from the code; file names are given so that you can look them up.
 > Since 2026-12-26 the login has **no Leg C**: the master secret is a committed public input of the Groth16 proof
-> (method A1, [docs/a1-migration.md](docs/a1-migration.md)). `HALP_SYSTEM_OVERVIEW.pdf` is **older** and describes
+> (method A1, [docs/a1-migration.md](docs/a1-migration.md)). A website can now also ask for **daily IDs**
+> ([docs/daily-ids.md](docs/daily-ids.md)); permanent IDs are unchanged and stay the default. `HALP_SYSTEM_OVERVIEW.pdf` is **older** and describes
 > designs that no longer exist (BN254, ban tree, Leg C).
 > History: §8 (defects) and [docs/implementation-record.md](docs/implementation-record.md). The very old
 > two-stack design is at git tag `stack-l-final`. File paths are relative to the repo root.
@@ -33,6 +34,8 @@
 | "HALP is post-quantum secure" | Only **privacy** is argued against quantum computers. Forgery is not prevented (§5.9) |
 | "Everlasting" or "perfect" unlinkability | Computational: it rests on the Poseidon hash (§5.9) |
 | "The verifier's key is the snarkjs verification key" | It is that key **plus δ1**, pinned as `VK_SHA256_D1`. Without the pin a website can be fooled (§5.8) |
+| "Daily IDs make a person's visits unlinkable" | The **ID** differs from day to day. Visits on one day are linked on purpose, and IP address, cookies, timing and shown attributes can still link days (§5.6) |
+| "A ban is permanent" | At a website with permanent IDs, yes. A ban on a daily ID ends with the day (§6) |
 | "Users log in over HTTP" | The protocol runs end to end in one process; the HTTP login route answers 501 (§0) |
 
 ---
@@ -46,6 +49,10 @@ to the same person.
 **Idea.** The credential contains a secret number `ms` that only the wallet knows. The ID for a website is a hash
 of `ms` and the website's domain. The wallet proves in zero knowledge that the ID was made from the `ms` inside a
 valid credential.
+
+**Two kinds of ID.** A website chooses one: a **permanent** ID (the same at every login, for accounts; the default),
+or a **daily** ID (new every UTC day, for "one vote per person per day" without following anyone across days). The
+proofs, the circuit, the keys and the login size are the same for both; only one hash input differs (§2.2).
 
 **Figure 1. The four parties.** Solid arrows are messages. The numbers give the order.
 
@@ -122,9 +129,10 @@ Leg C of before (Jubjub commitment `C_bj`, `Num2Bits(129)`) is gone.
 | Evaluation — `wallet-sdk/e2e-halp.mjs`, `bench-verifier.mjs`, `bench-nym.mjs` | Measure this stack. `bench-emit-csv.mjs`, `bench-pic.js` and `gen-paper-tables.mjs` (the paper's figure and table pipeline) still load the removed Leg C modules and stop at start; they are rebuilt with the paper tables (§9) |
 | HTTP services — registry, challenge, revocation, DID, request queue, credential storage | Running |
 | Verifier pipeline `verifyLoginRequest()` (§5.5, steps 2–6) | Implemented and tested; used by `/admin/self-revoke` (G-2). `/proof/verify/hybrid` will call it in Stage 6 |
+| Daily IDs — `wallet-sdk/src/id-scope.ts`, `verifier-service/src/services/daily-bans.ts`, `VERIFIER_ID_SCOPE=daily` | Implemented and tested in the SDK, `e2e-halp.mjs` and the verifier (challenge, `verifyLoginRequest`, bans, `/admin/revoke`, `/admin/self-revoke`). The HTTP login route is the same 501 as for permanent IDs |
 | Session tracker (pseudonym→nullifier), JWT issuance | Hardened (G-9) but **not called yet** — the login route (Stage 6) issues them. IDS counters are fed by the self-revoke route only |
-| Required configuration (all services refuse to start without it unless `NODE_ENV=development`, which uses random values / memory with loud warnings) | **all:** `HALP_DATA_DIR` (G-4). **verifier:** `VERIFIER_DOMAIN`, `JWT_SECRET` and `ADMIN_API_KEY` (≥ 32 bytes), `VERIFIER_REGISTRY_KEY` (Ed25519 seed, G-1b), `VK_SHA256_D1` (pinned fingerprint of the verification key **with δ1**, R-3 and A1; `VK_SHA256` alone is refused); `ISSUER_PUBLIC_KEYS` for any proof verification (503 otherwise). **registry:** `REGISTRY_VERIFIERS` (domain → Ed25519 public key). **issuer:** `ISSUER_POLICY_SECRET`, `ISSUER_IDENTITY_ATTRIBUTE` (R-2) |
-| Persistence (G-4) | Append-only JSONL logs in `HALP_DATA_DIR` (fsync per record, files 0600), replayed at boot: registry audit log (hash-chained), verifier challenges / nonces / sessions / revocations, wallet credentials, issuer issuance policy |
+| Required configuration (all services refuse to start without it unless `NODE_ENV=development`, which uses random values / memory with loud warnings) | **all:** `HALP_DATA_DIR` (G-4). **verifier:** `VERIFIER_DOMAIN`, `JWT_SECRET` and `ADMIN_API_KEY` (≥ 32 bytes), `VERIFIER_REGISTRY_KEY` (Ed25519 seed, G-1b), `VK_SHA256_D1` (pinned fingerprint of the verification key **with δ1**, R-3 and A1; `VK_SHA256` alone is refused); `ISSUER_PUBLIC_KEYS` for any proof verification (503 otherwise); optional `VERIFIER_ID_SCOPE` = `permanent` (default) or `daily`, anything else is refused. **registry:** `REGISTRY_VERIFIERS` (domain → Ed25519 public key). **issuer:** `ISSUER_POLICY_SECRET`, `ISSUER_IDENTITY_ATTRIBUTE` (R-2) |
+| Persistence (G-4) | Append-only JSONL logs in `HALP_DATA_DIR` (fsync per record, files 0600), replayed at boot: registry audit log (hash-chained), verifier challenges / nonces / sessions / revocations and one file per day of daily bans, wallet credentials, issuer issuance policy |
 | HTTP issuance and login | **Not wired yet** — `/credentials/approve`, `/proof/verify/hybrid`, `/api/wallet/request-credential`, `/api/wallet/authenticate` answer **501** (§10) |
 
 **Main properties:**
@@ -133,8 +141,9 @@ Leg C of before (Jubjub commitment `C_bj`, `Num2Bits(129)`) is gone.
 |---|---|
 | Issuer never sees `ms` | Blind BBS+ issuance: `ms` is message 0, committed with a blinding `s'` |
 | Cross-domain unlinkability | No value is shown that is the same at two domains: Leg A is re-randomised, `D` is a fresh, perfectly hiding commitment to `ms`, the Groth16 proof `(A, B, C')` is fresh, `P` is per-session, `Nf` differs per domain. Argued against quantum computers in §5.9 |
+| Unlinkability across days at one website (only with daily IDs) | `Nf_day` is a hash of `ms`, the website and the day; every other value is fresh as above. The wallet takes the day from its own clock and never gives one website both kinds of ID (§5.3). Not hidden: §5.6 |
 | BBS+ ↔ SNARK binding | The D-link (Leg A's response for `ms` opens `D`) and the committed-input Groth16 check on `D`, all under one Fiat–Shamir challenge |
-| Revocation | Static per-domain nullifier `Nf`, public at login; the verifier refuses it if it is in its domain's ban list (not proved in the SNARK since 2026-12-23) |
+| Revocation | Static per-domain nullifier `Nf`, public at login; the verifier refuses it if it is in its domain's ban list (not proved in the SNARK since 2026-12-23). A ban on a daily ID lasts until the day ends (§6) |
 
 ---
 
@@ -241,6 +250,40 @@ flowchart LR
 
 `sessionNonce` is random **and** sent; `v` is random and stays in the wallet.
 
+**Daily IDs.** The figure shows a permanent ID. For a daily ID, one number changes: `contextHash` takes the place of
+`domainHash` in `Nf`, in `P`, in the transcript and in the circuit's public input. Nothing else changes.
+
+**Figure 3b. The two kinds of ID.** A login shows one of them, never both. `ms` is the same secret in both.
+
+```mermaid
+flowchart LR
+  MS1(["ms"])
+  MS2(["ms"])
+  DH["domainHash<br/>the website"]
+  DAY["day<br/>today, UTC"]
+  CTX["<b>contextHash</b><br/>= Poseidon(TAG_DAILY,<br/>domainHash, day)"]
+  NP["<b>permanent ID</b><br/>Nf = Poseidon(ms, domainHash)<br/>never changes"]
+  ND["<b>daily ID</b><br/>Nf_day = Poseidon(ms, contextHash)<br/>new every day"]
+
+  MS1 --> NP
+  DH --> NP
+  DH --> CTX
+  DAY --> CTX
+  CTX --> ND
+  MS2 ----> ND
+
+  classDef secret fill:#fee2e2,stroke:#b91c1c,color:#1f2937
+  classDef calc fill:#f1f5f9,stroke:#475569,color:#1f2937
+  classDef pub fill:#dcfce7,stroke:#15803d,color:#1f2937
+  class MS1,MS2 secret
+  class DH,DAY,CTX calc
+  class NP,ND pub
+```
+
+`day` = whole days since 1970-01-01 UTC (2026-12-26 is day 20813). `TAG_DAILY` is the ASCII text `HALP_DAILY_V1` read
+as a number. It is chosen so that a `contextHash` can never be the `domainHash` of some website: no 31-byte piece of a
+domain can take that value (argument and test in [docs/daily-ids.md](docs/daily-ids.md) §3).
+
 ### 2.3 Every value: who creates it and where it goes
 
 | Symbol | What it is | Created by | Leaves the wallet? |
@@ -254,9 +297,11 @@ flowchart LR
 | `(A, B, C')` | Groth16 proof with `C' = C − v·G1` in place of snarkjs's `C` | Wallet, per login | `A, B, C'` yes; `C` **never** |
 | `c`, `ch` | Fiat–Shamir challenge and SNARK binding value, both from the transcript (§5.4) | Wallet and verifier, each for itself | Neither is sent: the verifier recomputes both |
 | `domainHash` | `PoseidonHash.domainHash(domain)` = one Poseidon over the 31-byte chunks of **`canonicalizeDomain(domain)`** (exact host: lowercase, IDNA→punycode, one trailing dot and the port dropped; `wallet-sdk/src/domain.ts`) | Wallet, from the **verifier's origin** (`loginDomain(verifierUrl, challenge)`: https host, refuses a challenge naming another domain). The verifier computes it from its configured **`VERIFIER_DOMAIN`**, never from a request (G-12) | Yes — in the package and the transcript; the verifier uses its **own** value as public input 4 of Leg B and rejects a package with another one (G-11) |
+| `contextHash` (daily IDs) | `PoseidonHash.contextHash(domain, day)` = `Poseidon(TAG_DAILY, domainHash(domain), day)` | Wallet and verifier, each for itself; the wallet uses its own day, the verifier the day of its challenge record | Yes — it is sent **in the field `domainHash`** (the wire format did not change) |
+| `day`, `idScope` (daily IDs) | `utcDay(ms)` = floor(unix seconds / 86400), UTC; `idScope` = `daily` | Verifier, once, when it makes the challenge. The wallet compares the day with its **own** clock (`loginDay`) and the type with the one it stored for this website (`IdScopePins`) | Not sent by the wallet; both are inside `contextHash` |
 | `sessionNonce` | Random field element per login | Wallet | Yes — public input 5 of Leg B; single-use per verifier (defense in depth; the bound challenge is the replay protection, G-5) |
-| `P` pseudonym | `Poseidon(ms, sessionNonce, domainHash)` — new every login | Wallet | Yes |
-| `Nf` nullifier | `Poseidon(ms, domainHash)` — **same every login to the same domain**, different across domains | Wallet | Yes |
+| `P` pseudonym | `Poseidon(ms, sessionNonce, domainHash)` — new every login (daily: with `contextHash`) | Wallet | Yes |
+| `Nf` nullifier | `Poseidon(ms, domainHash)` — **same every login to the same domain**, different across domains. Daily: `Nf_day = Poseidon(ms, contextHash)` — same all day, different the next day and at other domains | Wallet | Yes |
 | `challenge`, `challengeId` | Uniform **below q**, the BLS12-381 scalar field (rejection sampling, `sampleChallenge`), plus an id; single-use (`consume` deletes it before any check), 5-min TTL | Verifier (`ChallengeManager.generateChallenge`) | Wallet proves under it: it is in the `HALP_AUTH_V4` transcript, so in `c` and in `ch` (G-5). The package carries only `challengeId` |
 | `purpose` | `login` or `self-revoke` | Wallet, per proof | In the transcript; a proof for one purpose is refused for the other (G-5, G-2) |
 | Session token | JWT, HS256 pinned, `iss` = `aud` = VERIFIER_DOMAIN, random `jti`, 15-min `exp`, `sub` = pseudonym; `JWT_SECRET` required, ≥ 32 bytes (G-9) | Verifier (`jwt-manager`) — Stage 6 step 7 | Given to wallet |
@@ -288,7 +333,7 @@ What the circuit does **not** prove, and who checks it instead:
 
 | Not proved by the circuit | Checked by |
 |---|---|
-| That `domainHash` is the right website | The verifier uses its own domain as the public input (§5.5, step 4) |
+| That `domainHash` is the right website, or (daily IDs) that it is a `contextHash` for the right website and day | The verifier computes the value itself, from its own domain and its own challenge record (§5.5, step 4) |
 | That `ms` belongs to a real credential | Leg A and the D-link |
 | That `Nf` is not banned | The verifier looks it up (§5.5, step 6) |
 
@@ -537,26 +582,39 @@ challenge   ←$ Z_q                              uniform, by rejection sampling
 challengeId =  new random id
 store {challengeId, challenge, domain = VERIFIER_DOMAIN, expires in 5 minutes}
 send  {challengeId, challenge, domain, circuitId, expiresAt}
+
+with VERIFIER_ID_SCOPE = daily, both also hold:   idScope = "daily",  day = today (UTC)
 ```
 
-**Wallet, before proving anything** (`loginDomain`):
+**Wallet, before proving anything** (`loginTarget`, which calls `loginDomain`, `loginDay` and `IdScopePins`):
 
 ```
 own = the host of the HTTPS address the wallet is connected to
-if the domain in the challenge ≠ own:  stop, no proof
-domainHash = Poseidon(own, split into 31-byte pieces)
+if the domain in the challenge ≠ own:                        stop, no proof
+if daily:  today = the day on the WALLET's clock
+           if day ≠ today:                                   stop, no proof
+              (the neighbouring day is accepted within 5 minutes of midnight)
+if this website got the other kind of ID before:             stop, no proof
+store the kind of ID for this website (first login only)
+
+permanent:  domainHash  = Poseidon(own, split into 31-byte pieces)
+daily:      contextHash = Poseidon(TAG_DAILY, domainHash, day)
 ```
 
 This check matters. Without it, `evil.example` could send a challenge that names `bank.example` and receive the
 person's bank ID (G-12). Domains are first written in one standard form, so `BANK.example` and `bank.example.`
 give the same ID.
 
+The two daily checks matter for the same reason. Without the day check, a website could ask today for yesterday's ID
+and link the two days. Without the stored kind, a website that gave daily IDs could ask once for the permanent ID and
+link everything after it. Only the user can change the stored kind (`IdScopePins.reset`); a website cannot.
+
 ### 5.4 The wallet makes the proof
 
 All of it is one call, `proveAuth(input, wallet)`, where `wallet = openCommittedProver(zkey, wasm, VK_SHA256_D1)`.
 
 **Figure 8. What the wallet computes, in order.** It first fixes all random commitments, then hashes everything
-once, and only then answers.
+once, and only then answers. For a daily ID, read `contextHash` wherever `domainHash` stands in this section.
 
 ```mermaid
 flowchart TB
@@ -624,7 +682,7 @@ T_D = ρ_ms·IC_ms + ρ_v·δ1                      uses the SAME nonce ρ_ms as
 | 3 | purpose: `HALP_LOGIN` or `HALP_SELF_REVOKE` | using a login proof to ban, or the reverse |
 | 4 | `challengeId` and `challenge` | replaying an old login |
 | 5 | issuer public key `w` | swapping the issuer |
-| 6 | `domainHash` | using a proof at another website |
+| 6 | `domainHash` (daily: `contextHash`) | using a proof at another website, on another day, or for the other kind of ID |
 | 7 | shown attributes: index and value | changing a shown attribute |
 | 8 | Leg A: `A', Ā, d, C1, C2` | mixing in another Leg A |
 | 9 | `D`, `T_D` | mixing in another `D` or link |
@@ -694,7 +752,7 @@ package, logs, errors and return values for every encoding of `ms`, with positiv
 flowchart LR
   IN(["request"]) --> Q2["<b>Step 2</b><br/>challenge known<br/>and not expired?<br/>Delete it at once"]
   Q2 -- "ok" --> Q3["<b>Step 3</b><br/>package well formed?<br/>no publicSignals?<br/>right challengeId, purpose?<br/>sessionNonce new?"]
-  Q3 -- "ok" --> Q4["<b>Step 4</b><br/>domain is mine?<br/>Leg A valid?<br/>D-link valid?"]
+  Q3 -- "ok" --> Q4["<b>Step 4</b><br/>domain (and day) right?<br/>Leg A valid?<br/>D-link valid?"]
   Q2 -- "fail" --> X2["401"]
   Q3 -- "fail" --> X3["400 or 401"]
   Q4 -- "fail" --> X4["401"]
@@ -736,7 +794,8 @@ IC_ms = IC_6 ≠ 0
 ```
 
 **Step 2 · Use up the challenge.** Find the stored record by `challengeId` and delete it **before** any other work, so
-one challenge can never be used twice. Check that the record is for this verifier's domain.
+one challenge can never be used twice. Check that the record is for this verifier's domain and for the kind of ID it
+is configured for (a daily record must hold a valid day). Otherwise 401.
 
 **Step 3 · Read the package strictly** (`parseAuthPackage`). The request is exactly `{challengeId, package}`; a request
 with `publicSignals` or any other field is refused with 400. The package has exactly the expected fields, version 2,
@@ -748,7 +807,8 @@ safety net).
 domain, its **own** list of issuer keys and its **own** key pin.
 
 ```
-domainHash in the package  = Poseidon(my domain)
+domainHash in the package  = Poseidon(my domain)                          permanent
+                           = Poseidon(TAG_DAILY, Poseidon(my domain), day of MY challenge record)     daily
 Leg A does not reveal index 0 (ms)
 recompute the transcript with my VK_SHA256_D1 → c, ch
 
@@ -760,6 +820,9 @@ Leg A   A' ≠ 0
 
 D-link  ŝ_ms·IC_ms + z_v·δ1  =  T_D + c·D                               link 1, to Leg A
 ```
+
+The day comes from the challenge record, not from the clock: a challenge made at 23:59:58 and answered at 00:00:03 is
+checked for the old day, the day the wallet proved for.
 
 **Step 5 · Leg B** (`groth16VerifyCommitted`). The verifier builds the five public values itself:
 `x = [P, Nf, ch, domainHash, sessionNonce]`, with its own `ch` and its own `domainHash`; nothing comes from a list
@@ -774,7 +837,8 @@ of `C`.
 
 **Step 6 · Ban list.** Ask the registry `POST /nullifiers/check {nullifier, domainHash}`. `Nf` is taken from the
 **verified** package. The answer must be exactly `true` or `false`. If the registry is down, slow (over 2 s) or
-unclear, the login is refused with 503.
+unclear, the login is refused with 503. For a daily ID the verifier looks in its **own** list for that day instead
+(`daily-bans.ts`) and does not contact the registry; no answer is again 503.
 
 **Step 7 · Session (not connected yet).** Record the session and return a signed token (JWT, 15 minutes).
 
@@ -786,12 +850,20 @@ unclear, the login is refused with 503.
 | `D`, `T_D`, `z_v` | No, new `v` and `ρ_v` each time; `D` is perfectly hiding | No |
 | Groth16 proof `(A, B, C')` | No, new randomness each time | No |
 | `P`, `sessionNonce`, `challengeId` | No | No |
-| **`Nf`** | **Yes, at the same website** | **Within one website only.** This is intended: it is the account and the ban key |
+| **`Nf`** (permanent) | **Yes, at the same website** | **Within one website only.** This is intended: it is the account and the ban key |
+| **`Nf_day`** (daily) | **Yes, at the same website on the same day.** No on another day | **Within one website and one day only.** This is intended: it is what a daily limit counts |
 | Shown attributes | Yes | As much as their values do. A shown name links; a shown country hardly does |
+
+**What daily IDs do not hide.** They change one value, the ID. A website can still link two days by the IP address,
+cookies or a browser fingerprint, the time of the visits, or shown attributes. Within five minutes of midnight an honest
+wallet accepts both neighbouring days, so a website can get two days' IDs in one sitting and link those two days. The
+wallet trusts its own clock: whoever can set it can choose the day. The stored kind of ID is local to one wallet. And a
+website that owns two domains can ask for a permanent ID at one and a daily ID at the other, and link them in one
+browser session, as with any two domains it owns.
 
 ### 5.7 Attack → the check that stops it
 
-Each line has a test. "e2e" means a rejection case in `wallet-sdk/e2e-halp.mjs` (22 cases).
+Each line has a test. "e2e" means a rejection case in `wallet-sdk/e2e-halp.mjs` (22 cases, and 9 more for daily IDs).
 
 | Attack | Stopped by | Test |
 |---|---|---|
@@ -810,7 +882,12 @@ Each line has a test. "e2e" means a rejection case in `wallet-sdk/e2e-halp.mjs` 
 | Hide a tracking tag in the proving key | Self-check of every proof | e2e `taggingZkeyRefused`; `zkey-query-tamper` |
 | A wallet sends `C` instead of `C'` (leaks `v`, hence a static tag) | The honest wallet never does; such a login also fails | e2e `cInsteadOfCPrimeRejected`; `ms-leak` |
 | A message carries `ms` (as a field, an attribute or `publicSignals`) | Strict parser; `ms` never revealed | e2e `msInMessageRefused`, `publicSignalsInRequestRefused`; `ms-leak`, `wire-format` |
-| Log in although banned | Step 6 | `ban-check` |
+| Log in although banned | Step 6 | `ban-check`; daily: `daily-login`, e2e `dailyBanExpires` |
+| Daily: show the ID of another day (to escape a limit or a ban) | The verifier computes `contextHash` from its own challenge record | e2e `wrongDayRejected`; `daily-login` |
+| Daily: show a permanent ID at a daily website, or the reverse | The same check | e2e `permanentIdAtDailyVerifierRejected`, `dailyIdAtPermanentVerifierRejected` |
+| Daily: a website asks for the ID of yesterday or tomorrow, to link days | The wallet takes the day from its own clock | e2e `walletRefusesAnotherDay`; `daily-ids` (control: without the check the IDs of two days are linked) |
+| Daily: a website that gave daily IDs asks for the permanent ID, or the reverse | The wallet stores the first kind per website | e2e `permanentAfterDailyRefused`, `dailyAfterPermanentRefused`; `daily-ids` |
+| Daily: name a domain whose `domainHash` equals some `contextHash` | `TAG_DAILY` is no possible domain piece | `daily-ids` (group 3) |
 
 ### 5.8 Security notes
 
@@ -933,6 +1010,11 @@ Login size: **1,136 B** in binary (Leg A 656, Groth16 192, link 128, five public
 (JSON). Proving key 786 KB (5.2 MB before A1). Network time and the ban lookup are not included. None of these
 numbers depends on how many websites the person uses.
 
+**A login with a daily ID costs the same** (2026-12-26, 15 runs, alternating with permanent logins;
+`scratch/daily-ids/measure/`): wallet 556 ms [541–575] against 551 ms [539–569] on one core, 222 ms against 226 ms with
+12 threads; website 84 ms against 89 ms; the same 1,136 B. The extra Poseidon call adds about 2 ms in the wallet before
+the proof and 0.4 ms at the website.
+
 Before A1, the same machine on the same day (`scratch/a1-migration/baseline/bench/bench-nym/`): wallet 1,784 ms
 [1,750–1,840] on one core and 497 ms with 12 threads, website 112 ms, login 2,640 B in binary / 3,841 B as JSON.
 Against CFRG per-verifier pseudonyms with MSM, HALP now proves faster from N ≈ 991 websites (one core; before:
@@ -944,6 +1026,9 @@ not up to 1,000), verifies faster from N ≈ 90 (before 188), and sends less fro
 ## 6. Revocation — banning an account
 
 A ban is an entry `Nf` in the ban list of **one** website. It does not affect the person at other websites.
+
+At a website with **daily IDs** a ban is an entry `Nf_day` for one day, in the website's own list, and it ends with the
+day (§6.3). §6.1 applies to both kinds; Figure 11 and the signed write are for permanent IDs.
 
 ### 6.1 Who can ban
 
@@ -1014,6 +1099,16 @@ sequenceDiagram
 - **Normal logins add nothing** to the list.
 - **If the registry cannot write**, the verifier answers 502 and does not claim success.
 
+**Bans on daily IDs** (`verifier-service/src/services/daily-bans.ts`). The registry is not involved.
+
+| Step | What happens |
+|---|---|
+| Ban | `(day, contextHash, Nf_day)` is written to `HALP_DATA_DIR/daily-bans-<day>.jsonl` (fsync) before the answer. By `nullifier`: today's list (nobody can see which day an ID is from, so an ID copied yesterday is not stopped by this). By `pseudonym`: the list of the day that login belongs to. Self-revoke: the day of its challenge |
+| Answer | 200 with `banEndsAt` and a note that the ban lasts until the end of the day (UTC). If that day is already over: 409, nothing revoked. If it cannot be written: 502 |
+| Login | Step 6 looks up `(contextHash, Nf_day)` in the list of the challenge's day |
+| Restart | The files are read again. A damaged file stops the service |
+| End | A day's file is deleted 10 minutes after the day ends (two challenge lifetimes, because a challenge made just before midnight can still be answered after it) |
+
 ### 6.4 Limits to state in the paper
 
 - **A new credential escapes the ban**, because it has a new `ms`. Only the issuer's one-credential rule and the
@@ -1022,6 +1117,11 @@ sequenceDiagram
   login times.
 - **Only the website can ban.** There is no ban across all websites: a value that is the same everywhere would itself
   link people. The issuer cannot revoke or expire a credential yet.
+- **A daily ban lasts one day at most.** The next day the same person has a new ID and the website cannot tell. A
+  website that must keep someone out needs permanent IDs.
+- **Changing the kind of ID drops the bans.** After a change from permanent to daily, or back, old bans are for IDs that
+  nobody shows any more. Wallets that already logged in also refuse the other kind until their user resets it. Choose
+  once, before the first login.
 
 ---
 
@@ -1036,6 +1136,8 @@ sequenceDiagram
 | CFRG drafts (**not used by the HALP login**) | `wallet-sdk/src/bbs-cfrg.ts` (BBS -15), `bbs-cfrg-blind.ts` (Blind BBS -05), `bbs-pseudonym.ts` (per-verifier pseudonyms -05) | the baseline of `bench-nym.mjs`, and the base for moving Leg A to the standard (§10). Not exported from `index.ts` |
 | VC → BBS+ messages | `wallet-sdk/src/bbs-proof-utils.ts` (`credentialToMessages`) | |
 | Poseidon / nullifier / domain | `wallet-sdk/src/poseidon-hash.ts`, `nullifier-manager.ts`, `domain.ts` | `domainHash(domain)` is the one domain hash (not `hashString`, which leaves domains of 31 bytes or less unhashed) |
+| Daily IDs, wallet side | `wallet-sdk/src/id-scope.ts` (`loginTarget`, `IdScopePins`), `domain.ts` (`utcDay`, `loginDay`), `poseidon-hash.ts` (`contextHash`, `scopeHash`, `TAG_DAILY`) | `loginTarget` is what a wallet calls before `proveAuth`, for both kinds of ID |
+| Daily IDs, verifier side | `verifier-service/src/services/{daily-bans,verifier-domain,challenge-manager}.ts` | bans per day; `VERIFIER_ID_SCOPE`; type and day in the challenge record |
 | Master secret | `wallet-sdk/src/master-secret-manager.ts`, `crypto-utils.ts` (`randomMasterSecret`, `MS_BITS_FULL = 255`, `MS_BITS_LEGACY = 128`) | keychain KEK, AAD, v1 migration, scrypt export/import, injectable `KeyStore` (G-3); storage rule by `msBits` |
 | Wire format | `wallet-sdk/src/auth-orchestrator.ts` (`toWire`, `parseAuthPackage`, `binarySize`) | explicit field list, version 2; strict parser (G-6): no `publicSignals`, `masterSecret` or `C` field |
 | Groth16 key at the verifier | `verifier-service/src/services/snark-verifier.ts` | loads `verification_key_with_delta1.json`, requires `VK_SHA256_D1`, runs `loadVerifierKey`; fails closed (G-13) |
@@ -1113,7 +1215,8 @@ for t in test/*.test.mjs; do node $t; done   # regression scripts (real circuit 
 #   registry-domains (G-1, G-4) · self-revoke (G-2, G-13) · verifier-secrets (G-9, admin key)
 #   restart-persistence (G-4) · issuance-policy (R-2) · vk-pin (R-3, PQ 1b) · export-keys-verify (PQ 1b)
 #   zkey-query-tamper (G-15) · groth16-bls12381 · circomlib-bls12381 · poseidon-bls12381 (BLS12-381 port)
-node e2e-halp.mjs                 # complete login (Leg A + D-link + Groth16) + 22 rejection cases + stored-secret logins → bench-results.json
+#   daily-ids (loop above: hashes, separation, wallet rules) · daily-login (daily IDs with real proofs, routes and process)
+node e2e-halp.mjs                 # complete login, permanent and daily + 22 rejection cases + 9 daily cases + stored-secret logins → bench-results.json
 node bench-verifier.mjs           # verifier-side cost → bench-verifier-results.json
 node bench-nym.mjs                # CFRG pseudonyms vs HALP → scratch/bench-nym/ (about 10 min; set BENCH_OUT_DIR)
 taskset -c 2 node --import ./bench-single-thread.mjs e2e-halp.mjs   # one core, single-threaded snarkjs
@@ -1135,6 +1238,7 @@ the registry `REGISTRY_VERIFIERS` (generate the pair with
 `node -e "console.log(require('wallet-sdk').generateRegistryKeyPair())"`); the issuer
 `ISSUER_POLICY_SECRET` and `ISSUER_IDENTITY_ATTRIBUTE`. Verifiers also need `VK_SHA256_D1` (the value in
 `verifier-service/circuits/verification_key_with_delta1.sha256`; `VK_SHA256` alone is refused).
+For daily IDs start the verifier with `VERIFIER_ID_SCOPE=daily`; without it IDs are permanent, as before.
 
 ---
 
@@ -1149,8 +1253,8 @@ ISSUANCE (once per credential)
   wallet:  unblind → (A, e, s) over [ms, attrs], verify, store {VC, sig, pk}
 
 LOGIN (every session, per domain)
-  wallet:   domain = loginDomain(verifierUrl, challenge)      (verifier origin; mismatch → refuse)
-  verifier ──► {challengeId, challenge, domain = VERIFIER_DOMAIN}
+  verifier ──► {challengeId, challenge, domain = VERIFIER_DOMAIN, [idScope, day]}
+  wallet:   target = loginTarget(verifierUrl, challenge, pins)   (origin, day, kind of ID; mismatch → refuse)  [done]
   wallet:   nonce, P, Nf ; proveAuth({context = the challenge record, purpose 'login', issuerPk}, wallet)   [done, G-5, A1]
             wallet = openCommittedProver(zkey, wasm, VK_SHA256_D1): Leg A, D-link, Groth16, self-check     [done]
   wallet ──► {challengeId, package: toWire(pkg)}    (no ms, v, C or publicSignals)                       [done, G-6]
@@ -1162,14 +1266,13 @@ REVOCATION
 ```
 
 1. Issuer `/credentials/request` + `/approve`: accept `BlindCommitMsg`, return `PartialSigMsg`; wallet keeps `s'` until approval, then unblinds. `/approve` must call `issuancePolicy().recordIssued(idKey, …)` and issuer-side revocation `recordRevoked` (R-2); persist the request queue (`openLog`).
-2. Wire `proveAuth` into `wallet-service /authenticate`, with a wallet opened once by `openCommittedProver`. The request must carry the **verifier URL**, not a domain: derive the domain with `loginDomain(verifierUrl, challenge)` and refuse on `DomainMismatchError` (G-12). The wallet-service makes the HTTPS call itself, so it sees the real host.
-3. Implement `/proof/verify/hybrid`: call `verifyLoginRequest(body, {purpose: 'login', …})` (it already consumes the challenge, checks the domain, the pinned issuer keys, the D-link, Groth16 and the ban list), feed the IDS on failure like `/admin/self-revoke`, then `sessionTracker.recordSession` + `jwtManager.sign`. Set `ISSUER_PUBLIC_KEYS`.
+2. Wire `proveAuth` into `wallet-service /authenticate`, with a wallet opened once by `openCommittedProver`. The request must carry the **verifier URL**, not a domain: decide with `loginTarget(verifierUrl, challenge, pins)`, where `pins = new IdScopePins(openLog('id-scopes'))`, and refuse on any `DomainError` (G-12, daily IDs). `target.contextHash` goes into `proveAuth` as `domainHash`. Resetting a pin must stay a local user action, not an open HTTP route. The wallet-service makes the HTTPS call itself, so it sees the real host.
+3. Implement `/proof/verify/hybrid`: call `verifyLoginRequest(body, {purpose: 'login', idScope: verifierIdScope(), …})` (it already consumes the challenge, checks the domain, the pinned issuer keys, the D-link, Groth16 and the ban list), feed the IDS on failure like `/admin/self-revoke`, then `sessionTracker.recordSession(P, Nf, domain, result.day)` + `jwtManager.sign`. Set `ISSUER_PUBLIC_KEYS`.
 4. Update the wallet and verifier UIs.
 5. Open: R-2 permanent fix (decide on `docs/r2-identity-bound-ms.md`, then build; it needs a new issuance link since A1), R-3 multi-party ceremony (pinning is done; a new setup means new `VK_SHA256` and `VK_SHA256_D1`, and the ceremony must output δ1; since the BLS12-381 port it includes HALP's own phase 1, `docs/defect-remediation-plan.md` §5); and the UIs: the verifier UI's self-revoke form still sends the old `{nullifier, domain}` body, which is refused.
 6. Shown attributes: the package carries them only as numbers (`m_i`, a hash of the text). For a real login the verifier also needs the readable text, and must hash it itself and compare. The package has no field for it yet.
 7. Secrets stored under the old 128-bit rule keep about 2^64 quantum search cost until the holder gets a new credential with a new, full-size secret (§5.9). There is no re-issuance flow yet.
-8. Planned changes to the protocol (`TODO.md`), **not built**:
-   - **Daily IDs:** an ID for "this website, today" instead of only "this website". `domainHash` is a public input that is computed outside the circuit, so this should need no new circuit or key.
+8. Daily IDs are **built** (2026-12-26, [docs/daily-ids.md](docs/daily-ids.md)); the HTTP login and the wallet's settings page for the stored kind come with items 2–4. Deliberately not built: IDs per "poll #123" named by the website (a website could reuse one name every day and get a permanent ID back). Planned changes to the protocol (`TODO.md`), **not built**:
    - **Standard BBS:** issuance and Leg A on the CFRG drafts instead of HALP's own BBS+ ([docs/pq-migration-plan.md](docs/pq-migration-plan.md), phases 5 and 6). With a full-size `ms`, phase 5 may not need its raw-scalar extension (to check).
    - **Written privacy proof** (phase 7), and a written soundness proof of the D-link composition (§5.8).
    - **Paper tables:** rebuild `bench-emit-csv.mjs`, `gen-paper-tables.mjs` and the figures for A1 (§9).

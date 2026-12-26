@@ -1,12 +1,12 @@
 import { FastifyPluginAsync } from 'fastify';
-import revocationManager, { RevocationType } from '../services/revocation-manager';
+import revocationManager, { RevocationRecord, banHolds } from '../services/revocation-manager';
 import sessionTracker from '../services/session-tracker';
 import ids from '../services/intrusion-detection';
 import { adminApiKey, secretsEqual } from '../services/secrets';
 import { verifyLoginRequest, loadTrustedIssuers, getSharedNonceGuard, IssuerKey } from '../services/auth-checks';
 import { getSharedChallengeManager } from '../services/challenge-manager';
-import { verifierDomain, checkClientDomain } from '../services/verifier-domain';
-import { canonicalNullifier } from 'wallet-sdk';
+import { verifierDomain, verifierIdScope, checkClientDomain } from '../services/verifier-domain';
+import { canonicalNullifier, utcDay } from 'wallet-sdk';
 import snarkVerifier from '../services/snark-verifier';
 
 interface ManualRevokeBody {
@@ -26,6 +26,28 @@ interface SelfRevokeBody {
   package: unknown;
 }
 
+/**
+ * The answer to a ban. Success only when the ban is in the list logins are checked against (G-2):
+ * the registry for permanent IDs, this verifier's own list for daily ones. A daily ban always says
+ * when it ends.
+ */
+function answerBan(reply: any, record: RevocationRecord) {
+  const { daily } = record;
+  if (!banHolds(record)) {
+    if (daily?.dayEnded) return reply.status(409).send({ success: false, error: `Nothing was revoked: ${daily.error}`, record });
+    const error = daily ? 'Daily ban could not be written; nothing was revoked' : 'Registry write failed; nothing was revoked';
+    return reply.status(502).send({ success: false, error, record });
+  }
+  if (!daily) return reply.send({ success: true, record });
+  return reply.send({
+    success: true,
+    record,
+    banEndsAt: daily.endsAt,
+    note: `This website uses daily IDs. The ban lasts until the end of the day (UTC), ${daily.endsAt}. ` +
+      'After that the same holder has a new ID and can log in again.',
+  });
+}
+
 const revocationRoutes: FastifyPluginAsync = async (fastify) => {
   
   // Middleware to check the admin API key: required, ≥ 32 bytes, constant-time compare (G-2).
@@ -38,7 +60,8 @@ const revocationRoutes: FastifyPluginAsync = async (fastify) => {
 
   /**
    * POST /admin/revoke
-   * Manually revoke a user by their pseudonym OR nullifier
+   * Manually revoke a user by their pseudonym OR nullifier. With daily IDs the ban lasts until the
+   * end of the ID's day: the session's day for a pseudonym, today for a nullifier.
    */
   fastify.post<{ Body: ManualRevokeBody }>('/admin/revoke', { preHandler: [requireAdmin] }, async (request, reply) => {
     const { nullifier, pseudonym, domain, reason } = request.body || {};
@@ -65,8 +88,7 @@ const revocationRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.status(404).send({ error: 'Pseudonym not found in active sessions. Cannot map to nullifier.' });
       }
 
-      if (!record.registryTxSuccess) return reply.status(502).send({ success: false, error: 'Registry write failed; nothing was revoked', record });
-      return reply.send({ success: true, record });
+      return answerBan(reply, record);
     } else {
        // revoke by nullifier directly
       const record = await revocationManager.revoke(
@@ -75,11 +97,10 @@ const revocationRoutes: FastifyPluginAsync = async (fastify) => {
         d.domain,
         'MANUAL_ADMIN',
         reason || 'Manual admin revocation by nullifier',
-        'admin'
+        'admin',
+        verifierIdScope() === 'daily' ? utcDay() : undefined
       );
-      // Fail closed: report success only when the registry actually holds the nullifier (G-2).
-      if (!record.registryTxSuccess) return reply.status(502).send({ success: false, error: 'Registry write failed; nothing was revoked', record });
-      return reply.send({ success: true, record });
+      return answerBan(reply, record);
     }
   });
 
@@ -89,6 +110,7 @@ const revocationRoutes: FastifyPluginAsync = async (fastify) => {
    * proof with purpose "self-revoke" under a challenge from POST /auth/challenge; it runs the same
    * verifier pipeline as a login (verifyLoginRequest: challenge consumed first, pinned issuer key,
    * own domain, Groth16, registry). Before G-2 any client could revoke any nullifier here.
+   * With daily IDs only the ID of the challenge's day is banned; the answer says when that ends.
    */
   fastify.post<{ Body: SelfRevokeBody }>('/admin/self-revoke', async (request, reply) => {
     const ip = (request.ip || request.socket?.remoteAddress || 'unknown') as string;
@@ -109,6 +131,7 @@ const revocationRoutes: FastifyPluginAsync = async (fastify) => {
       issuers, key,
       domain: verifierDomain(),
       purpose: 'self-revoke',
+      idScope: verifierIdScope(),
     });
     if (!result.ok) {
       if (result.reason === 'replay' || result.reason === 'challenge') ids.recordReplayAttempt(ip);
@@ -122,12 +145,10 @@ const revocationRoutes: FastifyPluginAsync = async (fastify) => {
       verifierDomain(),
       'SELF_REVOKE',
       'Holder proved possession and requested a self-ban (credential compromise)',
-      'self'
+      'self',
+      result.day
     );
-    if (!record.registryTxSuccess) {
-      return reply.status(502).send({ success: false, error: 'Registry write failed; nothing was revoked', record });
-    }
-    return reply.send({ success: true, record });
+    return answerBan(reply, record);
   });
 
   /**

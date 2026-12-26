@@ -1,6 +1,6 @@
 import { FastifyPluginAsync } from 'fastify';
 import ChallengeManager, { ChallengeRequest, AuthChallenge, getSharedChallengeManager } from '../services/challenge-manager';
-import { checkClientDomain, verifierDomain } from '../services/verifier-domain';
+import { checkClientDomain, verifierIdScope } from '../services/verifier-domain';
 
 function challengeError(reply: any, error: unknown) {
   console.error('[Auth] Challenge generation failed:', error);
@@ -10,6 +10,9 @@ function challengeError(reply: any, error: unknown) {
 // The shared singleton (visible across routes), fetched per request so app.ts can configure the
 // persistent stores before it is created (G-4).
 const challengeManager = { generateChallenge: (r: ChallengeRequest) => getSharedChallengeManager().generateChallenge(r) };
+
+/** Daily IDs only: tells the wallet the ID type and the day. A permanent verifier's answer is unchanged. */
+const scopeFields = (c: AuthChallenge) => (c.idScope === 'daily' ? { idScope: c.idScope, day: c.day } : {});
 
 // Request/Response schemas for validation
 interface ChallengeRequestBody {
@@ -31,6 +34,8 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
    * - Random challenge from BLS12-381 scalar field
    * - Circuit identifier
    * - Expiration time
+   * - With VERIFIER_ID_SCOPE=daily: idScope "daily" and the day (UTC). The wallet checks the day
+   *   against its own clock and pins the ID type (wallet-sdk loginTarget)
    */
   fastify.post<{ Body: ChallengeRequestBody }>('/challenge', async (request, reply) => {
     const { domain: requested, credentialType } = request.body || {};
@@ -45,7 +50,8 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const challenge = await challengeManager.generateChallenge({
         domain,
-        credentialType
+        credentialType,
+        idScope: verifierIdScope()
       });
       
       return {
@@ -55,7 +61,8 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
           challenge: challenge.challenge,
           domain: challenge.domain,
           circuitId: challenge.circuitId,
-          expiresAt: challenge.expiresAt
+          expiresAt: challenge.expiresAt,
+          ...scopeFields(challenge)
         }
       };
     } catch (error) {
@@ -80,13 +87,14 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
     const domain = d.domain;
 
     try {
-      const challenge = await challengeManager.generateChallenge({ domain });
+      const challenge = await challengeManager.generateChallenge({ domain, idScope: verifierIdScope() });
       return {
         success: true,
         challenge: challenge.challenge,
         challengeId: challenge.challengeId,
         domain: challenge.domain,
-        expiresAt: challenge.expiresAt
+        expiresAt: challenge.expiresAt,
+        ...scopeFields(challenge)
       };
     } catch (error) {
       return challengeError(reply, error);
