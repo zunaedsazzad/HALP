@@ -1,0 +1,27 @@
+[package]
+name = "zkp-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Measures zk-promises (Shih et al., USENIX Security 2025) for the comparison with HALP; see docs/zk-promises-comparison.md"
+
+[workspace]
+
+[dependencies]
+# the authors' crate, and the patched copy made by ../setup.sh
+zkp_published = { package = "zk-promise", path = "../vendor/zk-promises" }
+zkp_tuned = { package = "zk-promise", path = "../vendor/zkp_tuned" }
+ark-bls12-381 = "0.4"
+ark-ec = { version = "0.4", features = ["parallel"] }
+ark-ff = { version = "0.4", features = ["asm", "parallel"] }
+ark-groth16 = { version = "0.4", features = ["parallel"] }
+ark-relations = "0.4"
+ark-serialize = "0.4"
+ark-snark = "0.4"
+libc = "0.2"
+rand = "0.8"
+rayon = "1"
+serde_json = "1"
+
+[profile.release]
+debug = false

@@ -42,8 +42,8 @@ The 501 routes are Stage 5/6: wire `BlindIssuance` (issuer/wallet) and `AuthOrch
 ```bash
 cd wallet-sdk && npm install && npm run build      # build FIRST: services depend on file:../wallet-sdk
 npx tsc -p tsconfig.test.json && for t in _tbuild/test/*.test.js; do node $t; done; rm -rf _tbuild
-node e2e-halp.mjs                                  # full Legs A+B+C + mix-and-match rejections
-node bench-emit-csv.mjs && node gen-paper-tables.mjs   # paper data (eval_figures/, paper/)
+node e2e-halp.mjs                                  # full login (Leg A, D-link, Groth16) + mix-and-match rejections
+../evaluation/run-all.sh                           # whole evaluation → evaluation/results/ (tables, figures)
 cd ../registry-service && npm run dev              # likewise for each service
 ```
 

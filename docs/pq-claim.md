@@ -105,18 +105,19 @@ recognise a banned person tomorrow also links that person's days.
 The paper must report both notions side by side. Neither scheme dominates the other: CFRG is stronger in kind
 for few contexts, and HALP covers unlimited contexts at constant cost.
 
-**With an ID per site and day** (§1.1), CFRG's N counts sites × days. Measured on one core on 2026-12-26, CFRG with MSM
-([daily-ids.md](daily-ids.md) §7.2):
+**With an ID per site and day** (§1.1), CFRG's N counts sites × days. Measured on one core on 2026-12-28, CFRG with MSM
+(`evaluation/results/`, `cfrg-daily/` and `bench-nym/halp-one-core/`; the run of 2026-12-26 in [daily-ids.md](daily-ids.md)
+§7.2 gave the same picture):
 
 | | N | Prove | Verify | Login | Issuances a year |
 |---|---|---|---|---|---|
-| HALP, any number of sites and days | — | 556 ms | 84 ms | 1,136 B (JSON 2,653 B) | 1 |
-| CFRG, one credential a year, 3 / 10 / 12 sites | 1,095 / 3,650 / 4,380 | 659 / 1,654 / 1,899 ms | 352 / 843 / 963 ms | 36 / 117 / 141 KB | 1 |
-| CFRG, a new credential every month, 3 / 10 / 12 sites | 93 / 310 / 372 | 120 / 252 / 279 ms | 83 / 148 / 162 ms | 3.6 / 10.5 / 12.5 KB | 12 |
+| HALP, any number of sites and days | — | 550 ms | 81 ms | 1,136 B (JSON 2,653 B) | 1 |
+| CFRG, one credential a year, 3 / 10 / 12 sites | 1,095 / 3,650 / 4,380 | 647 / 1,601 / 1,840 ms | 345 / 821 / 940 ms | 36 / 117 / 141 KB | 1 |
+| CFRG, a new credential every month, 3 / 10 / 12 sites | 93 / 310 / 372 | 118 / 245 / 272 ms | 81 / 144 / 158 ms | 3.6 / 10.5 / 12.5 KB | 12 |
 
 Sentence the paper may use:
 
-> With one credential for a year of daily IDs at 10 sites, HALP proves 3.0 times faster than CFRG per-verifier
+> With one credential for a year of daily IDs at 10 sites, HALP proves 2.9 times faster than CFRG per-verifier
 > pseudonyms and its login is about 100 times smaller. If the CFRG credential is re-issued every month, CFRG proves
 > faster than HALP (2.2 times at 10 sites); it then needs 11 more issuer round trips a year, an issuer that is online
 > every month, and a guess of the number of sites at each issuance, and its login is still 9 times larger.
@@ -124,7 +125,7 @@ Sentence the paper may use:
 Do not leave out the second half. Two more points belong next to it: a new budget of N needs new nym secrets, so permanent
 pseudonyms at websites with accounts change at every re-issue unless they use a separate credential; and N has to cover
 sites × days only for unlinkability against a **later quantum computer** (or unlimited computing power). Against today's
-adversaries N = 1 is believed to be enough, and that login is cheaper than HALP's (53 ms, 648 B).
+adversaries N = 1 is believed to be enough, and that login is cheaper than HALP's (54 ms, 648 B).
 
 ## 4. "Standard BBS credentials" — what may be said
 

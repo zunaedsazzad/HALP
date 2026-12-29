@@ -1,0 +1,16 @@
+kernel 7.0.0-44-generic
+node v22.22.1
+model name	: 12th Gen Intel(R) Core(TM) i5-1235U
+logical CPUs 12
+governor cpu2 powersave
+git a3ac1bb (working tree 15 changed files)
+suite start 2026-12-27T03:48:29+06:00 load 1.87 2.50 1.65
+suite exit 0 2026-12-27T03:51:23+06:00 load 3.55 3.22 2.09
+bench-nym exit 0 2026-12-27T03:59:49+06:00 load 1.58 1.80 1.81
+verifier-1core exit 0 2026-12-27T03:59:55+06:00 load 1.61 1.81 1.81
+scale-1core exit 0 2026-12-27T04:03:04+06:00 load 1.68 1.76 1.80
+cfrg-large exit 0 2026-12-27T04:06:01+06:00 load 1.23 1.54 1.71
+cfrg-daily exit 0 2026-12-27T04:09:07+06:00 load 1.23 1.41 1.62
+tables exit 0 2026-12-27T04:09:07+06:00 load 1.23 1.41 1.62
+figures exit 0 2026-12-27T04:09:09+06:00 load 1.23 1.41 1.62
+end 2026-12-27T04:09:09+06:00 load 1.23 1.41 1.62

@@ -1,0 +1,21 @@
+[package]
+name = "zkp-archive"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The archived version of zk-promises: sizes, checks, times; see docs/zk-promises-comparison.md"
+
+[workspace]
+
+[dependencies]
+zkp_published = { package = "zk-promise", path = "../vendor/zenodo" }
+ark-bls12-381 = "0.4"
+ark-ff = { version = "0.4", features = ["asm", "parallel"] }
+ark-groth16 = { version = "0.4", features = ["parallel"] }
+ark-relations = "0.4"
+ark-snark = "0.4"
+rand = "0.8"
+rayon = "1"
+
+[profile.release]
+debug = false

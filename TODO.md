@@ -49,7 +49,7 @@ and what to leave until after.
   OPRF). Option 1 (one live credential per identity) is what runs today.
 - [ ] **Ceremony (plan Phase 9):** pick at least 3 contributors (one from outside the project) and the beacon
   source. Then decide whether the new key replaces the dev key.
-- [ ] **Paper tables:** OK to regenerate `paper/halp-eval-tables.tex` and `eval_figures/` from new numbers.
+- [x] **Paper tables:** regenerated 2026-12-28 from a full rerun (`evaluation/results/tables/`); old results removed (git `a3ac1bb`).
 - [ ] **Plan Phase 8:** before BBS+ is deleted, whether to tag its last state.
 - [ ] **Old BN254 files still tracked:** delete `circuits/build/halp-auth_1.zkey` (5.9 MB) and the
   `powersOfTau28_hez_final_16.ptau` LFS pointer?
@@ -64,8 +64,13 @@ and what to leave until after.
   cost (but see the benchmark below: this alone is weak). CFRG BBS per-verifier pseudonyms (draft -05) give this only for N sites, with N fixed at issuance
   ([docs/pq-claim.md](docs/pq-claim.md) §3). Say "standard BBS credentials" only after plan Phases 5–6; until
   then the code uses a HALP-specific BBS+ (pq-claim §4).
-- [ ] **Never write "first" or "only".** Cite Mayrhofer–Lehmann–shelat (arXiv 2510.05419), which already
-  proposes PRF pseudonyms per scope and says DL pseudonyms are quantum-linkable.
+- [ ] **Never write "first" or "only".** PRF pseudonyms from a credential seed are old: cite "How to Win the Clone
+  Wars" (CCS 2006), Baum et al., Cryptographers' Feedback on the EUDI ARF (June 2024, §3.3), and
+  Mayrhofer–Lehmann–shelat (arXiv 2510.05419: HMAC sketch, and DL pseudonyms are quantum-linkable). See
+  `docs/related-work-study.md` §10.5.
+- [ ] **Read before citing:** "How to Win the Clone Wars" (ePrint 2006/454) and compact e-cash (Eurocrypt 2005) for
+  the PRF-seed credit; check whether the HMAC pseudonym has been implemented over ECDSA credentials (Frigo–shelat,
+  ePrint 2024/2010).
 - [x] **Plan Phase 4: crossover benchmark** — done 2026-12-23 (`scratch/bench-nym-2026-12-23/RESULTS.md`,
   record §15). **Result changes the pitch:** an MSM-based CFRG proves faster than HALP at every N up to 1000
   (556 ms vs 4.7 s on one core, 1.08 s on 12 threads). HALP wins only on login size (N ≳ 103) and verify time
@@ -73,10 +78,11 @@ and what to leave until after.
   With ban model A (record §17): 1.81 s on one core, 535 ms on 12 threads. MSM CFRG (552 ms at N = 1000, one
   core) is still faster; HALP wins on size (N ≳ 63 in binary) and verify time (N ≳ 208).
 - [ ] **Answer "why not CFRG with N = 1000?"** (0.55 s prove, 33 KB). The answer: N counts IDs, not websites, and
-  daily IDs (next item) use up N fast. 12 sites × 365 days is about 4,400 IDs a year. Do not present HALP as
-  faster below N ≈ 4,300.
-- [x] **Build daily IDs and measure them** (added 2026-12-23; **built 2026-12-26** on branch `daily-ids`, not
-  committed: [docs/daily-ids.md](docs/daily-ids.md), record §19). A site that only needs a limit (one vote, five free
+  daily IDs (next item) use up N fast. 12 sites × 365 days is about 4,400 IDs a year. *Updated 2026-12-26:* since A1 the
+  proving times are equal at N ≈ 900–1,000 (before: 4,300), but a CFRG credential re-issued every month stays below that
+  up to about 30 sites used daily, so always give both cases.
+- [x] **Build daily IDs and measure them** (added 2026-12-23; **built 2026-12-26** on branch `daily-ids`,
+  commit `a3ac1bb`: [docs/daily-ids.md](docs/daily-ids.md), record §19). A site that only needs a limit (one vote, five free
   articles a day) gets a new ID per time period, so its own visits cannot be linked across days. Sites with
   accounts keep the permanent `Nf`.
   - Idea: `Nf_day = Poseidon(ms, contextHash)`, where `contextHash` covers the domain **and** the period.
@@ -100,7 +106,7 @@ and what to leave until after.
     The N = 3000 and 5000 runs used a temporary copy of the code and are not saved in the repo. Rerun them for the
     paper: `bench-nym.mjs` stops at N = 1024 because of our own cap (`MAX_MESSAGES` in `bbs-cfrg.ts`).
   - Say in the paper: a ban on a daily ID lasts one day; CFRG users could renew the credential every month
-    instead; IDs per scope are already proposed in arXiv 2510.05419.
+    instead; IDs per scope are already proposed (Baum et al. 2024, §3.3; arXiv 2510.05419).
   - **Built:** `VERIFIER_ID_SCOPE=daily`; the four safety rules are tested with positive controls; a login open at
     midnight uses the day of its challenge. Bans on daily IDs live at the verifier, not in the registry. No new circuit
     or key.
@@ -113,6 +119,13 @@ and what to leave until after.
   record §18). Leg C is removed, `ms` is uniform mod q (Grover about 2^127 per holder for new secrets). No Rust
   prover was needed (snarkjs). Measured numbers: `docs/a1-migration.md` §4. Still not faster than CFRG at small N.
 - [ ] **Plan Phase 7: hiding proof and simulator test** (1–2 weeks). See §3.
+- [x] **FAB measured** (2026-12-28, [docs/fab-comparison.md](docs/fab-comparison.md)): same job and stack, HALP proves 1.9×
+  faster, FAB verifies 6.8× faster and sends 5× less.
+- [x] **zk-promises measured** (2026-12-29, [docs/zk-promises-comparison.md](docs/zk-promises-comparison.md)): a different job;
+  with the same prover HALP's SNARK is 12–21× faster, zk-promises verifies faster and sends less.
+- [ ] **Tell the zk-promises authors** what their code does not enforce, on GitHub and in the
+  Zenodo archive (same document, §5) before the paper mentions it.
+- [ ] **Tell the FAB authors** about the two errors in their code (same document, §4) before the paper mentions them.
 - [ ] **Comparison table** (Table I): EL PASSO (a reviewer asked for it), FAB, ShadowPath, NACRE, zk-promises,
   SNARKBlock, BLAC, CFRG pseudonyms, Crescent, Longfellow, zkLogin, World ID, Self, Privado ID.
 - [ ] **Related-work study:** verify the cells marked [check] (study §12.3) against the papers.
@@ -215,8 +228,7 @@ From the port ([docs/implementation-record.md](docs/implementation-record.md) §
 - [ ] **Keep `circuits/build/pot_bls12381_dev-only.ptau`** (56 MB, not in git). `export-keys` needs it to verify
   the committed dev key, and regenerating it would not match. Decide: Git LFS, or keep it as a local file
   until the ceremony replaces the key.
-- [ ] `paper/halp-eval-tables.tex` says "single-threaded JavaScript"; Leg B uses 12 threads. Fix when the
-  tables are regenerated.
+- [x] Old `paper/halp-eval-tables.tex` (wrong "single-threaded" label) replaced 2026-12-27 by `evaluation/results/tables/halp-eval-tables.tex`, which states the thread count per column.
 
 - [ ] `registry-service/package.json` still lists circomlibjs and ffjavascript; nothing imports them.
 - [ ] `circuits/scripts/trusted-setup.js` deletes the tracked empty `circuits/build/pot_0.ptau` at the end of a
@@ -225,15 +237,13 @@ From the port ([docs/implementation-record.md](docs/implementation-record.md) §
   digits; BLS12-381 needs 96. Nothing uses it today.
 - [ ] `wallet-sdk/test/investigation/phase1-defects.mjs` loads the deleted `dist/babyjub-noble.js` and Leg C
   modules (historical script; delete or mark it).
-- [ ] `bench-pic.js`, `bench-emit-csv.mjs` and `gen-paper-tables.mjs` still load the removed Leg C modules (A1,
-  2026-12-26). Rebuild them with the paper tables (plan step 10 of `docs/leg-c-decision.md` §7).
+- [x] Paper pipeline rebuilt for A1 (2026-12-27): `bench-pic.js` and `bench-emit-csv.mjs` removed, `gen-paper-tables.mjs` rewritten, `bench-scale.mjs` and `evaluation/{run-all.sh,plot_figures.py}` added.
 - [ ] CFRG modules: SHA-256 suite only, not exported from `index.ts`, not benchmarked. Only the Blind BBS
   SHA-256 fixtures were fetched (not the -15 or per-verifier ones). The CFRG pseudonym draft is now -07; the
   baseline implements -05.
 - [ ] A registry audit log written by the tree design is refused at start (its nullifiers no longer match). Move
   any old log aside and ban again.
-- [ ] The benchmark script `bench-emit-csv.mjs` calls `groth16.prove` directly (since A1, `bench-verifier.mjs` proves through `openCommittedProver`). That is
-  fine for measuring, but nothing that sends a proof may do it.
+- [x] `bench-emit-csv.mjs` (which called `groth16.prove` directly) is removed; every benchmark now proves through `openCommittedProver`.
 
 ---
 

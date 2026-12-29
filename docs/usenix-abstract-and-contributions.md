@@ -1,15 +1,17 @@
 # HALP for USENIX: new abstract and contribution list (draft)
 
-Written 2026-12-26. Untracked, not committed. It describes the **target system**:
+Written 2026-12-26; daily IDs added the same day. It describes the **target system**:
 
 - A1: `ms` as a committed Groth16 input, replacing Leg C;
 - ban model A;
 - a 255-bit `ms`;
+- daily IDs as an option per website;
 - Leg A on CFRG Blind BBS.
 
 Several parts are not built yet. §4 lists what each claim rests on today and what must be done before it may stay
 in the paper. *Update 2026-12-26 (evening):* A1, ban model A and the full-size `ms` are now built on branch
-`a1-migration` (not committed; `docs/a1-migration.md`); the † numbers below are replaced by measurements of that
+`a1-migration` (committed as `bb3063f`; `docs/a1-migration.md`), and daily IDs on branch `daily-ids` (`a3ac1bb`;
+`docs/daily-ids.md`); the † numbers below are replaced by measurements of that
 code. Leg A on CFRG Blind BBS is still not built.
 
 Marks, as in the other docs: **[M]** measured, **[R]** read in the code or a document, **[A]** argued,
@@ -18,7 +20,7 @@ number in §1 is measured on the repository code [M]. Rerun once more if the cod
 
 ---
 
-## 1. Abstract (272 words)
+## 1. Abstract (325 words)
 
 > Anonymous credentials based on BBS signatures are being standardized for digital identity wallets, together
 > with per-verifier pseudonyms: a site recognizes a returning user, but two sites cannot tell that they serve the
@@ -33,34 +35,42 @@ number in §1 is measured on the repository code [M]. Rerun once more if the cod
 > proofs are linked through a committed input of the Groth16 proof. Everything the user sends hides the secret
 > perfectly or statistically, except the pseudonyms themselves.
 >
-> Sites can ban a pseudonym, and each login is bound to the site's origin and fresh challenge. We also show that
-> the wallet must check its own proofs: pinning the verification key alone lets whoever supplies the proving key
-> tag every login.
+> Sites can ban a pseudonym, and each login is bound to the site's origin and fresh challenge. A site can
+> instead ask for a pseudonym that changes every day and does not link visits across days; a ban then lasts one
+> day. We also show that the wallet must check its own proofs: pinning the verification key alone lets whoever
+> supplies the proving key tag every login.
 >
-> Our prototype proves a login in 0.54 s on one laptop core. It verifies in 81 ms and sends 1.1 KB.
+> Our prototype proves a login in 0.55 s on one laptop core. It verifies in 86 ms and sends 1.1 KB.
 > Against an implementation of the CFRG draft configured for 1,000 sites, HALP proves about as fast, verifies
-> about 3.6× faster and sends about 29× less data. Its cost does not depend on the number of sites.
+> about 3.4× faster and sends about 29× less data. Its cost does not depend on the number of sites or days. For
+> daily pseudonyms at ten sites, HALP proves 2.9× faster than the draft with a yearly credential, but 2.2×
+> slower than the draft with a monthly one.
 
 ### Where each number comes from
 
-| Number | Source | Note |
-|---|---|---|
-All from one `bench-nym.mjs` run on 2026-12-26, one core, medians of 15 after one warm-up
-(`scratch/a1-migration/after/bench/bench-nym/`; `docs/a1-migration.md` §4) [M].
+All from one run of the whole evaluation on 2026-12-28 (`evaluation/run-all.sh` → `evaluation/results/`, tables in
+`evaluation/results/tables/RESULTS.md`), one core, medians of 15 after one warm-up [M]. The earlier runs of 2026-12-26
+were removed; they are in git at `a3ac1bb`.
 
 | Number | Source | Note |
 |---|---|---|
 | 1,125 constraints | `circuits/build/halp-auth.r1cs`, checked by `test/circuit-bounds.test.mjs` [M] | Repo flags (`--O1`). 504 with `--O2` in the prototype; R1CS check of `--O2` not done [N] |
-| 0.54 s prove | 544 ms [525–595] (fastest–slowest of 15), one core [M] | 215 ms with 12 snarkjs threads [M]. The prototype gave 540 ms |
-| 81 ms verify | 80.6 ms [78.2–104.5], one core, parsing excluded [M] | 92.6 ms with parsing [M] |
+| 0.55 s prove | 546 ms [529–564] (p05–p95 of 15), one core [M] | 216 ms with 12 snarkjs threads [M] |
+| 86 ms verify | 85.8 ms [78.6–93.2], one core, parsing excluded [M] | 10.6 ms more to parse. The website's checks alone, 50 times: 77.6 ms [76.2–83.5] (`verifier-1core/`) [M] |
 | 1.1 KB | 1,136 B binary, 2,653 B as request JSON [M] | Compare binary with binary |
-| CFRG at N = 1,000 | 548 ms prove, 294 ms verify, 32,616 B, same run [M] | Pippenger MSM copy, variable time (it flatters CFRG) |
-| "about as fast" | 544 against 548 ms; HALP proves faster from N ≈ 991 [M] | At N = 3,000 / 5,000 CFRG proves in 1.39 / 2.08 s (scratch copy with the message cap raised) [M] |
-| 3.6×, 29× | 294 / 80.6 = 3.65 and 32,616 / 1,136 = 28.7 [M] | Verify crossover N ≈ 90, size crossover N ≈ 14 (binary) [M] |
+| CFRG at N = 1,000 | 545 ms prove, 295 ms verify, 32,616 B, same run [M] | Pippenger MSM copy, variable time (it flatters CFRG) |
+| "about as fast" | 546 against 545 ms; HALP proves faster from N ≈ 1,003 [M] | At N = 3,000 / 5,000 CFRG proves in 1.39 / 2.03 s (`cfrg-large/`, our message cap lifted in a temporary copy) [M] |
+| 3.4×, 29× | 295 / 85.8 = 3.44 and 32,616 / 1,136 = 28.7 [M] | Verify crossover N ≈ 107, size crossover N ≈ 14 (binary) [M] |
+| 2.9× (one-year credential, 10 sites) | CFRG at N = 10 × 365 = 3,650: 1,601 ms; HALP daily login: 550 ms [M] | 1.2× at 3 sites, 3.3× at 12. HALP's permanent login in the same runs: 546 ms |
+| 2.2× the other way (monthly credential, 10 sites) | CFRG at N = 10 × 31 = 310: 245 ms; HALP 550 ms [M] | 4.7× at 3 sites, 2.0× at 12. CFRG stays faster up to about 32 sites used every day (1,003 / 31) [A]. HALP's login is still 9× smaller at 10 sites (10,536 / 1,136) [M] |
 
 **Fair-comparison sentence the paper also needs** (from `docs/pq-claim.md` §3) [R]: the CFRG draft's protection
 against a quantum adversary is information-theoretic, but only for N sites. HALP's is computational and covers any
-number of sites. Neither dominates the other.
+number of sites. Neither dominates the other. N matters only against that later quantum adversary: against today's, N = 1 is
+believed to be enough (DDH) [A], and that login is cheaper than HALP's (54 ms, 648 B) [M].
+
+**Do not drop the monthly re-issue sentence.** Without it the daily-pseudonym comparison is misleading, and a reviewer will
+ask for it.
 
 ---
 
@@ -77,8 +87,10 @@ number of sites. Neither dominates the other.
      - one blind generator too many in §7.1.2;
      - wrong Blind -05 proof vectors upstream (`docs/pq-claim.md` §5).
    - We state the requirements a fix must meet: no site limit, constant cost, bans, and binding to the site's
-     origin. PRF-based pseudonyms per scope were proposed by Mayrhofer–Lehmann–shelat (arXiv 2510.05419); we
-     cite them for the idea.
+     origin. PRF pseudonyms from a seed in the credential are not ours: PRF tags from a credential seed appear in
+     "How to Win the Clone Wars" (CCS 2006, a DL-based PRF); Baum et al. (Cryptographers' Feedback on the EUDI ARF,
+     June 2024, §3.3) propose `P = F(s, R)` with a hidden PRF seed; Mayrhofer–Lehmann–shelat (arXiv 2510.05419)
+     sketch it with HMAC and warn that DL pseudonyms are quantum-linkable. We cite all three.
 
 2. **HALP's design.**
    - A blind-issued BBS credential carries a secret `ms` that the issuer never sees.
@@ -86,6 +98,10 @@ number of sites. Neither dominates the other.
      - a BBS proof (selective disclosure, `ms` hidden);
      - a 1,125-constraint Groth16 proof that `Nf = Poseidon(ms, domainHash)`, with `ms` a committed public input;
      - one Schnorr equation that reuses the BBS proof's response for `ms`.
+   - A site chooses permanent pseudonyms (accounts, lasting bans) or daily ones:
+     `Nf_day = Poseidon(ms, Poseidon(TAG, domainHash, day))`. Circuit, keys and login size are the same. The wallet takes the
+     day from its own clock and gives one site only one kind, so a site cannot ask for another day's or the permanent
+     pseudonym. Pseudonyms per scope are not our idea (Baum et al. 2024, §3.3; arXiv 2510.05419).
    - One Fiat–Shamir transcript binds the site's challenge, the site's origin and the session nonce.
    - The link is the committed-input technique of zk-creds and Crescent, applied to a BBS hidden message. We do
      not claim it.
@@ -97,7 +113,11 @@ number of sites. Neither dominates the other.
      `ms` perfectly or statistically against an unbounded adversary. Only Poseidon outputs depend on `ms`. With a
      255-bit `ms`, a quantum search costs about 2^127 Poseidon evaluations per targeted holder, or about 2^112
      for one of 2^30 holders.
-   - **Soundness and ban evasion (classical, at login time).** One credential gives one pseudonym per site, and
+   - **Unlinkability across days at one site, with daily pseudonyms.** The same argument, with the day in the hash
+     input. It covers the login data only, not IP address, cookies, timing or shown attributes, and not two neighbouring
+     days within five minutes of midnight (`docs/pq-claim.md` §1.1).
+   - **Soundness and ban evasion (classical, at login time).** One credential gives one pseudonym per site (per site and
+     day with daily pseudonyms), and
      proofs cannot be mixed and matched across logins.
    - **Privacy against a malicious proving key.**
      - Pinning the verification key and checking δ do not stop a proving key that tags every proof (tested on
@@ -107,15 +127,25 @@ number of sites. Neither dominates the other.
        ban (tested).
      - We relate this to subversion-resistant SNARKs (Abdolmaleki et al. 2017; Fuchsbauer 2018).
    - **What we do not claim** (`docs/pq-claim.md` §2): everlasting unlinkability, post-quantum soundness,
-     post-quantum bans, network-level unlinkability, and unlinkability at the same site.
+     post-quantum bans, network-level unlinkability, and unlinkability
+     at the same site with permanent pseudonyms, or within one day with daily ones.
 
 4. **Implementation and evaluation.**
    - An open-source prototype: a TypeScript wallet SDK, the circuit, and the issuer and verifier services.
    - A head-to-head comparison with the CFRG draft from N = 1 to 5,000 sites, run in one harness: proving,
-     verifying, login size and issuance. It includes per-day pseudonyms, which use up N quickly
-     (12 sites × 365 days ≈ 4,400).
+     verifying, login size and issuance.
+   - Daily pseudonyms, where N counts sites × days, against both ways to run the draft (one core, prove time):
+
+     | | 3 sites | 10 sites | 12 sites | Issuances a year |
+     |---|---|---|---|---|
+     | HALP | 550 ms | 550 ms | 550 ms | 1 |
+     | CFRG, one credential a year | 647 ms | 1,601 ms | 1,840 ms | 1 |
+     | CFRG, new credential every month | 118 ms | 245 ms | 272 ms | 12 |
+
+     So HALP's advantage is constant cost, small logins, and no monthly issuer contact, not always faster proving.
    - A design-space study of three ways to link the BBS proof to the SNARK, on the same machine, one core
-     (`docs/leg-c-decision.md` §3):
+     (`docs/leg-c-decision.md` §3; measured 2026-12-26, raw files removed 2026-12-27 and kept in git at `a3ac1bb`; Leg C
+     cannot be rerun because its code is gone):
 
      | Link | Wallet | Website | Login | Circuit | Largest `ms` |
      |---|---|---|---|---|---|
@@ -144,7 +174,7 @@ The old draft is `~/Downloads/HALP_SP (2).pdf` (2026-11-20), the version S&P rej
 |---|---|---|
 | Main claim | Cross-domain unlinkability with bans; the cross-group link "makes the protocol practical" | Unlinkability across any number of sites against a quantum adversary, for standard BBS credentials |
 | Curves | BBS+ on BLS12-381, Groth16 on BN254 | Both on BLS12-381 |
-| Cost in the abstract | 763 ms prove, 117 ms verify, 3.5 KiB | 0.54 s, 81 ms, 1.1 KB (one core, measured 2026-12-26) |
+| Cost in the abstract | 763 ms prove, 117 ms verify, 3.5 KiB | 0.55 s, 86 ms, 1.1 KB (one core, measured 2026-12-28) |
 | Baseline | Table I of systems | The CFRG draft measured head-to-head, plus the design-space table |
 | Not mentioned | Quantum adversaries | Covered, with what is not claimed |
 
@@ -154,17 +184,19 @@ The old draft is `~/Downloads/HALP_SP (2).pdf` (2026-11-20), the version S&P rej
 
 | Claim in §1–2 | Today | Needed before submission |
 |---|---|---|
-| Committed-input link, 1,125 constraints | **Built 2026-12-26** on branch `a1-migration`, not committed: δ1 in the key pin (`VK_SHA256_D1`), no `publicSignals` from the client; full suite and `e2e-halp.mjs` pass (`docs/a1-migration.md`) [M] | Commit and merge |
+| Committed-input link, 1,125 constraints | **Built 2026-12-26** on branch `a1-migration`, committed as `bb3063f`: δ1 in the key pin (`VK_SHA256_D1`), no `publicSignals` from the client; full suite and `e2e-halp.mjs` pass (`docs/a1-migration.md`) [M] | Merge to `main` |
 | 255-bit `ms` | **Built 2026-12-26:** new secrets uniform mod q; secrets stored under the 128-bit rule still log in [M] | Secrets minted under the 128-bit rule keep about 2^64 per holder until re-issued; say so in the paper. No re-issuance flow yet |
 | "Standard BBS proof" | Leg A is still HALP's own BBS+ (`bbs-noble`) [R] | Plan Phases 5–6, or drop "standard" and say "BBS+" |
-| Numbers in §1 | **Rerun 2026-12-26** with A1 in one harness, one core and 12 threads [M]. N = 3,000 and 5,000 again only in a scratch copy with `MAX_MESSAGES` raised (the repo keeps 1,024) [M] | Rerun if the code changes; decide whether to lift the repo cap so the paper's N > 1,024 numbers come from the repo |
+| Numbers in §1 | **Rerun 2026-12-28** (with FAB, `docs/fab-comparison.md`): the whole evaluation in one run (`evaluation/run-all.sh`), after the full test suite passed [M]. N above 1,024 with `CFRG_MAX_MESSAGES=8192` in a temporary copy (the repo keeps 1,024) [M] | Rerun if the code changes; decide whether to lift the repo cap so the paper's N > 1,024 numbers come from the repo |
+| Daily pseudonyms | **Built 2026-12-26** on branch `daily-ids` (`a3ac1bb`): SDK, `e2e-halp.mjs`, verifier; each safety rule tested with a positive control (`docs/daily-ids.md`) [M] | Merge to `main`. Login over HTTP: see below |
+| Unlinkability across days | Argued (`docs/pq-claim.md` §1.1) [A] | Cover it in the hiding proof (plan Phase 7) |
 | Unlinkability proof | Argued (`docs/pq-claim.md` §1; the Leg C term is removed there) [A] | Write the hiding proof (plan Phase 7) |
 | Soundness of the link | Argued (`docs/leg-c-checks.md` §5) [A] | A written proof, e.g. in the algebraic group model; check the γ = 1 references [N] |
 | Malicious proving key | G-15 tested on the A1 key in the repo: `test/zkey-query-tamper.test.mjs` shifts the L entry of an internal wire that depends on `ms` alone; the tampered keys pass the `VK_SHA256_D1` pin; without the self-check one holder gets the same tag at two domains, and the self-check of `openPinnedProver` (which `openCommittedProver` uses) refuses to return a proof [M] | Check whether the self-check idea is already known [N] |
 | Bans | Built (ban model A) [M]. Classical only. A new credential gives new pseudonyms, limited by issuance policy (R-2 not built) [R] | State both limits in the paper |
 | Login over HTTP | Not built: `/proof/verify/hybrid` and `/authenticate` return 501 (Stage 6) [R] | Build Stage 6, or say "SDK-level prototype" |
 | Setup | Development key only [R] | Run the multi-party ceremony (plan Phase 9), or say "development key" |
-| Related work | zk-creds, Crescent, U2SSO, FAB, EL PASSO, ShadowPath read [R] | Read NACRE in full [N]. Add EL PASSO to Table I (S&P reviewer A) |
+| Related work | zk-creds, Crescent, U2SSO, FAB, EL PASSO, ShadowPath, zk-promises read [R]; FAB and zk-promises measured (`docs/fab-comparison.md`, `docs/zk-promises-comparison.md`) [M]. Privacy against a later quantum computer does not set HALP apart from zk-promises [A] | Read NACRE in full [N]. Add EL PASSO to Table I (S&P reviewer A) |
 | W3C VC Data Model v2.0 (old abstract) | Not checked [N] | Check before keeping it |
 
 **Open design point.** The per-session pseudonym `P` adds nothing, because `Nf` already links logins at one site

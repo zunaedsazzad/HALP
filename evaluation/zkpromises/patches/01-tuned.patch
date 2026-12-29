@@ -1,0 +1,40 @@
+diff -ru a/src/circuits.rs b/src/circuits.rs
+--- a/src/circuits.rs	2026-12-29 01:57:39.498528199 +0600
++++ b/src/circuits.rs	2026-12-29 01:57:39.520440332 +0600
+@@ -1518,7 +1518,7 @@
+ /// Proves that the new record is the result of attempting to sweep the earliest-expiring token in
+ /// the given user record.
+ #[derive(Clone)]
+-pub struct NSweepCircuit {
++pub struct NSweepCircuit<const SWEEP_N: usize> {
+     // Private inputs
+     /// The record being modified
+     pub old_record: UserRecord,
+@@ -1557,7 +1557,7 @@
+     pub new_cred: Credential,
+ }
+ 
+-impl ConstraintSynthesizer<F> for NSweepCircuit {
++impl<const SWEEP_N: usize> ConstraintSynthesizer<F> for NSweepCircuit<SWEEP_N> {
+     fn generate_constraints(self, cs: ConstraintSystemRef<F>) -> Result<(), SynthesisError> {
+         // Witness & input yada yada
+         //
+diff -ru a/src/tree_util.rs b/src/tree_util.rs
+--- a/src/tree_util.rs	2026-12-29 01:57:39.498784128 +0600
++++ b/src/tree_util.rs	2026-12-29 01:57:39.519859957 +0600
+@@ -93,6 +93,15 @@
+ // and
+ //     https://github.com/arkworks-rs/crypto-primitives/blob/54b3ac24b8943fbd984863558c749997e96ff399/src/sponge/test.rs
+ pub(crate) fn gen_poseidon_params(rate: usize, optimized_for_weights: bool) -> PoseidonConfig<F> {
++    // Every hash in this crate uses (2, false). The published code derives these constants again for every hash.
++    static PARAMS: std::sync::OnceLock<PoseidonConfig<F>> = std::sync::OnceLock::new();
++    if rate == 2 && !optimized_for_weights {
++        return PARAMS.get_or_init(|| derive_poseidon_params(2, false)).clone();
++    }
++    derive_poseidon_params(rate, optimized_for_weights)
++}
++
++fn derive_poseidon_params(rate: usize, optimized_for_weights: bool) -> PoseidonConfig<F> {
+     let params_set = if !optimized_for_weights {
+         [
+             PoseidonDefaultConfigEntry::new(2, 17, 8, 31, 0),

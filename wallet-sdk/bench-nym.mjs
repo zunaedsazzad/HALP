@@ -20,8 +20,10 @@
  *
  * Run:  npm run build && node bench-nym.mjs
  *       NS=1,10,100 REPS=5 node bench-nym.mjs          # quick look
- *       BENCH_OUT_DIR=<dir> node bench-nym.mjs         # default: ../scratch/bench-nym
- * Plot: python3 plot-nym.py <dir>
+ *       BENCH_OUT_DIR=<dir> node bench-nym.mjs         # default: ../evaluation/results/bench-nym
+ *       BENCH_NYM_WORKER=cfrg VARIANTS=msm CFRG_MAX_MESSAGES=8192 NS=3000,5000 BENCH_OUT_DIR=<dir> \
+ *         taskset -c 2 node bench-nym.mjs                # CFRG only, large N (writes <dir>/cfrg.json)
+ * Plot: python3 ../evaluation/plot_figures.py <results dir> (reads bench-nym/bench-nym.json and the other runs)
  * Rebuild RESULTS.md from a finished run: node bench-nym.mjs --report <dir>
  */
 import { createRequire } from 'module';
@@ -45,7 +47,7 @@ let NS_ = NS; // the N of the results being reported
 const REPS = Number(process.env.REPS ?? 15);              // timed logins per N (and HALP runs)
 const ISSUE_REPS = Number(process.env.ISSUE_REPS ?? 5);   // timed issuances per N (one-time cost)
 const CORE = process.env.CORE ?? '0';                     // logical CPU for the one-core runs
-const OUT = resolve(process.env.BENCH_OUT_DIR ?? join(HERE, '../scratch/bench-nym'));
+const OUT = resolve(process.env.BENCH_OUT_DIR ?? join(HERE, '../evaluation/results/bench-nym'));
 
 const utf8 = (s) => new TextEncoder().encode(s);
 const hex = (b) => Buffer.from(b).toString('hex');
@@ -74,7 +76,13 @@ function makeMsmCopy() {
   for (const f of readdirSync(DIST)) if (f.endsWith('.js')) copyFileSync(join(DIST, f), join(dir, f));
   symlinkSync(join(HERE, 'node_modules'), join(dir, 'node_modules'));
   const target = join(dir, 'bbs-cfrg.js');
-  const src = readFileSync(target, 'utf8');
+  let src = readFileSync(target, 'utf8');
+  // CFRG_MAX_MESSAGES=<n> lifts our library's own message cap (1024, not the draft's) in this copy only, for N > 1023.
+  if (process.env.CFRG_MAX_MESSAGES) {
+    if (!src.includes('exports.MAX_MESSAGES = 1024;')) throw new Error('dist/bbs-cfrg.js: MAX_MESSAGES not found');
+    src = src.replace('exports.MAX_MESSAGES = 1024;', `exports.MAX_MESSAGES = ${Number(process.env.CFRG_MAX_MESSAGES)};`);
+    writeFileSync(target, src);
+  }
   for (const fn of ['msmSecret', 'msmPublic']) {
     if (!src.includes(`function ${fn}(`)) throw new Error(`dist/bbs-cfrg.js has no function ${fn}`);
   }
@@ -158,7 +166,9 @@ function cfrgWorker() {
     console.log('  msm variant matches the repo code byte for byte (N = 10, 200)');
 
     const out = {};
-    for (const [name, mod] of [['msm', msm], ['repo', repo]]) {
+    // VARIANTS=msm skips the slow repo variant (needed for N above the repo cap). Default: both.
+    const variants = (process.env.VARIANTS ?? 'msm,repo').split(',');
+    for (const [name, mod] of [['msm', msm], ['repo', repo]].filter(([n]) => variants.includes(n))) {
       out[name] = {};
       const s = scenario(mod, key);
       for (const N of NS) {

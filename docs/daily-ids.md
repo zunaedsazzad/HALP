@@ -1,6 +1,6 @@
 # Daily IDs (one ID per website per day)
 
-2026-12-26, branch `daily-ids` from `a1-migration` (`bb3063f`), **not committed**. Task:
+2026-12-26, branch `daily-ids` from `a1-migration` (`bb3063f`), committed as `a3ac1bb`. Task:
 [daily-ids-prompt.md](daily-ids-prompt.md); all decisions there were left at their defaults.
 
 Marks: **[M]** measured or run, **[R]** read in the code, **[A]** argued, **[N]** not checked.
@@ -127,9 +127,13 @@ stop nothing more [A]:
 | **new** `wallet-sdk/test/daily-ids.test.ts` | 302 | hashes, separation, wallet rules (22 checks) |
 | **new** `wallet-sdk/test/daily-login.test.mjs` | 402 | real proofs, bans, routes, process (30 checks) |
 | `HALP_SYSTEM_OVERVIEW.md` | +130 −27 | the sections the task names, and the header, §0, §2.4, §5.4, §5.10, §7 |
-| `TODO.md` | +9 −1 | the daily-ID item |
-| `docs/implementation-record.md` | +55 −0 | §19 |
+| `README.md` | +8 −7 | the current login (it still described Leg C) and daily IDs |
+| `TODO.md` | +12 −3 | the daily-ID item |
+| `docs/a1-migration.md` | +1 −1 | one line: now committed |
+| `docs/implementation-record.md` | +56 −1 | §19 |
 | `docs/pq-claim.md` | +53 −2 | §1.1 daily IDs; the CFRG comparison |
+| `docs/related-work-study.md` | +10 −0 | status note at the top |
+| `docs/usenix-abstract-and-contributions.md` | +45 −16 | daily pseudonyms, both CFRG cases |
 | `verifier-service/README.md` | +2 −1 | the setting |
 | `verifier-service/public/index.html` | +1 −1 | one line: text after an admin ban |
 | `verifier-service/src/app.ts` | +6 −1 | loads the ID type and the daily bans at start |
@@ -247,7 +251,9 @@ How to read it:
   many contexts are believed unlinkable (DDH in G1) [A], so N = 1 would do, and that login is far cheaper than HALP's: prove
   53 ms, verify 49 ms, 648 B [M: `scratch/a1-migration/after/bench/bench-nym/cfrg.json`]. I did not read the draft again for
   this point [N].
-- IDs per scope are not new: arXiv 2510.05419 proposes them. Do not claim "first" or "only".
+- IDs per scope are not new: Baum et al. (Cryptographers' Feedback on the EUDI ARF, June 2024, §3.3) and arXiv
+  2510.05419 propose them, and PRF tags from a credential seed go back to "How to Win the Clone Wars" (CCS 2006)
+  (`related-work-study.md` §10.5). Do not claim "first" or "only".
 
 ## 8. What daily IDs do not give [A]
 
@@ -288,8 +294,7 @@ How to read it:
   process, as before).
 - Clock jumps while the verifier runs (NTP, a manual change). A clock set back can bring back a day whose bans are deleted.
 - `verifier-service/public/index.html`: one line changed (the text after an admin ban), not opened in a browser.
-- The paper, its tables and `docs/usenix-abstract-and-contributions.md` were not touched. The latter mentions per-day
-  pseudonyms with N ≈ 4,400 but not the monthly re-issue; see §7.2.
+- The paper itself and its tables were not touched. `docs/usenix-abstract-and-contributions.md` was updated afterwards.
 
 ## 11. How to rerun
 

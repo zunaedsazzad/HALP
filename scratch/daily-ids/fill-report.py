@@ -53,8 +53,8 @@ for l in open(H / 'keys-before.sha256'):
     bad += hashlib.sha256(p.read_bytes()).hexdigest() != h
 assert bad == 0; v['S.keys'] = f"all {tot} hashes identical"
 # files
-stat = subprocess.run(['git', 'diff', '--numstat', 'HEAD'], cwd=R, capture_output=True, text=True).stdout.split('\n')
-new = [f for f in subprocess.run(['git', 'ls-files', '-o', '--exclude-standard'], cwd=R, capture_output=True, text=True).stdout.split('\n') if f and not f.startswith('scratch/')]
+stat = subprocess.run(['git', 'diff', '--numstat', '--diff-filter=M', 'bb3063f', '--', '.', ':!scratch'], cwd=R, capture_output=True, text=True).stdout.split('\n')
+new = [f for f in subprocess.run(['git', 'diff', '--name-only', '--diff-filter=A', 'bb3063f'], cwd=R, capture_output=True, text=True).stdout.split('\n') if f and not f.startswith('scratch/')]
 what = json.load(open(H / 'files.json'))
 rows = ['| File | Lines | What |', '|---|---|---|']
 for f in sorted(new):

@@ -484,6 +484,8 @@ routes.
 - **PQ status of zk-promises sessions is unverified.** It depends on whether its object commitments are
   hiding against unbounded adversaries. Poseidon commitments with a random opening are hiding only
   computationally, through the hash. Serial numbers are random, and Groth16 has perfect ZK.
+  Update 2026-12-29: the code was read; session privacy is plausibly computational, like HALP's (argued, not proved;
+  `docs/zk-promises-comparison.md` §2).
 
 ---
 

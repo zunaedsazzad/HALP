@@ -1,0 +1,31 @@
+[package]
+name = "fab-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Measures FAB (Soler et al., 2026) for the comparison with HALP; see docs/fab-comparison-plan.md"
+
+[workspace]
+
+[dependencies]
+# the authors' crate, and the two patched copies made by ../setup.sh
+fab_published = { package = "fab_core", path = "../vendor/mls_fab/fab_core" }
+fab_tuned = { package = "fab_core", path = "../vendor/fab_tuned/fab_core" }
+fab_corrected = { package = "fab_core", path = "../vendor/fab_corrected/fab_core" }
+# the features of the authors' benchmark crate: asm and parallel
+ark-ff = { version = "0.5", features = ["asm", "parallel"] }
+ark-ec = { version = "0.5", features = ["parallel"] }
+ark-std = { version = "0.5", features = ["parallel"] }
+ark-groth16 = { version = "0.5", features = ["parallel"] }
+ark-bls12-381 = "0.5"
+ark-serialize = "0.5"
+ark-snark = "0.5"
+ark-relations = "0.5"
+ark-r1cs-std = "0.5"
+ark-ed-on-bls12-381 = "0.5"
+ark-crypto-primitives = { version = "0.5", features = ["crh", "r1cs", "sponge"] }
+rand = "0.8"
+serde_json = "1"
+
+[profile.release]
+debug = false

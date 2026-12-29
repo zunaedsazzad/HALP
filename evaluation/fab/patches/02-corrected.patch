@@ -1,0 +1,109 @@
+diff -ru b/fab_core/src/crypto/merkle/merkle_tree.rs c/fab_core/src/crypto/merkle/merkle_tree.rs
+--- b/fab_core/src/crypto/merkle/merkle_tree.rs	2026-12-28 06:39:21.843988057 +0600
++++ c/fab_core/src/crypto/merkle/merkle_tree.rs	2026-12-28 06:39:21.928469437 +0600
+@@ -139,7 +139,8 @@
+ 
+             let (left_input, right_input) = if updated_input_index % 2 == 0 {
+                 let left = self.tree[i][updated_input_index].clone();
+-                let right = self.empty_nodes[i].clone();
++                // the right neighbour, if there is one (the published version always took the empty node)
++                let right = self.tree[i].get(updated_input_index + 1).unwrap_or(&self.empty_nodes[i]).clone();
+                 (left, right)
+             } else {
+                 let right = self.tree[i][updated_input_index].clone();
+diff -ru b/fab_core/src/zkproofs/block.rs c/fab_core/src/zkproofs/block.rs
+--- b/fab_core/src/zkproofs/block.rs	2026-12-28 06:39:21.899919834 +0600
++++ c/fab_core/src/zkproofs/block.rs	2026-12-28 06:39:21.928305311 +0600
+@@ -243,17 +243,12 @@
+         //println!("Pseudo: {:?}", pseudonym_prime_computed.value());
+         //println!("Upper: {:?}", upper_var.value());
+ 
+-        enforce_gt(
+-            &pseudonym_prime_computed,
+-            &lower_var,
+-            true,
+-        )?;
+-
+-        enforce_gt(
+-            &upper_var,
+-            &pseudonym_prime_computed,
+-            false
+-        )?;
++        let ps_is_odd = is_odd(&pseudonym_prime_computed)?;
++        // ps' >= lower
++        enforce_ge(&pseudonym_prime_computed, &ps_is_odd, &lower_var, &is_odd(&lower_var)?)?;
++        // upper - 1 >= ps'  (upper is never 0: the interval would be empty)
++        let last = &upper_var - FpVar::one();
++        enforce_ge(&last, &is_odd(&last)?, &pseudonym_prime_computed, &ps_is_odd)?;
+ 
+         //pseudonym_prime_computed.enforce_cmp_unchecked(&lower_var, Ordering::Greater, true)?;
+         //pseudonym_prime_computed.enforce_cmp_unchecked(&upper_var, Ordering::Less, false)?;
+@@ -264,32 +259,11 @@
+     }
+ }
+ 
+-fn enforce_gt(
+-    a: &FpVar<Fr>,
+-    b: &FpVar<Fr>,
+-    allow_equal: bool,
+-) -> Result<(), SynthesisError> {
+-
+-    let modified_a = if allow_equal {
+-        a.clone()
+-    } else {
+-        a - FpVar::one()
+-    };
+-
+-
+-    let a_is_odd = is_odd(&modified_a)?;
+-    let b_is_odd = is_odd(b)?;
+-
+-    let a_sub_b = modified_a.sub(b);
+-    //println!("A - B: {:?}", a_sub_b.value());
+-    let sub_is_odd = is_odd(&a_sub_b)?;
+-    let xor = a_is_odd.bitxor(b_is_odd);
+-
+-
+-    //println!("{:?} {:?} ({:?} / {:?})", a_is_odd.value(), b_is_odd.value(), xor.value(), sub_is_odd.value());
+-    xor.enforce_equal(&sub_is_odd)?;
+-
+-    Ok(())
++/// a >= b as integers in [0, q): then a - b does not wrap and lsb(a - b) = lsb(a) ^ lsb(b);
++/// otherwise q (odd) is added and the bit flips.
++fn enforce_ge(a: &FpVar<Fr>, a_is_odd: &Boolean<Fr>, b: &FpVar<Fr>, b_is_odd: &Boolean<Fr>) -> Result<(), SynthesisError> {
++    let diff_is_odd = is_odd(&a.sub(b))?;
++    a_is_odd.bitxor(b_is_odd).enforce_equal(&diff_is_odd)
+ }
+ 
+ // Less efficient methods for comparisons
+@@ -354,25 +328,8 @@
+     Ok(gt)
+ }*/
+ 
++/// Least significant bit of x, from its canonical bit decomposition. (The published version took the bit as a
++/// free witness: `(x - b) / 2` exists for both values of b in a prime field, so nothing was enforced.)
+ pub fn is_odd(x: &FpVar<Fr>) -> Result<Boolean<Fr>, SynthesisError> {
+-    let cs = x.cs();
+-    // Precompute the inverse of 2
+-    let two = FpVar::<Fr>::Constant(Fr::from(2u64));
+-    let inv_2 = two.inverse()?;
+-
+-    // Allocate b as a witness: the LSB
+-    let b = Boolean::new_witness(cs.clone(), || {
+-        Ok(x.value()?.into_bigint().is_odd())
+-    })?;
+-
+-    // Convert the Boolean to an FpVar explicitly
+-    let b_fp: FpVar<Fr> = b.clone().into();
+-
+-    // Enforce: x = 2 * k + b
+-    // => (x - b) = 2 * k
+-    // => (x - b) * inv_2 = k
+-    let _k = (x - b_fp) * &inv_2;
+-
+-    // The constraint is enforced by the computation of k.
+-    Ok(b)
+-}
+\ No newline at end of file
++    Ok(x.to_bits_le()?[0].clone())
++}

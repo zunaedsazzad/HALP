@@ -1,9 +1,0 @@
-
-=== R-2: the policy ===
-  ✓ pending → 409; live credential → 409; revoked → 429 with Retry-After for 30 days; then allowed again
-  ✓ the state survives a restart; the log holds only HMAC keys of identities
-
-=== R-2: the issuer routes ===
-  ✓ /credentials/request: duplicate → 409, missing identity → 400, after reject → allowed, after revocation → 429 + Retry-After
-
-3 passed

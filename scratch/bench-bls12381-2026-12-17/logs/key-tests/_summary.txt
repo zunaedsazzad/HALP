@@ -1,7 +1,0 @@
-ok      3.7s groth16-bls12381  (9 ✓)
-ok      5.3s vk-pin  (10 ✓)
-ok      5.7s challenge-binding  (8 ✓)
-ok      8.6s domainhash-forgery  (4 ✓)
-ok     10.5s domain-origin  (8 ✓)
-ok      4.8s self-revoke  (7 ✓)
-ok     27.2s export-keys-verify  (6 ✓)

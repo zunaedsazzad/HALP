@@ -1,6 +1,6 @@
 # Daily IDs (one ID per website per day)
 
-2026-12-26, branch `daily-ids` from `a1-migration` (`bb3063f`), **not committed**. Task:
+2026-12-26, branch `daily-ids` from `a1-migration` (`bb3063f`), committed as `a3ac1bb`. Task:
 [daily-ids-prompt.md](daily-ids-prompt.md); all decisions there were left at their defaults.
 
 Marks: **[M]** measured or run, **[R]** read in the code, **[A]** argued, **[N]** not checked.
@@ -258,8 +258,7 @@ How to read it:
   process, as before).
 - Clock jumps while the verifier runs (NTP, a manual change). A clock set back can bring back a day whose bans are deleted.
 - `verifier-service/public/index.html`: one line changed (the text after an admin ban), not opened in a browser.
-- The paper, its tables and `docs/usenix-abstract-and-contributions.md` were not touched. The latter mentions per-day
-  pseudonyms with N ≈ 4,400 but not the monthly re-issue; see §7.2.
+- The paper itself and its tables were not touched. `docs/usenix-abstract-and-contributions.md` was updated afterwards.
 
 ## 11. How to rerun
 

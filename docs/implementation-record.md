@@ -1314,7 +1314,7 @@ logins, load 1.6 → 2.9). "Before" is the tree design, `scratch/bench-nym-2026-
 
 ## 18. Leg C replaced by a committed-input Groth16 proof (method A1, 2026-12-26)
 
-Branch `a1-migration` from `ban-model-a` (`2c26b6a`), **not committed**. Full report with test tables, the
+Branch `a1-migration` from `ban-model-a` (`2c26b6a`), committed as `bb3063f`. Full report with test tables, the
 retired-test table and how to rerun: [docs/a1-migration.md](a1-migration.md). Decision:
 [docs/leg-c-decision.md](leg-c-decision.md); security argument: [docs/leg-c-checks.md](leg-c-checks.md) §5.
 
@@ -1364,7 +1364,7 @@ Counts per file and the retired-test table: `docs/a1-migration.md` §3.
 
 ## 19. Daily IDs: one ID per website per day (2026-12-26)
 
-Branch `daily-ids` from `a1-migration` (`bb3063f`), **not committed**. Full report: [docs/daily-ids.md](daily-ids.md).
+Branch `daily-ids` from `a1-migration` (`bb3063f`), committed as `a3ac1bb`. Full report: [docs/daily-ids.md](daily-ids.md).
 
 ### 19.1 What changed
 
@@ -1414,3 +1414,70 @@ no guess of N. N matters only against a later quantum computer (`docs/pq-claim.m
 33 test files pass (31 before, all 31 with their 377 checks still there), 432 checks in all: `daily-ids.test.ts` 22,
 `daily-login.test.mjs` 30, 3 more in `ms-leak.test.mjs`. e2e passes its 22 rejection cases and 9 daily cases. The four
 services typecheck. Source: `scratch/daily-ids/{baseline,after-code,final}/suite/`.
+
+## 20. The whole evaluation rerun in one go; old results removed (2026-12-27)
+
+The user asked to rerun and recheck every evaluation so that HALP can be compared with other systems, and to remove all
+earlier benchmark results.
+
+**Pipeline.** `evaluation/run-all.sh` runs, one step at a time on one machine: the full test suite as a gate
+(`evaluation/run-suite.sh`), `bench-nym.mjs` (CFRG repo + msm for N = 1 … 1,000, and HALP's `e2e-halp.mjs` on one core and
+12 threads, 15 logins each), `bench-verifier.mjs` (50 runs, one core), the new `bench-scale.mjs` (login cost against
+L = 8 … 128 signed messages and 1 … 31 shown, one core), CFRG msm at N = 2,000 / 3,000 / 5,000 and at N = sites × 31 /
+× 365. `bench-nym.mjs` got `VARIANTS` and `CFRG_MAX_MESSAGES` (cap lifted in its temporary copy only).
+`gen-paper-tables.mjs` was rewritten for A1 (7 tables, markdown + LaTeX) and `evaluation/plot_figures.py` replaces
+`eval_figures/halp_eval_figures.py` (4 figures). Removed: `bench-pic.js`, `bench-emit-csv.mjs` (both measured Leg C),
+`plot-nym.py`.
+
+**Run.** 2026-12-27 03:48–04:09 (+06:00), i5-1235U, Node 22.22.1, governor powersave, load 1.2–1.9, code at `a3ac1bb` plus
+the uncommitted doc and bench changes. Suite: 33 files passed, 432 checks; e2e: 22/22 rejection cases, 9/9 daily cases.
+Source of every number: `evaluation/results/` (`tables/RESULTS.md`).
+
+| | One core | 12 threads |
+|---|---|---|
+| Wallet proveAuth | 550 ms [530–564] | 219 ms [211–242] |
+| Website verifyLogin (no parse) | 85.6 ms [77.7–95.1] | 81.1 ms |
+| Website checks alone, 50 runs | 81.4 ms [77.7–88.9] | — |
+| Issuance | 121 ms | 121 ms |
+| Login | 1,136 B binary, 2,653 B JSON | same |
+
+Against CFRG msm (one core): HALP proves faster from N ≈ 962 (was 991), verifies faster from N ≈ 98 (was 90), sends less
+from N ≈ 14 (binary). Daily IDs at 10 sites: 2.9× faster than CFRG with a yearly credential (was 3.0×), 2.3× slower than
+CFRG with a monthly one (was 2.2×). New: the login grows by 32 B per hidden message, and prove / verify grow from
+538 / 80 ms at L = 8 to 1,243 / 434 ms at L = 128 (only Leg A depends on the credential).
+
+**Removed** (moved to the desktop Trash; tracked files are also in git at `a3ac1bb`): `wallet-sdk/bench-*.json`,
+`eval_figures/`, `paper/halp-eval-tables.tex`, `image/PERFORMANCE_EVALUATION/`, the benchmark-only `scratch/` folders
+(`bench`, `bench-baseline-2026-12-09`, `bench-bls12381-2026-12-17`, `bench-bn254-baseline-2026-12-17`,
+`bench-nym-2026-12-23`, `bench-nym-option-a-2026-12-23`, `bench-phase1-2026-12-09`, `bls12381-legb-timing-2026-12-13`,
+`gen-dryrun-1d`, `fix-g14-g15-2026-12-23`, `legc-ab.cjs`, `nym-proxy-estimate.mjs`) and the benchmark files inside
+`scratch/{a1-migration,daily-ids,leg-c-checks,leg-c-decision,cp-snark-2026-12-23,bls12381-legb-port-2026-12-13}`
+(their prototypes, tests and suite logs stay). **Earlier sections of this record cite those files; their numbers are
+historical.** The Leg C measurements (§18, `docs/leg-c-decision.md` §3) cannot be rerun, because the Leg C code is gone.
+
+## 21. FAB added to the evaluation; everything rerun (2026-12-28)
+
+Report: `docs/fab-comparison.md`; plan: `docs/fab-comparison-plan.md`.
+
+- New: `evaluation/fab/` (`setup.sh` fetches FAB at `52d4066` and applies `patches/`; `native/` Rust harness and tests;
+  `circom/` FAB's relations on our stack and their tests), `wallet-sdk/bench-fab.mjs`, 6 tables, `fig_fab`.
+- `run-all.sh` now also builds, tests and measures FAB. It needs a Rust toolchain (pinned: 1.101.0) and takes about an hour.
+- Run: 2026-12-28 06:54-07:52 (+06:00), kernel 7.0.0-56. Suite: 33 files, 432 checks; e2e 22/22 and 9/9; FAB 7/7 and 8/8.
+- HALP and CFRG msm are within a few percent of §20 (HALP one core: prove 546 ms, verify 85.8 ms). The run
+  of §20 is kept in `evaluation/results-2026-12-27/`.
+- No change to HALP's code, circuit or keys.
+
+## 22. zk-promises added to the evaluation (2026-12-29)
+
+Report: `docs/zk-promises-comparison.md`.
+
+- New: `evaluation/zkpromises/` (`setup.sh` fetches the code at `1fa9628` and applies `patches/`; `native/` Rust harness and
+  tests; `snark/` the authors' circuits on snarkjs), `wallet-sdk/bench-zkpromises.mjs`, 5 tables, `fig_zkpromises`.
+- `run-all.sh` now also builds, tests and measures zk-promises (about 15 minutes for the setup the first time, 20 minutes to
+  measure). `gen-paper-tables.mjs` needs these results, so it no longer runs on `evaluation/results-2026-12-27/`.
+- Run: 2026-12-29 02:19-02:39 (+06:00), added to the results of 2026-12-28 without rerunning them. HALP measured again in
+  that session: prove 557 ms (546 before), verify 87.6 ms (85.8). Tests: 8/8.
+- The 1-minute load was 6.5 when it started, left over from the key build, and fell afterwards.
+- No change to HALP's code, circuit or keys.
+- Same day: the authors' archive (Zenodo 14728077, md5 checked) tested in `evaluation/zkpromises/archive/`, outside
+  `run-all.sh`. Its circuits have exactly the sizes of the paper's Table 2, and the six gaps are there too. Tests: 8/8.

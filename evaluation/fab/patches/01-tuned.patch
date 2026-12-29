@@ -1,0 +1,135 @@
+diff -ru a/fab_core/src/zkproofs/auth.rs b/fab_core/src/zkproofs/auth.rs
+--- a/fab_core/src/zkproofs/auth.rs	2026-12-28 06:39:21.842326418 +0600
++++ b/fab_core/src/zkproofs/auth.rs	2026-12-28 06:39:21.899807049 +0600
+@@ -9,11 +9,9 @@
+ use ark_r1cs_std::fields::fp::FpVar;
+ use ark_r1cs_std::prelude::{AllocVar, CurveVar};
+ use ark_relations::ns;
+-use ark_relations::r1cs::{ConstraintLayer, ConstraintSynthesizer, ConstraintSystemRef, SynthesisError, TracingMode};
++use ark_relations::r1cs::{ConstraintSynthesizer, ConstraintSystemRef, SynthesisError};
+ use ark_snark::SNARK;
+ use ark_std::rand::rngs::OsRng;
+-use tracing_subscriber::layer::SubscriberExt;
+-use crate::crypto::poseidon::PoseidonHasher;
+ use crate::crypto::utils::CryptoUtils;
+ use crate::errors::CryptoError;
+ use crate::crypto::schnorr_signature::{GetAffineCoords, Jubjub, JubjubFr, JubjubVar, SchnorrPubkey, SchnorrPubkeyVar, SchnorrSignature, SchnorrSignatureVar};
+@@ -36,10 +34,8 @@
+ }
+ 
+ impl ZKAuthManager {
+-    fn setup() -> Result<(ProvingKey<Bls12_381>, VerifyingKey<Bls12_381>), CryptoError> {
+-        let mut rng = OsRng;
+-
+-        let circuit = AuthCircuit {
++    fn empty_circuit() -> AuthCircuit {
++        AuthCircuit {
+             pseudonym: Fr::from(0),
+             seed: Fr::from(0),
+             issuer_pk: SchnorrPubkey::default(),
+@@ -49,7 +45,21 @@
+                 s: JubjubFr::from(0),
+             }),
+             x: Some(Fr::from(0)),
+-        };
++        }
++    }
++
++    /// (constraints, public inputs, private variables) of the circuit
++    pub fn circuit_size() -> (usize, usize, usize) {
++        let cs = ark_relations::r1cs::ConstraintSystem::<Fr>::new_ref();
++        Self::empty_circuit().generate_constraints(cs.clone()).unwrap();
++        cs.finalize();
++        (cs.num_constraints(), cs.num_instance_variables() - 1, cs.num_witness_variables())
++    }
++
++    fn setup() -> Result<(ProvingKey<Bls12_381>, VerifyingKey<Bls12_381>), CryptoError> {
++        let mut rng = OsRng;
++
++        let circuit = Self::empty_circuit();
+ 
+ 
+         let (pk, vk) = Groth16::<Bls12_381>::circuit_specific_setup(circuit, &mut rng)?;
+@@ -99,10 +109,6 @@
+         signature: &SchnorrSignature,
+     ) -> Result<Proof<Bls12_381>, CryptoError> {
+ 
+-        let mut layer = ConstraintLayer::default();
+-        layer.mode = TracingMode::All;
+-        let subscriber = tracing_subscriber::Registry::default().with(layer);
+-        let _guard = tracing::subscriber::set_default(subscriber);
+         let mut rng = OsRng;
+ 
+         let pseudonym = CryptoUtils::bytes_to_fr(pseudonym);
+@@ -156,7 +162,7 @@
+ 
+         let signature_var = SchnorrSignatureVar::new_witness(cs.clone(),&self.signature.ok_or(SynthesisError::AssignmentMissing)?)?;
+         let x_var = FpVar::<Fr>::new_witness(cs.clone(), || self.x.ok_or(SynthesisError::AssignmentMissing))?;
+-        let hasher = PoseidonHasher::<Fr>::new();
++        let hasher = &*crate::crypto::utils::HASHER;
+         let params = CRHParametersVar {parameters: hasher.config.clone()};
+ 
+         let pseudonym_computed = CRHGadget::<Fr>::evaluate(&params, &[x_var.clone(), seed_var])?;
+diff -ru a/fab_core/src/zkproofs/block.rs b/fab_core/src/zkproofs/block.rs
+--- a/fab_core/src/zkproofs/block.rs	2026-12-28 06:39:21.842360077 +0600
++++ b/fab_core/src/zkproofs/block.rs	2026-12-28 06:39:21.899919834 +0600
+@@ -22,7 +22,6 @@
+ use ark_r1cs_std::uint::UInt;
+ use crate::crypto::merkle::merkle_proof::MerkleProof;
+ use crate::crypto::merkle::merkle_tree::{MerkleTreeConfig};
+-use crate::crypto::poseidon::PoseidonHasher;
+ use crate::crypto::utils::CryptoUtils;
+ use crate::errors::CryptoError;
+ use crate::zkproofs::snark_relation::{ZKSchemeKeys};
+@@ -50,16 +49,14 @@
+ }
+ 
+ impl ZKBlockManager {
+-    fn setup(merkle_tree_config: MerkleTreeConfig) -> Result<(ProvingKey<Bls12_381>, VerifyingKey<Bls12_381>), CryptoError> {
+-        let mut rng = ark_std::rand::rngs::ThreadRng::default();
+-
+-        let tree_size = merkle_tree_config.depth;
++    fn empty_circuit(depth: usize) -> BlockCircuit {
++        let tree_size = depth;
+ 
+         let path = vec![
+             Fr::from(0); tree_size
+         ];
+ 
+-        let circuit = BlockCircuit {
++        BlockCircuit {
+             pseudonym: Fr::from(0),
+             seed: Fr::from(0),
+             seed_prime: Fr::from(0),
+@@ -70,7 +67,21 @@
+             upper: Some(Fr::from(0)),
+             path: Some(path),
+             index: Some(0),
+-        };
++        }
++    }
++
++    /// (constraints, public inputs, private variables) of the circuit
++    pub fn circuit_size(depth: usize) -> (usize, usize, usize) {
++        let cs = ark_relations::r1cs::ConstraintSystem::<Fr>::new_ref();
++        Self::empty_circuit(depth).generate_constraints(cs.clone()).unwrap();
++        cs.finalize();
++        (cs.num_constraints(), cs.num_instance_variables() - 1, cs.num_witness_variables())
++    }
++
++    fn setup(merkle_tree_config: MerkleTreeConfig) -> Result<(ProvingKey<Bls12_381>, VerifyingKey<Bls12_381>), CryptoError> {
++        let mut rng = ark_std::rand::rngs::ThreadRng::default();
++
++        let circuit = Self::empty_circuit(merkle_tree_config.depth);
+ 
+         let (pk, vk) = Groth16::<Bls12_381>::circuit_specific_setup(circuit, &mut rng)?;
+ 
+@@ -194,7 +205,7 @@
+         let index_var = UInt::<128, u128, Fr>::new_witness(cs.clone(), || self.index.ok_or(SynthesisError::AssignmentMissing))?;
+         //let path_elem_var = FpVar::<Fr>::new_witness(cs.clone(), || self.path.ok_or(SynthesisError::AssignmentMissing))?;
+         //println!();
+-        let hasher = PoseidonHasher::<Fr>::new();
++        let hasher = &*crate::crypto::utils::HASHER;
+         let params = CRHParametersVar {parameters: hasher.config.clone()};
+         // H(x, s) → pseudonym
+         let pseudonym_computed = CRHGadget::<Fr>::evaluate(&params, &[x_var.clone(), seed_var])?;

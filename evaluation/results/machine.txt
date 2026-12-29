@@ -1,0 +1,21 @@
+kernel 7.0.0-56-generic
+node v22.22.1
+model name	: 12th Gen Intel(R) Core(TM) i5-1235U
+logical CPUs 12
+governor cpu2 powersave
+git a3ac1bb (working tree 256 changed files)
+suite start 2026-12-28T06:54:31+06:00 load 1.46 1.93 1.90
+suite exit 0 2026-12-28T06:57:17+06:00 load 4.11 3.17 2.40
+fab-gate exit 0 2026-12-28T06:58:17+06:00 load 5.77 3.82 2.67
+bench-nym exit 0 2026-12-28T07:06:27+06:00 load 2.81 2.23 2.25
+verifier-1core exit 0 2026-12-28T07:06:33+06:00 load 2.66 2.21 2.24
+scale-1core exit 0 2026-12-28T07:09:36+06:00 load 1.39 1.86 2.10
+cfrg-large exit 0 2026-12-28T07:12:31+06:00 load 1.43 1.66 1.97
+cfrg-daily exit 0 2026-12-28T07:15:37+06:00 load 1.21 1.46 1.83
+bench-fab exit 0 2026-12-28T07:52:13+06:00 load 1.16 1.49 2.05
+tables exit 0 2026-12-28T07:52:13+06:00 load 1.16 1.49 2.05
+figures exit 0 2026-12-28T07:52:15+06:00 load 1.16 1.49 2.05
+end 2026-12-28T07:52:15+06:00 load 1.16 1.49 2.05
+zk-promises added on a later day: git a3ac1bb, kernel 7.0.0-56-generic, node v22.22.1
+bench-zkpromises start 2026-12-29T02:19:11+06:00 load 6.47 8.43 6.16
+bench-zkpromises exit 0 2026-12-29T02:39:19+06:00 load 5.30 3.34 3.93

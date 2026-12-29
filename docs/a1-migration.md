@@ -28,7 +28,7 @@ ban lookup [R: `verifier-service/src/services/auth-checks.ts:155, 161, 166, 173,
 
 ## 2. Files
 
-**Changed (61 tracked files)**, all uncommitted:
+**Changed (61 tracked files)**, committed later as `bb3063f`:
 
 - Circuit and keys: `circuits/halp-auth.circom`, `circuits/scripts/{trusted-setup,export-keys}.js`; the rebuilt
   `halp-auth.r1cs`, `.sym`, `.wasm`, `halp-auth_final.zkey`, `verification_key.json`, `.sha256`,

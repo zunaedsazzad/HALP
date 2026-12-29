@@ -27,5 +27,9 @@
  "HALP_SYSTEM_OVERVIEW.md": "the sections the task names, and the header, §0, §2.4, §5.4, §5.10, §7",
  "docs/pq-claim.md": "§1.1 daily IDs; the CFRG comparison",
  "docs/implementation-record.md": "§19",
- "TODO.md": "the daily-ID item"
+ "TODO.md": "the daily-ID item",
+ "README.md": "the current login (it still described Leg C) and daily IDs",
+ "docs/usenix-abstract-and-contributions.md": "daily pseudonyms, both CFRG cases",
+ "docs/a1-migration.md": "one line: now committed",
+ "docs/related-work-study.md": "status note at the top"
 }

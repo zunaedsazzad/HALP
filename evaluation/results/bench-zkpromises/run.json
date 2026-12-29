@@ -1,0 +1,21 @@
+{
+  "generatedAt": "2026-12-28T20:39:19.135Z",
+  "cpu": "12th Gen Intel(R) Core(TM) i5-1235U",
+  "pinnedCore": "2",
+  "zkPromisesCommit": "1fa962802712add02019338041946a1f4b671931",
+  "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+  "parts": [
+    "halp-now",
+    "published",
+    "tuned",
+    "halp-circuit",
+    "snarkjs"
+  ],
+  "loadStart": "6.47",
+  "loadEnd": "5.30",
+  "config": {
+    "REPS": "9",
+    "REPS_BIG": "3",
+    "CORE": "2"
+  }
+}
