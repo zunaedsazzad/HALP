@@ -1,0 +1,30 @@
+[package]
+name = "syra-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+# the authors' code (docknetwork/crypto, pinned by setup.sh), unmodified
+syra = { path = "../vendor/dock-crypto/syra" }
+dock_crypto_utils = { path = "../vendor/dock-crypto/utils" }
+schnorr_pok = { path = "../vendor/dock-crypto/schnorr_pok" }
+secret_sharing_and_dkg = { path = "../vendor/dock-crypto/secret_sharing_and_dkg" }
+oblivious_transfer_protocols = { path = "../vendor/dock-crypto/oblivious_transfer" }
+test_utils = { path = "../vendor/dock-crypto/test_utils" }
+ark-bls12-381 = "0.4"
+ark-ec = { version = "0.4", features = ["parallel"] }
+ark-ff = { version = "0.4", features = ["asm", "parallel"] }   # same backend as evaluation/vega/halp-native
+ark-serialize = "0.4"
+ark-std = "0.4"
+blake2 = "0.10"
+sha3 = "0.10"
+rand = "0.8"
+rayon = "1"
+libc = "0.2"
+serde_json = "1"
+
+[profile.release]
+debug = false

@@ -1,0 +1,21 @@
+[package]
+name = "nacre-floor"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+zo0k = { path = "../vendor/zo0k", default-features = false }
+sqisign-verify = { path = "../vendor/sqisign-rs/crates/verify" }
+sqisign-rs = { path = "../vendor/sqisign-rs/crates/sqisign-rs" }
+sha3 = "0.10"
+rand_core = { version = "0.6", features = ["getrandom"] }
+serde_json = "1"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
+[profile.test]
+opt-level = 2
+
+[workspace]

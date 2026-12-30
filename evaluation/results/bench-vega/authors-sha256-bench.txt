@@ -1,0 +1,108 @@
+Gnuplot not found, using plotters backend
+Vega MC SHA-256 size=1024B num_steps=16 (= 16 compressions): proof_size=86933 bytes
+Vega MC SHA-256 size=2048B num_steps=32 (= 32 compressions): proof_size=96583 bytes
+Benchmarking vega_mc_zkp_sha256/setup/2048/t1
+Benchmarking vega_mc_zkp_sha256/setup/2048/t1: Warming up for 100.00 ms
+
+Warning: Unable to complete 10 samples in 10.0s. You may wish to increase target time to 16.4s or enable flat sampling.
+Benchmarking vega_mc_zkp_sha256/setup/2048/t1: Collecting 10 samples in estimated 16.429 s (55 iterations)
+Benchmarking vega_mc_zkp_sha256/setup/2048/t1: Analyzing
+vega_mc_zkp_sha256/setup/2048/t1
+                        time:   [290.78 ms 292.19 ms 294.85 ms]
+                        thrpt:  [6.7832 KiB/s 6.8449 KiB/s 6.8781 KiB/s]
+                 change:
+                        time:   [+0.2226% +1.2762% +2.9786%] (p = 0.06 > 0.05)
+                        thrpt:  [-2.8924% -1.2601% -0.2221%]
+                        No change in performance detected.
+Found 2 outliers among 10 measurements (20.00%)
+  2 (20.00%) high severe
+Benchmarking vega_mc_zkp_sha256/prep_prove/2048/t1
+Benchmarking vega_mc_zkp_sha256/prep_prove/2048/t1: Warming up for 100.00 ms
+Benchmarking vega_mc_zkp_sha256/prep_prove/2048/t1: Collecting 10 samples in estimated 13.177 s (20 iterations)
+Benchmarking vega_mc_zkp_sha256/prep_prove/2048/t1: Analyzing
+vega_mc_zkp_sha256/prep_prove/2048/t1
+                        time:   [367.36 ms 368.75 ms 370.11 ms]
+                        thrpt:  [5.4038 KiB/s 5.4237 KiB/s 5.4442 KiB/s]
+                 change:
+                        time:   [-4.4977% -1.9530% -0.1705%] (p = 0.11 > 0.05)
+                        thrpt:  [+0.1708% +1.9919% +4.7095%]
+                        No change in performance detected.
+Benchmarking vega_mc_zkp_sha256/prove/2048/t1
+Benchmarking vega_mc_zkp_sha256/prove/2048/t1: Warming up for 100.00 ms
+
+Warning: Unable to complete 10 samples in 10.0s. You may wish to increase target time to 11.3s.
+Benchmarking vega_mc_zkp_sha256/prove/2048/t1: Collecting 10 samples in estimated 11.321 s (10 iterations)
+Benchmarking vega_mc_zkp_sha256/prove/2048/t1: Analyzing
+vega_mc_zkp_sha256/prove/2048/t1
+                        time:   [221.34 ms 223.68 ms 226.36 ms]
+                        thrpt:  [8.8353 KiB/s 8.9414 KiB/s 9.0357 KiB/s]
+                 change:
+                        time:   [+0.0294% +1.6102% +3.1859%] (p = 0.08 > 0.05)
+                        thrpt:  [-3.0875% -1.5847% -0.0294%]
+                        No change in performance detected.
+Benchmarking vega_mc_zkp_sha256/verify/2048/t1
+Benchmarking vega_mc_zkp_sha256/verify/2048/t1: Warming up for 100.00 ms
+Benchmarking vega_mc_zkp_sha256/verify/2048/t1: Collecting 10 samples in estimated 18.759 s (20 iterations)
+Benchmarking vega_mc_zkp_sha256/verify/2048/t1: Analyzing
+vega_mc_zkp_sha256/verify/2048/t1
+                        time:   [51.842 ms 53.532 ms 55.428 ms]
+                        thrpt:  [36.083 KiB/s 37.361 KiB/s 38.579 KiB/s]
+                 change:
+                        time:   [+0.1082% +4.3232% +8.8821%] (p = 0.09 > 0.05)
+                        thrpt:  [-8.1575% -4.1440% -0.1081%]
+                        No change in performance detected.
+
+Gnuplot not found, using plotters backend
+Vega MC SHA-256 size=1024B num_steps=16 (= 16 compressions): proof_size=86933 bytes
+Vega MC SHA-256 size=2048B num_steps=32 (= 32 compressions): proof_size=96583 bytes
+Benchmarking vega_mc_zkp_sha256/setup/2048/t12
+Benchmarking vega_mc_zkp_sha256/setup/2048/t12: Warming up for 100.00 ms
+Benchmarking vega_mc_zkp_sha256/setup/2048/t12: Collecting 10 samples in estimated 12.824 s (110 iterations)
+Benchmarking vega_mc_zkp_sha256/setup/2048/t12: Analyzing
+vega_mc_zkp_sha256/setup/2048/t12
+                        time:   [101.45 ms 105.11 ms 106.99 ms]
+                        thrpt:  [18.693 KiB/s 19.028 KiB/s 19.715 KiB/s]
+                 change:
+                        time:   [-57.756% -46.717% -28.958%] (p = 0.00 < 0.05)
+                        thrpt:  [+40.763% +87.676% +136.72%]
+                        Performance has improved.
+Benchmarking vega_mc_zkp_sha256/prep_prove/2048/t12
+Benchmarking vega_mc_zkp_sha256/prep_prove/2048/t12: Warming up for 100.00 ms
+
+Warning: Unable to complete 10 samples in 10.0s. You may wish to increase target time to 10.9s or enable flat sampling.
+Benchmarking vega_mc_zkp_sha256/prep_prove/2048/t12: Collecting 10 samples in estimated 10.934 s (55 iterations)
+Benchmarking vega_mc_zkp_sha256/prep_prove/2048/t12: Analyzing
+vega_mc_zkp_sha256/prep_prove/2048/t12
+                        time:   [92.562 ms 93.608 ms 94.549 ms]
+                        thrpt:  [21.153 KiB/s 21.366 KiB/s 21.607 KiB/s]
+                 change:
+                        time:   [-26.527% -16.863% -8.4030%] (p = 0.01 < 0.05)
+                        thrpt:  [+9.1738% +20.284% +36.104%]
+                        Performance has improved.
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high severe
+Benchmarking vega_mc_zkp_sha256/prove/2048/t12
+Benchmarking vega_mc_zkp_sha256/prove/2048/t12: Warming up for 100.00 ms
+Benchmarking vega_mc_zkp_sha256/prove/2048/t12: Collecting 10 samples in estimated 13.044 s (30 iterations)
+Benchmarking vega_mc_zkp_sha256/prove/2048/t12: Analyzing
+vega_mc_zkp_sha256/prove/2048/t12
+                        time:   [125.01 ms 126.08 ms 127.22 ms]
+                        thrpt:  [15.721 KiB/s 15.863 KiB/s 15.999 KiB/s]
+                 change:
+                        time:   [-45.730% -24.131% +0.1884%] (p = 0.21 > 0.05)
+                        thrpt:  [-0.1881% +31.806% +84.265%]
+                        No change in performance detected.
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high mild
+Benchmarking vega_mc_zkp_sha256/verify/2048/t12
+Benchmarking vega_mc_zkp_sha256/verify/2048/t12: Warming up for 100.00 ms
+Benchmarking vega_mc_zkp_sha256/verify/2048/t12: Collecting 10 samples in estimated 11.105 s (30 iterations)
+Benchmarking vega_mc_zkp_sha256/verify/2048/t12: Analyzing
+vega_mc_zkp_sha256/verify/2048/t12
+                        time:   [34.819 ms 37.090 ms 39.306 ms]
+                        thrpt:  [50.882 KiB/s 53.923 KiB/s 57.441 KiB/s]
+                 change:
+                        time:   [-11.806% +6.1701% +22.280%] (p = 0.56 > 0.05)
+                        thrpt:  [-18.220% -5.8115% +13.387%]
+                        No change in performance detected.
+

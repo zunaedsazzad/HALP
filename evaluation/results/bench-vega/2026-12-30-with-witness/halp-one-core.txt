@@ -1,0 +1,102 @@
+==================================================================================================
+ HALP — END-TO-END MEASURED PATH (A1: Leg A + D-link + committed-input Groth16)
+ node v22.22.1 · 12th Gen Intel(R) Core(TM) i5-1235U · 12 cores · 15.3 GiB · load 2.78 1.56 2.38
+ runs=15 after 1 warm-up
+==================================================================================================
+
+ VK_SHA256_D1 pinned: cefd12b04904ffee… (wallet: zkey + δ1; website: verification_key_with_delta1.json); every proof self-checked
+
+  run 1/15: prove=559 ms (legs 94, wtns 34, groth16 405, self-check 25)  verify=80 ms
+  run 2/15: prove=548 ms (legs 97, wtns 31, groth16 395, self-check 25)  verify=82 ms
+  run 3/15: prove=569 ms (legs 93, wtns 40, groth16 426, self-check 11)  verify=97 ms
+  run 4/15: prove=560 ms (legs 107, wtns 34, groth16 398, self-check 21)  verify=88 ms
+  run 5/15: prove=553 ms (legs 101, wtns 33, groth16 403, self-check 16)  verify=91 ms
+  run 6/15: prove=562 ms (legs 104, wtns 31, groth16 405, self-check 22)  verify=81 ms
+  run 7/15: prove=566 ms (legs 106, wtns 35, groth16 404, self-check 21)  verify=88 ms
+  run 8/15: prove=585 ms (legs 104, wtns 32, groth16 429, self-check 21)  verify=96 ms
+  run 9/15: prove=552 ms (legs 97, wtns 33, groth16 402, self-check 21)  verify=83 ms
+  run 10/15: prove=544 ms (legs 101, wtns 31, groth16 392, self-check 21)  verify=79 ms
+  run 11/15: prove=552 ms (legs 95, wtns 31, groth16 405, self-check 21)  verify=90 ms
+  run 12/15: prove=559 ms (legs 100, wtns 32, groth16 417, self-check 10)  verify=84 ms
+  run 13/15: prove=525 ms (legs 89, wtns 31, groth16 394, self-check 10)  verify=87 ms
+  run 14/15: prove=542 ms (legs 96, wtns 31, groth16 393, self-check 21)  verify=83 ms
+  run 15/15: prove=542 ms (legs 90, wtns 32, groth16 404, self-check 16)  verify=89 ms
+
+  stored secrets (MasterSecretManager)...
+    ✓ fullSizeFromManager
+    ✓ stored128BitSecretLogsIn
+
+  running rejection cases (each must be rejected)...
+    ✓ spliceLink
+    ✓ spliceLegA
+    ✓ foreignDRejected
+    ✓ publicValueTamper
+    ✓ foreignGroth16Rejected
+    ✓ wrongDomainRejected
+    ✓ forgedDomainSnarkRejected
+    ✓ forgedDomainTranscriptRejected
+    ✓ replayUnderNewChallengeRejected
+    ✓ nullifierPlusQRejected
+    ✓ purposeMismatchRejected
+    ✓ wrongIssuerKeyRejected
+    ✓ unpinnedKeysRefused
+    ✓ malformedZkeyRefused
+    ✓ taggingZkeyRefused
+    ✓ aliasYieldsNewNullifier
+    ✓ aliasCircuitAccepts
+    ✓ aliasedMsRejected
+    ✓ wrongDelta1Refused
+    ✓ msInMessageRefused
+    ✓ cInsteadOfCPrimeRejected
+    ✓ publicSignalsInRequestRefused
+  reasons: spliceLink → legA; spliceLegA → legA; foreignDRejected → legA; publicValueTamper → legA; foreignGroth16Rejected → groth16; wrongDomainRejected → domain; forgedDomainSnarkRejected → groth16; forgedDomainTranscriptRejected → domain; replay (same id, new value) → legA; replay (new record) → context; purposeMismatchRejected → purpose; wrongIssuerKeyRejected → legA; aliasedMsRejected (ms + ℓ_J in D and circuit) → link-D; δ1 forgery, on trust (positive control) → accepted; δ1 forgery, pinned key → link-D; ms revealed as attribute 0 → parse; C instead of C' → groth16; service: request with publicSignals → 400 publicSignals
+
+  daily IDs (wallet loginTarget + verifier service)...
+    ✓ dailyLoginAccepted
+    ✓ wrongDayRejected
+    ✓ permanentIdAtDailyVerifierRejected
+    ✓ dailyIdAtPermanentVerifierRejected
+    ✓ permanentAfterDailyRefused
+    ✓ dailyAfterPermanentRefused
+    ✓ walletRefusesAnotherDay
+    ✓ dailyBanExpires
+    ✓ loginAcrossMidnightAccepted
+  answers: daily login → accepted; ID of yesterday → 401 domain; ID of tomorrow → 401 domain; permanent ID at a daily website → 401 domain; daily ID at a permanent website → 401 domain; permanent login → accepted; banned, same day → 403 revoked; banned, next day → accepted; across midnight → accepted
+
+ WALLET (proveAuth)
+  total (wall clock)                   median=    552.7 ms   p05–p95    524.6 –    584.9   mean=    554.4
+    Leg A + D-link + C'                median=     97.4 ms   p05–p95     89.1 –    107.3   mean=     98.2
+    witness                            median=     31.7 ms   p05–p95     30.6 –     39.7   mean=     32.7
+    Groth16 prove                      median=    403.6 ms   p05–p95    392.1 –    428.7   mean=    404.7
+    self-check (G-15)                  median=     20.8 ms   p05–p95      9.9 –     25.2   mean=     18.7
+
+ WEBSITE
+  parseAuthPackage                     median=     10.6 ms   p05–p95     10.2 –     12.4   mean=     10.7
+  verifyLogin total (wall clock)       median=     86.7 ms   p05–p95     78.6 –     96.6   mean=     86.4
+    context + Leg A + D-link           median=     73.8 ms   p05–p95     68.3 –     83.5   mean=     74.1
+    committed Groth16                  median=     12.1 ms   p05–p95      9.9 –     21.0   mean=     12.2
+
+ DAILY ID AGAINST PERMANENT ID (same runs, alternating)
+  wallet proveAuth, permanent          median=    552.7 ms   p05–p95    524.6 –    584.9   mean=    554.4
+  wallet proveAuth, daily              median=    551.7 ms   p05–p95    538.9 –    601.0   mean=    554.6
+  website verifyLogin, permanent       median=     86.7 ms   p05–p95     78.6 –     96.6   mean=     86.4
+  website verifyLogin, daily           median=     81.7 ms   p05–p95     77.9 –     95.2   mean=     83.8
+  wallet prepare, permanent            median=      1.8 ms   p05–p95      0.8 –      6.2   mean=      2.2
+  wallet prepare, daily                median=      3.8 ms   p05–p95      1.2 –      6.8   mean=      3.8
+  website expected hash, permanent     median=      0.2 ms   p05–p95      0.2 –      0.3   mean=      0.2
+  website expected hash, daily         median=      0.5 ms   p05–p95      0.5 –      4.0   mean=      0.8
+
+ ISSUANCE (one-time, off the login path)
+  blind issue + unblind                median=    122.5 ms   p05–p95    116.7 –    131.8   mean=    123.3
+
+ LOGIN SIZE
+   Leg A  BBS+ hidden-ms proof          : 656 B
+   Groth16 A, B, C' (compressed)        : 192 B
+   D-link D, T_D, z_v                   : 128 B
+   public values (P, Nf, dh, nonce, ch) : 160 B
+   TOTAL binary                         : 1,136 B
+   (wire JSON as sent: 2,653 B)
+
+  → /home/zunaed/Desktop/research/Halp_system/evaluation/results/bench-vega/2026-12-30-with-witness/halp-one-core/bench-results.json written
+==================================================================================================
+peak 208704 kB

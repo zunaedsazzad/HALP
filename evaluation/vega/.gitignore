@@ -1,0 +1,4 @@
+vendor/
+target/
+!native/Cargo.lock
+!halp-native/Cargo.lock

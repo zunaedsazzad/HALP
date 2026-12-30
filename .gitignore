@@ -51,12 +51,3 @@ Thumbs.db
 evaluation/fab/vendor/
 evaluation/fab/circom/build/
 !evaluation/fab/native/Cargo.lock
-
-# zk-promises comparison: fetched and patched by evaluation/zkpromises/setup.sh; keep our lock file (they ship none)
-evaluation/zkpromises/vendor/
-evaluation/zkpromises/snark/build/
-!evaluation/zkpromises/native/Cargo.lock
-!evaluation/zkpromises/archive/Cargo.lock
-
-# ShadowPath comparison: made by evaluation/shadowpath/build.mjs
-evaluation/shadowpath/build/

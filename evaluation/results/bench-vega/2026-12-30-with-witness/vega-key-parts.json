@@ -1,0 +1,153 @@
+{
+  "bytes": 13641802,
+  "gzipBytes": 744132,
+  "pointBytes": {
+    "affine": 33,
+    "h": 33
+  },
+  "parts": {
+    "commitment key": {
+      "bytes": 67633,
+      "points": 2049
+    },
+    "step circuit matrices": {
+      "bytes": 8189872,
+      "nonzeros": 185081,
+      "values": 5922616,
+      "columnIndices": 1480672,
+      "rowPointers": 786504,
+      "matrices": {
+        "A": {
+          "nonzeros": 65041,
+          "rows": 32768,
+          "bytes": 2863824,
+          "values": 2081320,
+          "columnIndices": 520336,
+          "rowPointers": 262168
+        },
+        "B": {
+          "nonzeros": 62354,
+          "rows": 32768,
+          "bytes": 2756344,
+          "values": 1995336,
+          "columnIndices": 498840,
+          "rowPointers": 262168
+        },
+        "C": {
+          "nonzeros": 57686,
+          "rows": 32768,
+          "bytes": 2569624,
+          "values": 1845960,
+          "columnIndices": 461496,
+          "rowPointers": 262168
+        }
+      }
+    },
+    "core circuit matrices": {
+      "bytes": 5257752,
+      "nonzeros": 111778,
+      "values": 3576920,
+      "columnIndices": 894248,
+      "rowPointers": 786504,
+      "matrices": {
+        "A": {
+          "nonzeros": 36399,
+          "rows": 32768,
+          "bytes": 1718144,
+          "values": 1164776,
+          "columnIndices": 291200,
+          "rowPointers": 262168
+        },
+        "B": {
+          "nonzeros": 52314,
+          "rows": 32768,
+          "bytes": 2354744,
+          "values": 1674056,
+          "columnIndices": 418520,
+          "rowPointers": 262168
+        },
+        "C": {
+          "nonzeros": 23065,
+          "rows": 32768,
+          "bytes": 1184784,
+          "values": 738088,
+          "columnIndices": 184528,
+          "rowPointers": 262168
+        }
+      }
+    },
+    "digest": {
+      "bytes": 32
+    },
+    "small verifier circuit, by rounds": {
+      "bytes": 63216,
+      "nonzeros": 1244,
+      "values": 39832,
+      "columnIndices": 9976,
+      "rowPointers": 12360,
+      "matrices": {
+        "A": {
+          "nonzeros": 489,
+          "rows": 512,
+          "bytes": 23696,
+          "values": 15656,
+          "columnIndices": 3920,
+          "rowPointers": 4120
+        },
+        "B": {
+          "nonzeros": 324,
+          "rows": 512,
+          "bytes": 17096,
+          "values": 10376,
+          "columnIndices": 2600,
+          "rowPointers": 4120
+        },
+        "C": {
+          "nonzeros": 431,
+          "rows": 512,
+          "bytes": 21376,
+          "values": 13800,
+          "columnIndices": 3456,
+          "rowPointers": 4120
+        }
+      }
+    },
+    "small verifier circuit, as one R1CS": {
+      "bytes": 62192,
+      "nonzeros": 1244,
+      "values": 39832,
+      "columnIndices": 9976,
+      "rowPointers": 12360,
+      "matrices": {
+        "A": {
+          "nonzeros": 489,
+          "rows": 512,
+          "bytes": 23696,
+          "values": 15656,
+          "columnIndices": 3920,
+          "rowPointers": 4120
+        },
+        "B": {
+          "nonzeros": 324,
+          "rows": 512,
+          "bytes": 17096,
+          "values": 10376,
+          "columnIndices": 2600,
+          "rowPointers": 4120
+        },
+        "C": {
+          "nonzeros": 431,
+          "rows": 512,
+          "bytes": 21376,
+          "values": 13800,
+          "columnIndices": 3456,
+          "rowPointers": 4120
+        }
+      }
+    },
+    "commitment key for the small circuit": {
+      "bytes": 1105,
+      "points": 33
+    }
+  }
+}
